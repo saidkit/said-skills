@@ -1826,7 +1826,7 @@ AUDIT_SHAPE = '### Codebase audit - <dir-path>\nCoverage: <files read whole> of 
 
 FINDING_LINE = re.compile('^\\s*[-*]\\s+(A\\d+)-(\\d+)\\b(.*)$')
 
-FINDING_CITE = re.compile('^\\s*([\\w./\\[\\]()@-]+\\.[A-Za-z]\\w*):(\\d+)\\s+\\"([^\\"]+)\\"|^\\s*\\S+\\s+\\(absent\\)|^\\s*\\(absent\\)')
+FINDING_CITE = re.compile('^\\s*(' + CITES.CITE_PATH + '):(\\d+)\\s+\\"([^\\"]+)\\"|^\\s*\\S+\\s+\\(absent\\)|^\\s*\\(absent\\)')
 
 DIR_TOKEN = re.compile('`([^`\\s]+/)`')
 

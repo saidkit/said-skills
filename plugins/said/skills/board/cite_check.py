@@ -26,7 +26,8 @@ import posixpath
 import re
 import sys
 
-CITE = re.compile(r'^([\w./-]+):(\d+)$')
+CITE_PATH = r'[^\s:"]+'  # a cite's path: every character up to :line; the file's existence decides
+CITE = re.compile(r'^(%s):(\d+)$' % CITE_PATH)
 # a cite inside free text: a path with a / or a .ext, then :line, :line-line; a quote may follow (after a closing ` or :)
 IN_TEXT = re.compile(r'(?<![\w./:@-])([\w./-]*[/.][\w./-]*):(\d+)(?:-(\d+))?(?!\w)(?!:\d)(?:[`:]{0,2}[ \t]*"([^"\n]+)")?')
 # the strict reading: a bare name with a letter is a path too
