@@ -4,6 +4,12 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-11-28
+
+- **Changed:** one cite path rule, shared by the board's cite reader and the scope-refine audit check: a cite's path is every character up to `:<line>` except whitespace, `:` and `"`, and the file's existence decides. An exact audit cite of a file with no extension (`Makefile:42 "<words>"`), a dotfile, a numeric suffix or a path holding `[ ] ( ) @` now passes audit-check; a wrong quote, a missing file, a path outside the lane and a finding with no cite still fail as before.
+- **Fixed:** audit-check and question-check read a cite of an existing file that is not UTF-8, or a cite path holding a NUL, as no line of a lane file: a fault line naming the cite and exit 1, never a refusal of the whole check.
+- **Fixed:** every cite fault line of audit-check and question-check shows a control character (C0, DEL or C1) of the cite as `\xNN`, never raw.
+
 ## [0.29.5] - 2026-11-27
 
 - **Fixed:** the feature-reviewer reads the lane diff paths its brief names, not the whole diff from the base commit to HEAD, so a nested lane's or a mount repository's change no longer enters its read.
