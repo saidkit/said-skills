@@ -1893,11 +1893,18 @@ def recorded_handoff(run):
     return next((c[1] for c in tsv(rec, 3) if c[0] == 'handoff'), '') if os.path.isfile(rec) else ''
 
 def cite_line(lane, cite):
-    m = CITES.CITE.match(cite)
-    if m and declared_handoff(lane, m.group(1)):  # the Scope input is the one outside path a record may cite
-        n = int(m.group(2))
-        return (m.group(1), n) if 1 <= n <= len(lines_of(lane, m.group(1))) else None
-    return CITES.cite_line(lane, cite, lambda p: os.path.isfile(p), lambda p: lines_of(lane, p))
+    try:
+        m = CITES.CITE.match(cite)
+        if m and declared_handoff(lane, m.group(1)):  # the Scope input is the one outside path a record may cite
+            n = int(m.group(2))
+            return (m.group(1), n) if 1 <= n <= len(lines_of(lane, m.group(1))) else None
+        return CITES.cite_line(lane, cite, lambda p: os.path.isfile(p), lambda p: lines_of(lane, p))
+    except (OSError, UnicodeError, ValueError):  # a file the check cannot read, or a NUL in the path: no line
+        return None
+
+def shown(s):
+    """the text with each control character written as \\xNN, so a fault line never prints one raw"""
+    return ''.join('\\x%02x' % ord(c) if c < ' ' or '\x7f' <= c <= '\x9f' else c for c in s)
 
 def is_handoff(path, lane=None):
     return bool(HANDOFF) and (path == HANDOFF or (os.path.basename(path) == os.path.basename(HANDOFF) and HANDOFF.endswith(path))
@@ -1927,11 +1934,11 @@ def question_check(folder, who, lane):
             continue
         at = cite_line(lane, c[4])
         if at is None:
-            faults.append('%s:%d cites %s: no line of a lane file' % (QLOOK_FILE, n, c[4]))
+            faults.append('%s:%d cites %s: no line of a lane file' % (QLOOK_FILE, n, shown(c[4])))
         elif c[3] == 'answered' and (not is_handoff(at[0], lane)):
-            faults.append('%s:%d answered cites %s, not the handoff' % (QLOOK_FILE, n, c[4]))
+            faults.append('%s:%d answered cites %s, not the handoff' % (QLOOK_FILE, n, shown(c[4])))
         elif c[3] in ('rule-settles', 'no-bear') and at[0] not in rules:
-            faults.append('%s:%d %s cites %s, not a rule document' % (QLOOK_FILE, n, c[3], c[4]))
+            faults.append('%s:%d %s cites %s, not a rule document' % (QLOOK_FILE, n, c[3], shown(c[4])))
     faults += ['%s: %d lines for %s %s %s' % ((QLOOK_FILE, v) + k) for k, v in seen.items() if v > 1]
     faults += ['no question look line: %s %s %s' % k for k in rows if k not in seen]
     where = {}
@@ -2260,9 +2267,9 @@ def audit_report_check(audit, aid, lane):
         elif c.group(1):
             at_ = cite_line(lane, '%s:%s' % (c.group(1), c.group(2)))
             if at_ is None:
-                faults.append('%s.md: %s cites %s:%s, no such line' % (aid, fid, c.group(1), c.group(2)))
+                faults.append('%s.md: %s cites %s:%s, no such line' % (aid, fid, shown(c.group(1)), c.group(2)))
             elif not CITES.quote_at(lines_of(lane, at_[0])[at_[1] - 1], c.group(3)):
-                faults.append('%s.md: %s quotes words not on %s:%s' % (aid, fid, c.group(1), c.group(2)))
+                faults.append('%s.md: %s quotes words not on %s:%s' % (aid, fid, shown(c.group(1)), c.group(2)))
     return faults
 
 def audit_ids(folder):
