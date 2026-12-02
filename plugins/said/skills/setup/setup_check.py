@@ -490,14 +490,35 @@ def below_floor(digits, floor):
 
 def work_folders(keys, docs_root):
     """The folders a rule-documents path may not lie under: the working, feature-spec and task-log folders the
-    lane declares (the part before the first <), and the working, features and rule-index folders of the docs root."""
-    root = docs_root.strip().strip("`").strip("/") or "docs"
-    out = {root + "/working/", root + "/features/", root + "/rule-index/"}
+    lane declares (the part before the first <), the working and features folders of the docs root, and the rule
+    index folder: the SAID.scope-index folder where the lane declares it, else the rule-index folder of the docs root."""
+    root = os.path.normpath(docs_root.strip().strip("`").strip("/") or "docs").replace(os.sep, "/")
+    index = (axis_value(keys, "SAID.scope-index") or "").strip().strip("`")
+    index = os.path.normpath(index).replace(os.sep, "/") if index else root + "/rule-index"
+    out = {root + "/working/", root + "/features/", index + "/"}
     for k in ("SAID.working", "SAID.feature-spec", "SAID.task-log"):
         v = (axis_value(keys, k) or "").strip().strip("`").split("<")[0].strip("/")
         if v:
-            out.add(v + "/")
+            out.add(os.path.normpath(v).replace(os.sep, "/") + "/")
     return out
+
+
+def check_lane_folder(key, val, keys):
+    """Judge a one-folder value: inside the lane as written (not absolute, no climb out with ..), not the lane root,
+    not the docs root, not the word none. None when it holds."""
+    v = val.strip().strip("`")
+    rel = os.path.normpath(v).replace(os.sep, "/")
+    root = os.path.normpath((axis_value(keys, "SAID.docs-root") or "docs").strip().strip("`").strip("/") or "docs")
+    why = None
+    if v == "none":
+        why = "none is not a folder; a lane without a rule index leaves the key out"
+    elif os.path.isabs(v) or rel == ".." or rel.startswith("../"):
+        why = "%s is outside the lane" % v
+    elif rel in (".", root.replace(os.sep, "/")):
+        why = "%s is the lane or docs root, not a folder of its own" % v
+    if why is None:
+        return None
+    return ("unresolvable", "BLOCKER", "%s: %s; scope-refine stops on it" % (key, why))
 
 
 def check_lane_paths(lane_root, key, val, keys):
@@ -522,7 +543,7 @@ def check_lane_paths(lane_root, key, val, keys):
         elif rel == "CLAUDE.md":
             bad.append("CLAUDE.md is always read and is not listed")
         elif rel != "." and any((rel + "/").startswith(w) for w in work):
-            bad.append("%s is under a work folder (working, features or rule-index)" % p)
+            bad.append("%s is under a work folder (working, features or the rule index)" % p)
     if not bad:
         return None
     return ("unresolvable", "BLOCKER", "%s: %s; scope-refine stops on it" % (key, "; ".join(bad)))
@@ -577,6 +598,8 @@ def check_lane(lane_root, schema, claude_md=None):
         problem = check_path_list(ax["key"], val) if present and ax.get("value") == "path-list" else None
         if not problem and present and ax.get("resolve") == "lane-paths":
             problem = check_lane_paths(lane_root, ax["key"], val, keys)
+        if not problem and present and ax.get("resolve") == "lane-folder":
+            problem = check_lane_folder(ax["key"], val, keys)
         if present and ax.get("value") == "positive-integer" and not re.fullmatch(r"[1-9][0-9]*", cut_aside(val.strip())):
             shown = cut_aside(val.strip()).encode("unicode_escape").decode("ascii")
             shown = shown if len(shown) <= 40 else shown[:37] + "..."

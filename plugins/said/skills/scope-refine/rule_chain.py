@@ -2463,11 +2463,15 @@ def mount_list(lane):
 
 def work_dirs(lane):
     root = docs_root(lane)
-    out = {root + '/working/', root + '/features/', root + '/' + INDEX_DIR + '/'}
+    norm = lambda p: os.path.normpath(p).replace(os.sep, '/')
+    root = norm(root)
+    index = lane_key(lane, 'SAID.scope-index')
+    index = norm(index) if index else root + '/' + INDEX_DIR
+    out = {root + '/working/', root + '/features/', index + '/'}
     for key in ('SAID.working', 'SAID.feature-spec', 'SAID.task-log'):
         v = lane_key(lane, key).split('<')[0].strip('/')
         if v:
-            out.add(v + '/')
+            out.add(norm(v) + '/')
     return out
 
 

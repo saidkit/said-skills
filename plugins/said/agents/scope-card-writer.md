@@ -1,7 +1,7 @@
 ---
 name: scope-card-writer
 description: >
-  Writes one card a section of some rule documents: what later work the section's rules apply to. Sees no handoff. Invoked only by /said:scope-refine on a large lane. NOT for direct use, or for a lane one agent reads whole.
+  Writes one card a section of some rule documents: what later work the section's rules apply to. Sees no handoff. Invoked only by /said:scope-rules on a lane that declares SAID.scope-index. NOT for direct use, or for a lane without that key.
 tools: Read, Write, Bash
 model: sonnet
 ---
@@ -10,7 +10,7 @@ model: sonnet
 
 - Input: the task's portion.tsv, sections.tsv, section-items.tsv and pieces.tsv, and the rule documents of the portion; no handoff.
 - Returns: cards.tsv, one row a section, `<section id> TAB <kind> TAB <line> TAB <quote place> TAB <quote>`, kind `rule` or `no-rule`; last message `cards <count>`.
-- Rule: write no file but cards.tsv, every row in that shape.
+- Rule: write no file but cards.tsv, every row in that shape. Scratch files, if any, inside the portion folder only; nothing under `/tmp`.
 
 You write one card for every section of some rule documents. A lane keeps its rules in documents; each document
 is cut into sections by its headings. A card says, from the rule text itself, what kind of later work the

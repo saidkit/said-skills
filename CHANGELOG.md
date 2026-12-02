@@ -4,6 +4,12 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Changed:** `/said:scope-refine` runs one path on every lane: inputs, the precedent sweep, the new rule step `/said:scope-rules`, then `said:scope-refiner` (the code audit, the probe and the precedent findings, written beside the judge's draft) and a script join of the two; no size of the rule documents decides a path any more.
+- **Added:** `/said:scope-rules`, the attack and the rule check of one handoff: `said:scope-attacker` attacks the handoff before any rule is read; with the lane key `SAID.scope-index` two `said:scope-rule-picker` agents pick the rule sections through one card build, without it every rule section is read in parts; a `said:scope-rule-judge-task` gives every rule unit and every decision a verdict row with the rule's own words (one judge for the picked sections or a single part, one a part otherwise) and the draft is written by that judge or, after several parts, by one draft call; a script checks the table, the reading and the draft's findings block.
+- **Added:** the optional lane key `SAID.scope-index: <folder>`, the lane's rule index (`<folder>/cards.tsv`, one card build, a lane file the operator commits). `/said:setup` reports it, and reports a value that is `none`, absolute, holds `..`, or names the lane or docs root as a blocker; the rule step stops on such a value; the `SAID.scope-mounts` exclusion follows the key's folder.
+- **Added:** a document the handoff names outside the rule documents is read for that handoff only: whole beside the picked sections with the key, dealt into the parts without it; it never enters the rule index.
+- **Removed:** the large-lane rule chain of `/said:scope-refine` and its seven agents (`scope-section-screener`, `scope-zone-reader`, `scope-decision-lister`, `scope-exception-finder`, `scope-conflict-confirmer`, `scope-question-sorter`, `scope-chain-drafter`), and the size line that chose it. `scope-card-writer` stays, writing the cards of the one build.
+
 ## [0.30.0] - 2026-11-28
 
 - **Changed:** one cite path rule, shared by the board's cite reader and the scope-refine audit check: a cite's path is every character up to `:<line>` except whitespace, `:` and `"`, and the file's existence decides. An exact audit cite of a file with no extension (`Makefile:42 "<words>"`), a dotfile, a numeric suffix or a path holding `[ ] ( ) @` now passes audit-check; a wrong quote, a missing file, a path outside the lane and a finding with no cite still fail as before.

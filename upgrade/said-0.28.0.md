@@ -76,7 +76,7 @@ The shipped plugin names Architect only as Act's first step, "the Architect step
 lines with it; any other use is a leftover.
 
 - `README.md`: 2
-- `agents/scope-refiner.md`: 5
+- `agents/scope-refiner.md`: 1
 - `skills/accept/SKILL.md`: 1
 - `skills/add-task/SKILL.md`: 4
 - `skills/architect/SKILL.md`: 7

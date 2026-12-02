@@ -9,8 +9,7 @@ description: >
   and a path:line with the words of that line. Read-only. It holds no
   rule of its own, and it decides nothing: a
   divergence is reported, never resolved. Invoked only by
-  said:scope-refiner at its Stage 2, or by /said:scope-refine
-  at Step 2L on a large lane. NOT for a review of the whole codebase
+  said:scope-refiner at its Stage 2. NOT for a review of the whole codebase
   or for writing code.
 tools: Read, Grep, Glob, Bash, Write
 ---
@@ -36,7 +35,7 @@ it with what the spawner gave you, and you report findings. You write
 no code. You write one file only: the report, at the `write` path
 when the task names one. Where the dir differs from the target shape you
 do not pick a side: you report the difference and the spawner
-classifies it.
+carries it to the operator.
 
 ## Inputs (from the spawner)
 
@@ -110,8 +109,8 @@ You do not read:
 
 ## Report shape
 
-The one shape of an audit report; the audit check reads its first
-line and its five section headings:
+The one shape of an audit report, its first line and its five
+section headings as below:
 
     ### Codebase audit - <dir-path>
     Coverage: <files read whole> of <files in the dir> files read whole

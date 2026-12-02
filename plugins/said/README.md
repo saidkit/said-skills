@@ -8,7 +8,7 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 
 | Phase | Skills | Produces |
 |---|---|---|
-| **Scope** | `said:scope-grill` (thin idea), `said:scope-refine` (handoff / branch / external product specs) | `scope.md` (purpose / target shape / constraints / open questions) |
+| **Scope** | `said:scope-grill` (thin idea), `said:scope-refine` (handoff / branch / external product specs), with `said:scope-rules` (the attack and the rule check it runs) | `scope.md` (purpose / target shape / constraints / open questions) |
 | **Act** | the Architect step: `said:uxtoc` (optional), `said:architect`, `said:add-task`; then `said:impl`, `said:review-ux` | feature spec (recreation contract) + append-only `*.tasks.md`; tasks driven Todo -> Done test-first, per-task UX gate |
 | **Inspect** | `said:review-feature` (the sources read against the build, once per round), `said:review-qa`, `said:accept` (acceptance contract) | the feature-reviewer's verdict and its rows in the gate record; pass/fail reports |
 | **Debrief** | `said:debrief` | retrospective + backports |
@@ -20,11 +20,12 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 
 ### Subagents (spawned by the skills)
 
-- `said:scope-refiner` — Scope agent on a small lane: reads the lane's rules against the handoff, audits the code in scope, runs the lane's probe procedure when one is passed, writes the scope draft.
-- `said:scope-auditor` — the per-directory code audit the scope agent runs inline or starts as agents.
-- `said:scope-decision-lister`, `said:scope-card-writer`, `said:scope-section-screener`, `said:scope-zone-reader`, `said:scope-exception-finder`, `said:scope-chain-drafter` — the rule chain `said:scope-refine` runs on a lane whose rule documents are too large for one agent to read whole: the lister places every handoff line in a decision, card writers say what each rule section applies to (two independent builds), two heading passes and a silence pass (`said:scope-section-screener`) sort the sections the cards keep into the zone that bears on the handoff and the band, readers (`said:scope-zone-reader`) give a verdict on every rule unit, the zone read twice and the band once, no reader seeing another reading, two looks check every conflict, the drafter writes the draft. A script bundled with `said:scope-refine` fixes what is read and checks every step.
-- `said:scope-question-sorter` — the question look of the rule chain: sorts each question row into choice, rule-settles, answered or no-bear with the line it rests on; started twice, the second time in the opposite row order.
-- `said:scope-conflict-confirmer` — the confirm look of the rule chain: answers each kept conflict's question in one line, holds, does not hold or cannot tell.
+- `said:scope-attacker` — attacks the handoff before any rule is read: its decisions, false claims, decisions with no source, a wrong framing, internal contradictions, consequences it does not name.
+- `said:scope-rule-picker` — on a lane with a rule index, picks the rule sections whose rules may apply through one card a section; two pickers, their picks joined.
+- `said:scope-card-writer` — on a lane with a rule index, writes one card a rule section: what later work its rules apply to.
+- `said:scope-rule-judge-task` — the judge: gives every rule unit and every decision a verdict row with the rule's own words, and writes the draft; its task is a file a script renders.
+- `said:scope-refiner` — adds beside the judge's draft what the rule check does not do: the code audit, the lane's probe procedure when one is passed, the precedent findings.
+- `said:scope-auditor` — the per-directory code audit the refiner runs inline or starts as agents.
 - `said:web-ux-reviewer` — Act per-task UX verification against your UX checklist.
 - `said:gate-reader` - reads one step of `review-qa`, `accept` or `debrief` above `SAID.gate-reader-threshold` and proposes rows with file:line evidence; the gate decides and writes.
 - `said:cli-gate-reviewer` — the `cli` surface Checker: runs the lane's exit-coded structural and eval gate and writes its verdict; a lane names it as `cli-gate` in `SAID.reviewers:`.
@@ -41,13 +42,11 @@ Two definitions you launch as top-level sessions, not subagents the skills spawn
 
 Each definition pins a model (the supervisor `opus`, the worker `sonnet`); `--model` on the launch line overrides the pinned model. `--name` sets the session's name, the one you give the supervisor when you name its workers.
 
-### The rule chain on a large lane
+### The rule check
 
-A scope reads as rules `CLAUDE.md` and the paths the lane declares in its `## Lane` block, for example `SAID.scope-mounts: [docs/adr/, docs/ux/, docs/qa/, docs/conventions.md]` (a path ending `/` is a folder, read for its `.md` files; `none` reads `CLAUDE.md` alone); a document the handoff names outside them is added for that refine. Without the key it reads the default folders `<docs-root>/adr/`, `<docs-root>/ux/` and `<docs-root>/qa/` that exist, and stops only when none exists. On a large lane the draft ends with the list of documents read and the top-level docs folders no path reaches; on a small lane the draft cites each rule it uses as `path:line`.
+A scope reads as rules `CLAUDE.md` and the paths the lane declares in its `## Lane` block, for example `SAID.scope-mounts: [docs/adr/, docs/ux/, docs/qa/, docs/conventions.md]` (a path ending `/` is a folder, read for its `.md` files; `none` reads `CLAUDE.md` alone). Without the key it reads the default folders `<docs-root>/adr/`, `<docs-root>/ux/` and `<docs-root>/qa/` that exist, and stops only when none exists. A document the handoff names outside them is read for that handoff only, never kept. No declared path lies under the rule index folder: the `SAID.scope-index` folder, or `<docs-root>/rule-index/` without that key.
 
-`/said:scope-refine` sizes the lane's rule documents first. Up to 170000 bytes one agent reads them whole. Above it the skill runs the rule chain: the first refine writes the cards of every rule section under `<docs-root>/rule-index/` (two builds; a one-time cost). Commit those files: a later refine cards again only the sections whose text changed. Two heading passes and a silence pass sort the sections the cards keep into the zone (the sections that bear on the handoff's decisions) and the band (the sections only the silence pass names; the others are left out, each with its reason line); the zone is read whole twice, in document order and in reverse, and the band once, each reading by readers who see no other reading. The number of readings is fixed; there is no switch.
-
-A refine on a large lane can take longer than ten minutes. In a non-interactive run (`claude -p`) set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` above the expected run time, in milliseconds.
+`/said:scope-refine` runs `/said:scope-rules`, and the lane's key decides how the rules are read. A lane that declares `SAID.scope-index: <folder>` keeps a rule index, `<folder>/cards.tsv`: the first refine writes one card a rule section (a one-time cost; commit the file), a later refine cards again only the sections whose text changed; two pickers pick the sections through the cards and one judge reads them. A lane without the key has every rule section read: the sections are dealt into parts of a fixed size, one judge a part, and one more call writes the draft; a lane whose rules fit one part has one judge. A script fixes what is read and checks the verdict table and the draft.
 
 ## Quick start
 
