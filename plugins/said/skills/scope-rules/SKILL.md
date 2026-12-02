@@ -7,9 +7,11 @@ description: >
   build, without it every rule section is dealt into parts; one judge a
   bundle gives every rule unit and every decision a verdict row with the
   rule's own words; a script checks the table, the reading and the draft.
-  Triggered ONLY by "/said:scope-rules <handoff-path> work=<folder>
-  mounts=<mounts.md>", issued by /said:scope-refine. NOT for direct use on a
-  thin idea, NOT the code audit or the probe (scope-refine runs those).
+  Invoked only by /said:scope-refine, through the Skill tool, as
+  "/said:scope-rules <handoff-path> work=<folder> mounts=<mounts.md>".
+  NOT for direct use: a thin idea goes to /said:scope-grill, a handoff to
+  /said:scope-refine; NOT the code audit or the probe (scope-refine runs
+  those).
 ---
 
 # said:scope-rules — the attack, the rule check and the draft
