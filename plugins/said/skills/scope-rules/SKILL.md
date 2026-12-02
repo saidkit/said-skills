@@ -19,7 +19,7 @@ description: >
 1. **A script fixes what is read; agents judge; the script proves the table, the reading and the draft's findings block.** Never pick a section, write or repair a row, or write the draft yourself.
 2. **The index decides, by the lane key.** `prepare` prints `key: <folder>` -> Step 2; `key: no index` -> Step 3. Never size the lane.
 3. **Every call a fresh context, in the foreground.** Start agents with the Agent tool; the agents of one step go in one assistant message; wait for every reply before the next command.
-4. **Few turns.** Every Bash step below is one Bash call; join its commands with `&&`. Read no file in this context; the scripts print what you need.
+4. **Few turns.** Every Bash step below is one Bash call; join its commands with `&&`, except a step written with `;` to print an exit code (Step 3.4). Read no file in this context; the scripts print what you need.
 5. **The judge's files are not touched.** A failed check goes back to its judge once, the whole call again; a second failure stops the run with the faults.
 
 `$RULES` stands for the words `python3 -I -B "${CLAUDE_SKILL_DIR}/scope_rules.py"`: write them out in every command. Run every command from the lane root. `$H` is the handoff path from the lane root, `$WORK` the absolute work folder (given, outside the lane), `$M` the mounts manifest path (given as `mounts=`).

@@ -45,7 +45,7 @@ carries it to the operator.
 - **target-shape** — the handoff's words on what this dir becomes
   and on the code as it stands, verbatim. Required.
 - **contract-clauses** — the rules that govern this dir, each as
-  `<rule id> <path>:<line> "<the rule's words>"`, or `none`. Required.
+  `<unit id> <path>:<line> "<the rule's words>"`, or `none`. Required.
 - **report-shape** — optional: when the task gives it, it is the
   shape under `## Report shape` below.
 

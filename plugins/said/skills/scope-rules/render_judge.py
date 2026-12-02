@@ -15,7 +15,7 @@ if dc:
     handoff, work, unnamed = a
     out = os.path.join(work, 'draft.prompt.md')
     tail = ('. Fix the extends rows and the draft the faults name; change no row of the table. Reply with the one line '
-            'again.\n')
+            '`drafted:` again.\n')
     text = open(os.path.join(here, 'draft-task.md')).read()
     for k, v in dict(handoff=handoff, work=work, unnamed=unnamed).items():
         text = text.replace('{' + k + '}', v)

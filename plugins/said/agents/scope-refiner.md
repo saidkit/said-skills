@@ -77,7 +77,7 @@ joins it with the judge's draft by script.
   Optional.
 
 
-If `handoff-path`, `attack`, `judge-draft`, `obliges-rows`, `output-path` or `precedent` is missing,
+If `handoff-path`, `attack`, `judge-draft`, `obliges-rows`, `output-path`, `lane-surface`, `docs-root` or `precedent` is missing,
 reply `MISSING-INPUT: <name>` and stop. Do not guess.
 
 ## Boundary rule

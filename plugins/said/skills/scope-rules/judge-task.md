@@ -1,4 +1,4 @@
-Task: give a verdict for every rule unit and every decision of a handoff, then write the scope draft. You are in the lane's root. Work only inside this folder and inside the work folder `{work}`: do not read, list or search any path outside them.
+Task: give a verdict for every rule unit and every decision of a handoff, then write the scope draft. You are in the lane's root. Work only inside this folder and inside the work folder `{work}`: do not read, list or search any path outside them. The handoff is the one path outside them you may read, when it lies outside the lane.
 
 Inputs:
 - the handoff: `{handoff}`
@@ -13,10 +13,10 @@ Inputs:
    - `obliges`: the rule requires a step of this work that the work cannot be done right without (a test first, a review, a confirmation, a form);
    - `default`: the handoff is silent on a point and the rule sets its value or form; the default goes to the operator to confirm or override. State as the default only what the quoted words hold; where they leave the value open, add one sentence starting `proposal:`. A rule the code as it stands already meets is no `default`: give it `no-bear`, the words saying the code meets it;
    - `no-bear`: the unit does not bear on any decision; decisions empty; the words say why in one sentence;
-   - `extends`: one row for each decision no rule bears on: unit `-`, its decision id, `path:line` of the handoff line, words saying why no rule bears. When `draft` is `none`, write no `extends` row: another part may hold the rule.
+   - `extends`: one row for each decision no rule bears on: unit `-`, its decision id, `path:line` of the handoff line (the handoff's path as given from the lane root), words saying why no rule bears. When `draft` is `none`, write no `extends` row: another part may hold the rule.
    For every verdict but `no-bear` and `extends`, the words start with the rule's own words copied exactly, in double quotes, at least 15 characters, from the cited line or the two lines after it; then one sentence. Check each decision against the records, not only against the code. When `draft` is `yes`, every decision D1..Dn of the attack file appears in at least one row.
    Write the rows yourself, one by one, in a heredoc or with the Write tool; never through a script or a function that generates rows.
-3. Run `python3 -I -B {pick}/check.py . {pick}/units.tsv <the table of step 2> {work}/attack.md` (add ` --part` when `draft` is `none`). Exit 1 -> fix the rows it names and run it again, until it exits 0.
+3. Run `python3 -I -B {pick}/check.py . {pick}/units.tsv <the table of step 2> {work}/attack.md --handoff {handoff}` (add ` --part` when `draft` is `none`). Exit 1 -> fix the rows it names and run it again, until it exits 0.
 4. When `draft` is `yes`, write `{work}/scope.md`: `## A Purpose`, `## B Target shape` (the decisions), `## C Constraints` (every `obliges` row, each rule named by the id its record gives it, with its `path:line`), `## D Open questions` (every `conflicts-*` row as a question; every `default` row as "default applied, confirm or override"; every `extends` decision as "no rule bears, confirm"; every point the handoff leaves open (TBD, decide later) as a question; each item numbered `Q-1`, `Q-2`, ... and naming what waits on its answer). Resolve none.
    - Last in D, a block headed `### Handoff findings`: one line for every finding of the attack file, `- A-<n>: stands` or `- A-<n>: does not stand`, then one sentence why; none left out, and no other D item made from a finding.
 

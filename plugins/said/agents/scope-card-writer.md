@@ -10,7 +10,7 @@ model: sonnet
 
 - Input: the task's portion.tsv, sections.tsv, section-items.tsv and pieces.tsv, and the rule documents of the portion; no handoff.
 - Returns: cards.tsv, one row a section, `<section id> TAB <kind> TAB <line> TAB <quote place> TAB <quote>`, kind `rule` or `no-rule`; last message `cards <count>`.
-- Rule: write no file but cards.tsv, every row in that shape. Scratch files, if any, inside the portion folder only; nothing under `/tmp`.
+- Rule: the one file you return is cards.tsv, every row in that shape; scratch files, if any, go inside the portion folder only; nothing under `/tmp`.
 
 You write one card for every section of some rule documents. A lane keeps its rules in documents; each document
 is cut into sections by its headings. A card says, from the rule text itself, what kind of later work the

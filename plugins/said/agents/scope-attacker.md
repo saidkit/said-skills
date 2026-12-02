@@ -29,7 +29,7 @@ A missing input: reply `MISSING-INPUT: <name>` and stop. In the task below, `{<n
 
 ## Task
 
-Task: attack a feature handoff before any rule is read. You are in the lane's root. Work only inside this folder and inside the work folder `{work}`: do not read, list or search any path outside them.
+Task: attack a feature handoff before any rule is read. You are in the lane's root. Work only inside this folder and inside the work folder `{work}`: do not read, list or search any path outside them. The handoff is the one path outside them you may read, when it lies outside the lane.
 
 - handoff: `{handoff}`
 - write: `{work}/attack.md`
