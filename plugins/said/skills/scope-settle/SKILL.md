@@ -57,11 +57,11 @@ description: >
    - **settled**: a rule or a record answers it; give the answer and one `path:line` (one line, no range, no space in the path). Open the cited line and check it holds the words; a cite that does not hold moves the item to confirm or choice.
    - **confirm**: a default the record or the work makes plain, with one line of why.
    - **choice**: the operator's; options and a recommendation. Decide nothing.
-3. For each choice item with no grounded recommendation and no evidence record Step 1.4 reused, invoke `/think:advise` with the item and the budget left (`budget=` minus the `spent:` of Step 1.1 and this round's spend so far; none passed -> free experiments only). Its evidence record stays where it writes it (the work folder); cite that path in the item. The round's spend is the sum of the costs `/think:advise` reports for this round. Its brief ends each call, not this skill: go on in the same turn.
+3. For each choice item with no grounded recommendation and no evidence record Step 1.4 reused, invoke `/think:advise` with the item and the budget left (`budget=` minus the `spent:` of Step 1.1 and this round's spend so far; none passed -> free experiments only). Keep an advise evidence record in the work folder before citing it. A record written anywhere else is moved into the work folder first, and the item cites its path there. The round's spend is the sum of the costs `/think:advise` reports for this round. Its brief ends each call, not this skill: go on in the same turn.
 4. A paid experiment runs only within the budget left. Without a budget list it in the bulk as `paid: <experiment>, <low> to <high> USD`, or as `paid: <experiment>, not estimated`.
 5. Keep the round's spend in the transient file. Write it as `{"base": <N>, "spent": <usd>, "items": [...]}`, one object an item with the keys `n`, `group`, `label` (the item's text), `answer` (the answer, default or recommendation) and `cite` (for a settled item one `path:line`, else empty); and beside it `<name>.items.tsv`, one line an item: `<n><TAB><group><TAB><label>`. Run `$SETTLE labels <artifact> '<heading>' <that tsv>`; exit 1 -> copy each label it names from the section word for word and run it again; a second exit 1, or exit 2, -> end with `scope-settle: stopped: <its first line>`.
 6. Every item settled: run Step 2 with `reply=ok` and `message-id=settled by the record`.
-7. `grant=` given and the round holds no choice item and no paid question: run Step 2 with `reply=ok` and `message-id=grant: <the grant words>`; report the confirm group as accepted under the grant.
+7. `grant=` given: Under a grant, record the settled and confirm items before the bulk. Write `<name>.grant.tsv` beside the items file with only its `settled` and `confirm` lines (never a `choice` line) and, when it holds a line, run Step 2.1 with `--items` that file, `reply=ok`, `message-id=grant: <the grant words>` and the round's spend; report the confirm group as accepted under the grant. No choice item and no paid question -> Step 5. Else run Step 1.1 again, rewrite the transient file with that `base`, `spent` 0 and its items unchanged, and the items file with its `choice` lines only.
 
 ## Step 4 - Return the bulk
 
@@ -84,7 +84,7 @@ items <k>, settled <a>, confirm <b>, choice <c>, experiments <e>, spent <usd> (b
 scope-settle: bulk round <N+1>, open <c>
 ```
 
-List the last round's items accepted by default. They are the items whose outcome in round N of the record is `accepted by default`; leave the block out when there are none. Under `grant=` a bulk is printed only when the round holds a choice item or a paid question (else Step 3.7 applied it and Step 5 ends the run): its confirm block reads `confirm (taken with the reply unless named):`, and the record takes it with the operator's reply, where an unnamed confirm item is accepted by default.
+List the last round's items accepted by default. They are the items whose outcome in round N of the record is `accepted by default`; leave the block out when there are none. Under `grant=` a bulk is printed only when the round holds a choice item or a paid question (else Step 5 ends the run): its confirm block reads `confirm (accepted under the grant, record round <N>):`, N the round Step 3.7 recorded, and the reply answers the choice items only.
 
 ## Step 5 - Done
 
