@@ -8,7 +8,7 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 
 | Phase | Skills | Produces |
 |---|---|---|
-| **Scope** | `said:scope-grill` (thin idea), `said:scope-refine` (handoff / branch / external product specs), with `said:scope-rules` (the attack and the rule check it runs) | `scope.md` (purpose / target shape / constraints / open questions) |
+| **Scope** | `said:scope-grill` (thin idea), `said:scope-refine` (handoff / branch / external product specs), with `said:scope-rules` (the attack and the rule check it runs) and `said:scope-settle` (settles section D in rounds) | `scope.md` (purpose / target shape / constraints / open questions) |
 | **Act** | the Architect step: `said:uxtoc` (optional), `said:architect`, `said:add-task`; then `said:impl`, `said:review-ux` | feature spec (recreation contract) + append-only `*.tasks.md`; tasks driven Todo -> Done test-first, per-task UX gate |
 | **Inspect** | `said:review-feature` (the sources read against the build, once per round), `said:review-qa`, `said:accept` (acceptance contract) | the feature-reviewer's verdict and its rows in the gate record; pass/fail reports |
 | **Debrief** | `said:debrief` | retrospective + backports |
