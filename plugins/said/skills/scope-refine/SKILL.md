@@ -6,10 +6,12 @@ description: >
   input from operator argument, runs the attack on the handoff and the rule
   check and takes the judge's draft (`/said:scope-rules`, which starts
   `said:scope-attacker`), has `said:scope-refiner` add the code audit, the
-  probe and the precedent findings beside that draft, joins the two by script
-  and relays the draft and its section D to the operator.
+  probe and the precedent findings beside that draft, joins the two by script,
+  and relays section D to the operator: settled by `/said:scope-settle` under
+  an autonomy grant, else as written with that skill offered.
   Triggered ONLY by the explicit command "/said:scope-refine
-  [<handoff-path>] [probe-procedure=<path>] [scope-hint=<dirs>]".
+  [<handoff-path>] [probe-procedure=<path>] [scope-hint=<dirs>]
+  [grant=<words>] [budget=<usd>]".
   NOT for thin-input ideation - that's `/said:scope-grill` Case 2.
 ---
 
@@ -19,9 +21,9 @@ description: >
 
 1. **Scope only.** This skill writes the scope draft and nothing else: no spec, task list or code (Step 6).
 2. **The steps run in order, each in its own fresh context.** The attack (Step 2) sees no rule document; the rule check (Step 2) sees the attack and the rules; the agent (Step 3) sees the attack and the judge's draft and no rule document. Never do a step's reading or writing in this context, never reorder them.
-3. **The judge's draft is not touched.** `said:scope-refiner` adds beside it; the join script (Step 4) proves every line of the draft stands in `scope.md`. Never write, edit or repair a file an agent or a script writes.
+3. **The judge's draft is not touched.** `said:scope-refiner` adds beside it; the join script (Step 4) proves every line of the draft stands in `scope.md`; after the join only `refine_steps.py settle` (Step 4b) changes the file. Never write, edit or repair a file an agent or a script writes.
 4. **Wait for every agent.** No agent runs in the background; its reply or its file comes before the next command.
-5. **Section D reaches the operator unchanged.** Print it verbatim; never resolve, default or empty an item (Step 5).
+5. **Section D reaches the operator settled under a grant, else as written.** Under an autonomy grant, invoke `/said:scope-settle` on section D without a confirmation and report the run. Without a grant, offer `/said:scope-settle` in one line and do not invoke it. Only `refine_steps.py settle` moves settled items to section C; never resolve, default or empty an item yourself (Steps 4b, 5).
 
 This skill drives the Scope Case 1 path - turning a substantive handoff into a refined `scope.md`. Case 2 (thin idea, no handoff) uses `/said:scope-grill` instead; THIS skill is for branch continuation, refactoring, or any work where a real handoff doc OR current git state already carries the substance.
 
@@ -37,8 +39,9 @@ The user invokes one of:
 - `/said:scope-refine` — no path given; skill synthesizes a minimal handoff from current branch state.
 - `/said:scope-refine <handoff-path> probe-procedure=<path>` — run the lane's probe procedure for its surface.
 - `/said:scope-refine <handoff-path> scope-hint=<dir>,<dir>` — audit these dirs in place of the dirs the handoff names.
+- `/said:scope-refine <handoff-path> grant=<words> [budget=<usd>]` — a caller's autonomy grant and budget for the settle round (Step 4b).
 
-Args parse as: any token containing `=` is a flag (`probe-procedure=...`, `scope-hint=...`); the remaining token (at most one) is the handoff path. A flag other than these two (an old `probe-mode=` included) -> STOP naming it and the two flags this skill takes.
+Args parse as: any token containing `=` is a flag (`probe-procedure=...`, `scope-hint=...`, `grant=...`, `budget=...`); the remaining token (at most one) is the handoff path. Any other flag (an old `probe-mode=` included) -> STOP naming it and the four flags this skill takes.
 
 If the operator's input is a thin idea ("Let's ideate a notification preferences UI") rather than a handoff path or a real branch state, this is the WRONG skill. Redirect: "That's Case 2 — use `/said:scope-grill` for interactive ideation. This skill (`/said:scope-refine`) is Case 1, requires either a handoff doc path or substantive current-branch state."
 
@@ -111,17 +114,25 @@ With a probe procedure add the line `- probe-procedure: <path>` after `scope-hin
 
 `$REFINE join $WORK/scope.md $WORK/additions.md <output-path>`. Exit 0 -> `scope.md` is at the output path: the judge's draft whole under the headings `## §A — Purpose` to `## §D — Open questions`, the agent's items in §D under their own line before `### Handoff findings`, its audit and probe sections after. Exit 1 -> STOP with its lines (a heading missing from the judge's draft, `additions.md` missing or without its three sections, or a line of the draft lost); never repair either file.
 
+## Step 4b: Settle section D
+
+A grant is in force when `grant=<words>` was passed, or the operator's directive for this run carries `proceed!!`, `run!!` or a named grant; its words are those words or that macro. No grant -> skip this step (Step 5 offers it).
+
+1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant=<words>` (Skill tool), adding `budget=<usd>` when this run was given one; follow it to its last line.
+2. A last line `scope-settle: stopped: <why>` or `scope-settle: refused: <why>`: STOP with that line; `scope.md` stays as the join wrote it.
+3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file> --grant '<words>'` (accepted confirm items move to section C too). Exit 1 -> STOP with its line; never repair either file.
+
 ## Step 5: Present the output
 
 - **scope.md path** - confirm where the file landed; the work folder's path beside it.
 - **Rule check** - the result lines `/said:scope-rules` printed, verbatim (the `scope-mounts:` and `added for this handoff` lines, the key, the pick count or the parts, the bundle's line count, the check's lines, card files to commit).
 - **Probes** - when no probe procedure was passed: one line saying that no live probe ran.
-- **§D - Open questions** - print the section verbatim, the agent's added items included. Each entry names a conflict, a question, an applied default or a decision no rule bears on.
+- **§D - Open questions** - under a grant: `scope-settle ran under the grant: <words>`, the `settled: <count>` line of Step 4b, then what `/said:scope-settle` printed, verbatim, ending with its `scope-settle:` line. Without a grant: the section verbatim, then `Settle it in rounds: /said:scope-settle <output-path> section='§D — Open questions'`. Each entry names a conflict, a question, an applied default or a decision no rule bears on.
 - **Recommended next step** - depends on §D state:
   - **§D empty** (no item but the `### Handoff findings` block) -> "Scope is done. Act's Architect step starts. Run `/said:architect` when ready, or build the spec interactively per `docs/features/template.md`."
-  - **§D non-empty** -> "Scope is BLOCKED on §D. Resolve each item, then either re-run `/said:scope-refine` to regenerate, or hand-edit `scope.md` so §D is empty before proceeding to `/said:architect`."
+  - **§D non-empty** -> "Scope is BLOCKED on §D. Run or answer `/said:scope-settle <output-path> section='§D — Open questions'` (a reply as `reply=<line> message-id=<id>`) until it prints `scope-settle: done`, then resolve §D from its outcomes, re-run `/said:scope-refine` to regenerate, or hand-edit `scope.md` before `/said:architect`."
 
-DO NOT silently resolve §D items. The judge and the agent surface conflicts in §D deliberately; this skill carries them through to the operator unchanged. When unattended (a subagent with no operator, or a top-level run with no operator turn to answer), an operator question (a §D item) is never resolved, defaulted, or emptied: it routes into the announce-once-then-hold class -- the `goal: stop` line (the line the `said` and `flow` skills print) carries `OPERATOR-QUESTION-HELD` -- exactly as `said`/`flow` hold an operator question, then holds.
+DO NOT silently resolve §D items. The judge and the agent surface conflicts in §D deliberately; only `/said:scope-settle` sorts them, and this skill carries its bulk to the operator unchanged. When unattended (a subagent, or a run with no operator turn), an operator question (a §D choice item; a confirm item is a confirmation `/said:scope-settle` accepts only under a grant) is never resolved, defaulted, or emptied: it routes into the announce-once-then-hold class -- the `goal: stop` line carries `OPERATOR-QUESTION-HELD` -- then holds, as `said` and `flow` do.
 
 ## Step 6: Do NOT auto-fix or auto-architect
 
@@ -130,7 +141,7 @@ The skill stops after presenting §D. If the operator wants conflicts resolved o
 ## Anti-patterns
 
 - **Don't merge with `/said:scope-grill`.** Different cases (Case 1 = handoff exists, Case 2 = thin idea), different drivers, different content shapes inside §A/§B/§C/§D. Conflating them produces shape-incoherent `scope.md`.
-- **Don't auto-resolve §D.** Conflicts and open questions are operator questions by design. Carry them visibly to the operator; never pick the side yourself.
+- **Don't auto-resolve §D.** Conflicts and open questions are operator questions by design; `/said:scope-settle` moves only the items a rule or a record settles. Carry the rest visibly to the operator; never pick the side yourself.
 - **Don't write `spec.md`.** This is Scope. `spec.md` is the Architect step's.
 - **Don't ask the operator the full input questionnaire** when most inputs resolve from path / branch / git state. Reach for an `ASK` only on the gap that genuinely can't be derived.
 - **Don't read a rule document in this context, and don't give one to the attacker or to `said:scope-refiner`.** The judge of `/said:scope-rules` is the one reader of the rules.

@@ -10,8 +10,16 @@ usage: refine_steps.py docs <mounts.md>
            appended after §D. Exit 1 when the draft lacks one of its four headings, when additions.md is missing, has
            text other than a `# ` title before its first heading or lacks one of `## Open questions`, `## Codebase audit`, `## Probe captures`,
            or when the joined file does not hold every line of the draft below those headings.
+       refine_steps.py settle <scope.md> <settle json> [--grant <words>]
+           moves every item of group `settled` in the JSON /said:scope-settle wrote (`items`: `label`, `answer`, `cite`)
+           from §D to the end of §C as `- <label> Settled: <answer> (`<cite>`).`; the item is the one §D line `- <label>` above
+           the next heading of any level, with its indented lines, which follow it into §C. With `--grant` the `confirm`
+           items move too, as `- <label> Accepted under the grant (<words>): <answer>.`. No JSON file (scope-settle
+           built no round) prints `settled: 0`.
+           Exit 1 with the file unchanged when an item's line is not in §D exactly once or its cite is not
+           `<path>:<line>`. Prints `settled: <count>`.
 """
-import re, sys
+import json, os, re, sys
 
 ADD_HEADS = ('## Open questions', '## Codebase audit', '## Probe captures')
 HEADS = [('## A Purpose', '## §A — Purpose'), ('## B Target shape', '## §B — Target shape'),
@@ -81,8 +89,80 @@ def join(draft, adds, out):
         sys.exit(1)
     print(f'joined: {len(joined.splitlines())} lines; draft {len(d.splitlines())}, added questions {sum(1 for l in q if l.strip())}, added sections {len(rest)}')
 
+CONTROL = re.compile(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]')
+HEADING = re.compile(r'#{1,6}\s')
+C_HEAD, D_HEAD, S_HEAD = '## §C — Constraints', '## §D — Open questions', '### Settled by the record (scope-settle)'
+
+def settle(scope, js, grant=None):
+    def no(msg):
+        print(msg); sys.exit(1)
+    if not os.path.exists(js):  # scope-settle ended without a round
+        print('settled: 0'); return
+    try:
+        with open(scope, encoding='utf-8') as fh:
+            lines = fh.read().split('\n')
+        with open(js, encoding='utf-8') as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as e:
+        no(f'not read: {e}')
+    if not isinstance(data, dict) or not isinstance(data.get('items', []), list):
+        no('the settle json is not an object with an items list')
+    if grant is not None and (not grant.strip() or CONTROL.search(grant) or re.search(r'[`)]', grant)):
+        no('the grant words are empty or hold a control character, a backtick or a `)`')
+    moved = ('settled', 'confirm') if grant is not None else ('settled',)
+    items = [i for i in data.get('items', []) if isinstance(i, dict) and i.get('group') in moved]
+    heads = [l.rstrip() for l in lines]
+    for h in (C_HEAD, D_HEAD):
+        if heads.count(h) != 1:
+            no(f'scope.md holds the heading {h!r} {heads.count(h)} times, not once')
+    c0, d0 = heads.index(C_HEAD), heads.index(D_HEAD)
+    if c0 > d0:
+        no('§D stands before §C')
+    d1 = next((k for k in range(d0 + 1, len(lines)) if HEADING.match(lines[k])), len(lines))  # next heading, any level
+    drop, add, seen = set(), [], set()
+    for i in items:
+        label, answer, cite, settled = i.get('label'), i.get('answer'), i.get('cite', ''), i.get('group') == 'settled'
+        cite = '' if cite is None else cite
+        if not all(isinstance(x, str) and x.strip() for x in (label, answer)) or not isinstance(cite, str) \
+                or (settled and not cite.strip()):
+            no('an item lacks its label, answer or cite')
+        if any(CONTROL.search(x) for x in (label, answer, cite)):
+            no(f'a line break or control character in item {label[:80]!r}')
+        if label in seen:
+            no(f'item listed twice: {label[:80]!r}')
+        seen.add(label)
+        hits = [k for k in range(d0 + 1, d1) if heads[k] == '- ' + label]
+        if len(hits) != 1:
+            no(f'item not in §D exactly once: {label[:80]!r}')
+        if (settled or cite) and not re.fullmatch(r'[^\s:`]+:[0-9]+', cite):
+            no(f'cite is not <path>:<line>: {cite!r}')
+        k = hits[0] + 1
+        while k < d1 and lines[k][:1] in (' ', '\t') and lines[k].strip():  # the item's indented lines
+            k += 1
+        drop.update(range(hits[0], k))
+        head_line = f'- {label} Settled: {answer} (`{cite}`).' if settled else \
+            f'- {label} Accepted under the grant ({grant}): {answer.rstrip(".")}' + (f' (`{cite}`).' if cite else '.')
+        add += [head_line] + lines[hits[0] + 1:k]
+    if not add:
+        print('settled: 0'); return
+    if S_HEAD in heads[c0:d0]:
+        s0 = heads.index(S_HEAD, c0)
+        end = next((k for k in range(s0 + 1, d0) if HEADING.match(lines[k])), d0)
+        head = [] if any(lines[k].strip() for k in range(s0 + 1, end)) else ['']
+    else:
+        s0, end, head = c0, d0, ['', S_HEAD, '']
+    at = max((k for k in range(s0 + 1, end) if lines[k].strip()), default=s0) + 1
+    out = lines[:at] + head + add + lines[at:d0] + [l for k, l in enumerate(lines[d0:], d0) if k not in drop]
+    tmp = scope + '.settle-tmp'
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(out))
+    os.replace(tmp, scope)
+    print(f'settled: {len(seen)}')
+
 if __name__ == '__main__':
     a = sys.argv
     if a[1] == 'docs': docs(a[2])
     elif a[1] == 'join': join(*a[2:5])
+    elif a[1] == 'settle' and len(a) == 4: settle(a[2], a[3])
+    elif a[1] == 'settle' and len(a) == 6 and a[4] == '--grant': settle(a[2], a[3], a[5])
     else: print('unknown command'); sys.exit(2)
