@@ -120,7 +120,7 @@ A grant is in force when `grant=<words>` was passed, or the operator's directive
 
 1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant='<words>'` (Skill tool), adding `budget=<usd>` when this run was given one; follow it to its last line.
 2. A last line `scope-settle: stopped: <why>` or `scope-settle: refused: <why>`: print that line, then Step 5 without a settle run; `scope.md` stays as the join wrote it.
-3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file> --grant '<words>'` (accepted confirm items move to section C too), each `'` in `<words>` written `'\''`; the script refuses grant words holding a backtick or `)`, so pass plain words. Exit 1 -> STOP with its line; never repair either file.
+3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file>`. Pass `--grant` only when the settle run ended `scope-settle: done`. In that case add `--grant '<words>'` (accepted confirm items move to section C too), otherwise run it without; each `'` in `<words>` written `'\''`; the script refuses grant words holding a backtick or `)`, so pass plain words. Exit 1 -> STOP with its line; never repair either file.
 
 ## Step 5: Present the output
 
