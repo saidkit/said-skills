@@ -84,7 +84,7 @@ items <k>, settled <a>, confirm <b>, choice <c>, experiments <e>, spent <usd> (b
 scope-settle: bulk round <N+1>, open <c>
 ```
 
-List the last round's items accepted by default. They are the items whose outcome in round N of the record is `accepted by default`; leave the block out when there are none. Under `grant=` the confirm block reads `confirm (accepted under the grant):` when Step 3.7 ran, else `confirm (accepted with the reply unless named):`; only choice and paid questions wait. The record takes the confirm group at Step 3.7 when the round holds no choice item and no paid question, else with the operator's reply to the round, where an unnamed confirm item is accepted by default.
+List the last round's items accepted by default. They are the items whose outcome in round N of the record is `accepted by default`; leave the block out when there are none. Under `grant=` a bulk is printed only when the round holds a choice item or a paid question (else Step 3.7 applied it and Step 5 ends the run): its confirm block reads `confirm (taken with the reply unless named):`, and the record takes it with the operator's reply, where an unnamed confirm item is accepted by default.
 
 ## Step 5 - Done
 

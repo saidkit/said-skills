@@ -27,7 +27,7 @@ description: >
 
 This skill drives the Scope Case 1 path - turning a substantive handoff into a refined `scope.md`. Case 2 (thin idea, no handoff) uses `/said:scope-grill` instead; THIS skill is for branch continuation, refactoring, or any work where a real handoff doc OR current git state already carries the substance.
 
-The skill is a driver: it resolves inputs, makes the work folder, invokes `/said:scope-rules` (the manifest, the attack and the rule check), starts `said:scope-refiner` on the result, joins the two files and carries section D visibly back to the operator. Every rule the draft cites was read by the judge of `/said:scope-rules`; this context reads no rule document.
+The skill is a driver: it resolves inputs, makes the work folder, invokes `/said:scope-rules` (the manifest, the attack and the rule check), starts `said:scope-refiner` on the result, joins the two files and carries section D visibly back to the operator. Every rule the draft cites was read by the judge of `/said:scope-rules`; this context reads no rule document, the cited line `/said:scope-settle` opens to check a settled item excepted (Step 4b).
 
 **Surface note.** Works for every `SAID.surface:` medium. A live probe runs only from the probe procedure the lane passes for its surface (`probe-procedure=<path>`).
 
@@ -116,7 +116,7 @@ With a probe procedure add the line `- probe-procedure: <path>` after `scope-hin
 
 ## Step 4b: Settle section D
 
-A grant is in force when `grant=<words>` was passed, or the operator's directive for this run carries `proceed!!`, `run!!` or a named grant; its words are those words or that macro. No grant -> skip this step (Step 5 offers it).
+A grant is in force when `grant=<words>` was passed, or the operator's directive for this run grants autonomy (proceed without confirmations, by a macro or in words) or names a grant; its words are those words, or the directive's grant as written. No grant -> skip this step (Step 5 offers it). Grant words holding a backtick or `)` -> STOP naming them, before 4b.1.
 
 1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant='<words>'` (Skill tool), adding `budget=<usd>` when this run was given one; follow it to its last line.
 2. A last line `scope-settle: stopped: <why>` or `scope-settle: refused: <why>`: print that line, then Step 5 without a settle run; `scope.md` stays as the join wrote it.
