@@ -82,7 +82,7 @@ items <k>, settled <a>, confirm <b>, choice <c>, experiments <e>, spent <usd> (b
 scope-settle: bulk round <N+1>, open <c>
 ```
 
-Under `grant=` the confirm block reads `confirm (accepted under the grant):` and only choice and paid questions wait.
+Under `grant=` the confirm block reads `confirm (accepted under the grant):` and only choice and paid questions wait. The record takes the confirm group at Step 3.7 when the round holds no choice item and no paid question, else with the operator's reply to the round, where an unnamed confirm item is accepted by default.
 
 ## Step 5 - Done
 

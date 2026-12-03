@@ -118,7 +118,7 @@ With a probe procedure add the line `- probe-procedure: <path>` after `scope-hin
 
 A grant is in force when `grant=<words>` was passed, or the operator's directive for this run carries `proceed!!`, `run!!` or a named grant; its words are those words or that macro. No grant -> skip this step (Step 5 offers it).
 
-1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant=<words>` (Skill tool), adding `budget=<usd>` when this run was given one; follow it to its last line.
+1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant='<words>'` (Skill tool), adding `budget=<usd>` when this run was given one; follow it to its last line.
 2. A last line `scope-settle: stopped: <why>` or `scope-settle: refused: <why>`: print that line, then Step 5 without a settle run; `scope.md` stays as the join wrote it.
 3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file> --grant '<words>'` (accepted confirm items move to section C too), each `'` in `<words>` written `'\''`; the script refuses grant words holding a backtick or `)`, so pass plain words. Exit 1 -> STOP with its line; never repair either file.
 
@@ -127,7 +127,7 @@ A grant is in force when `grant=<words>` was passed, or the operator's directive
 - **scope.md path** - confirm where the file landed; the work folder's path beside it.
 - **Rule check** - the result lines `/said:scope-rules` printed, verbatim (the `scope-mounts:` and `added for this handoff` lines, the key, the pick count or the parts, the bundle's line count, the check's lines, card files to commit).
 - **Probes** - when no probe procedure was passed: one line saying that no live probe ran.
-- **§D - Open questions** - under a grant: `scope-settle ran under the grant: <words>`, the `settled: <count>` line of Step 4b when it ran, then what `/said:scope-settle` printed, verbatim, ending with its `scope-settle:` line. Without a grant: the section verbatim, then `Settle it in rounds: /said:scope-settle <output-path> section='§D — Open questions'`. Each entry names a conflict, a question, an applied default or a decision no rule bears on.
+- **§D - Open questions** - after a settle run (Step 4b): `scope-settle ran under the grant: <words>`, the `settled: <count>` line of Step 4b when it ran, then what `/said:scope-settle` printed, verbatim, ending with its `scope-settle:` line. Otherwise (no grant, or a settle that stopped): the section verbatim, then `Settle it in rounds: /said:scope-settle <output-path> section='§D — Open questions'`. Each entry names a conflict, a question, an applied default or a decision no rule bears on.
 - **Recommended next step** - depends on §D state:
   - **§D empty** (no item but the `### Handoff findings` block) -> "Scope is done. Act's Architect step starts. Run `/said:architect` when ready, or build the spec interactively per `docs/features/template.md`."
   - **§D non-empty** -> "Scope is BLOCKED on §D. Run or answer `/said:scope-settle <output-path> section='§D — Open questions'` (a reply as `reply=<line> message-id=<id>`) until it prints `scope-settle: done`, then resolve §D from its outcomes (rounds after the first are placed by hand), re-run `/said:scope-refine` to regenerate, or hand-edit `scope.md`, until §D is empty, before `/said:architect`."
