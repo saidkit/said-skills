@@ -10,7 +10,7 @@ usage: settle.py name <artifact>
            checks every label of items.tsv against the section under <heading> (its text, `#` marks optional): the
            `- ` lines that start a line, up to the next heading of any level; an indented line is no item. Exit 1
            naming each label that is not one such line exactly once, or the heading when it is not there once.
-       settle.py apply <record> --base <N> --items <items.tsv> --reply "<line>" --message-id <id> [--spent <usd>]
+       settle.py apply <record> --base <N> --items <items.tsv> --reply "<line>" --message-id <id> [--spent <usd>] [--no-choice]
            applies the operator's one-line reply to the round built on round N and appends it to the record.
            items.tsv: one item a line, `<number><TAB><settled|confirm|choice><TAB><label>`.
            Reply: `ok` alone accepts every item; else tokens separated by commas: `<number> <answer>` (`skip` defers
@@ -20,7 +20,8 @@ usage: settle.py name <artifact>
            a choice. Exit 1 and nothing written when the record holds a round other than N (`round changed in
            another session`), the reply is empty or holds a token it cannot read, or the message id is empty.
            Each outcome line is followed by `  item: <label>`, the item's text. Prints each item's outcome and
-           `open: <carried count>`.
+           `open: <carried count>`. --no-choice: exit 1 and nothing written when items.tsv holds a `choice` line
+           (the round recorded under a grant).
 """
 import hashlib, os, re, sys
 from datetime import date
@@ -128,12 +129,14 @@ def parse(reply, numbers):
     return answers, budget, skip_round, False
 
 
-def apply(rec, base, items_path, reply, mid, spent):
+def apply(rec, base, items_path, reply, mid, spent, no_choice=False):
     if not mid.strip():
         refuse('no message id: the reply cannot be attributed')
     if CONTROL.search(mid.strip()):
         refuse('the message id holds a line break or a control character')
     items = read_items(items_path)
+    if no_choice and any(g == 'choice' for _, g, _ in items):
+        refuse('a choice item in a grant round: only the operator decides a choice')
     answers, budget, skip_round, all_ok = parse(reply, {n for n, _, _ in items})
     have, _ = read_record(rec)
     if have != base:
@@ -181,6 +184,10 @@ def main(argv):
     if len(argv) >= 2 and argv[0] == 'apply':
         opts, rest = {'--spent': '0'}, argv[2:]
         while rest:
+            if rest[0] == '--no-choice':
+                opts['--no-choice'] = True
+                rest = rest[1:]
+                continue
             if len(rest) < 2 or rest[0] not in ('--base', '--items', '--reply', '--message-id', '--spent'):
                 break
             opts[rest[0]] = rest[1]
@@ -189,7 +196,7 @@ def main(argv):
         if not rest and all(k in opts for k in need) and re.fullmatch(r'[0-9]+', opts['--base']) \
                 and re.fullmatch(r'[0-9]+(\.[0-9]+)?', opts['--spent']):
             return apply(argv[1], int(opts['--base']), opts['--items'], opts['--reply'], opts['--message-id'],
-                         opts['--spent'])
+                         opts['--spent'], opts.get('--no-choice', False))
     print(__doc__)
     sys.exit(2)
 
