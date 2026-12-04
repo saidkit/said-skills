@@ -3,9 +3,9 @@ name: review-qa
 description: >
   SAID Inspect — implementation-hygiene verification gate that runs between
   Act (`/said:impl` close) and Debrief (`/said:debrief` entry).
-  Verifies (a) quality gates clean, (b) `### Fix` claim integrity (test
-  counts, grep results, file presence/absence), (c) `Refs:` ADR/UX mechanical
-  conformance against `docs/qa/feature-qa-checklist.md`. Project-agnostic in command
+  Verifies (a) quality gates clean, (b) each Done task's `### Fix` filled and
+  its `Rules applied:` line, (c) every row of `docs/qa/feature-qa-checklist.md`,
+  run by its `command` or read in session. Project-agnostic in command
   invocation — resolves commands at runtime, primary from the `## Lane`
   `SAID.commands:` key (in `CLAUDE.md`), then `Makefile` -> `package.json` ->
   operator-prompt as fallback (same chain as `/said:impl` Step 0 #8).

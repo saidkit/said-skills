@@ -1,7 +1,7 @@
 ---
 name: gate-reader
 description: >
-  Read-only reader for a SAID Inspect or Debrief gate (review-qa, accept, debrief) whose
+  Read-only reader for a SAID Inspect or Debrief gate (accept, debrief) whose
   session is above the lane's gate-reader threshold. Reads the feature's
   records for the one step the gate hands it and returns proposed rows, each
   with file:line evidence; the calling gate opens the cited lines, decides and
