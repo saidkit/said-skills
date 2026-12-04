@@ -13,8 +13,9 @@ checks the `### Fix` body holds a line that is neither blank nor an HTML comment
     `Task base: <sha>` line in its `### Fix`;
   - any other: run once. Slots `<feature-id>`, `<tasks-log>`, `<said-plugin>` (this plugin's root) always fill;
     `<base>` and `<head>` fill from --base and --head (--head defaults to HEAD when --base is given).
-A command with a slot left unfilled is NOT RUN, naming the slot. A run command is run from the lane root by the
-shell: its verdict is FAIL when the first word of its output is FAIL, that word on exit 0 when it is PASS or WARN, else PASS on exit 0, ERROR on
+A row with no id, or fewer cells than its header, is ERROR (`no id`, `short row`); an escaped pipe stays a pipe inside its
+cell. A command with a slot left unfilled is NOT RUN, naming the slot. A run command is run from the lane root by the
+shell, its stdin empty: its verdict is FAIL when the first word of its output is FAIL, that word on exit 0 when it is PASS or WARN, else PASS on exit 0, ERROR on
 exit 2 (the command's own error, read in session against the row's applies-to) and FAIL on any other exit. One row a check, `| <section> | <check> | <verdict> | <evidence> |`, then the last line
 `review-qa checks: PASS|FAIL, <n> row(s): <p> PASS, <f> FAIL, <w> WARN, <r> not run`. A checklist with no
 `command` column prints `review-qa checks: the checklist has no command column` and lists every row READ IN SESSION;
@@ -34,6 +35,7 @@ import gate_record  # noqa: E402  the one reader of the lane block
 PLUGIN = os.path.realpath(os.path.join(HERE, "..", ".."))
 HEADING = re.compile(r"^## ([A-Z][A-Za-z0-9-]*-[0-9]+):")
 SLOT = re.compile(r"<[a-z-]+>")
+ESC = "\0"  # an escaped pipe inside a cell
 
 
 class Error(Exception):
@@ -77,7 +79,7 @@ def filled(body):
 
 
 def rows(path):
-    """(id, command) per row of each `| id |` table; with no command column every row is `-` (read in session)."""
+    """(id, command, why-unreadable) per row of each `| id |` table; with no command column every row is `-` (read in session)."""
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.read().split("\n")
@@ -90,18 +92,25 @@ def rows(path):
         print("review-qa checks: the checklist has no command column")
     out = []
     for h in heads:  # every id table of the file, a sectioned checklist included
-        for l in lines[h + 1:]:
+        width = len(lines[h].strip().rstrip("|").split("|")[1:])
+        for n, l in enumerate(lines[h + 1:], h + 1):
             if not l.strip().startswith("|"):
                 break
-            cells = [c.strip() for c in l.strip().rstrip("|").split("|")[1:]]
+            cells = [c.strip().replace(ESC, "|") for c in l.strip().replace("\\|", ESC).rstrip("|").split("|")[1:]]
             rid = cells[0].strip("*` ") if cells else ""
-            if rid and not re.fullmatch(r":?-+:?", rid):  # every row, whatever its id spelling
-                out.append((rid, "-" if nocmd else cells[-1].strip("`").strip()))
+            if cells and all(re.fullmatch(r":?-+:?", c) for c in cells):
+                continue  # the separator row
+            if not rid:
+                out.append(("row-%d" % (n + 1), None, "no id"))
+            elif not nocmd and len(cells) < width:
+                out.append((rid, None, "short row: %d of %d cells" % (len(cells), width)))
+            else:  # every row, whatever its id spelling
+                out.append((rid, "-" if nocmd else cells[-1].strip("`").strip(), None))
     return out
 
 
 def run(root, cmd):
-    r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True)
+    r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     text = (r.stdout + r.stderr).strip()
     first = (text.split() or [""])[0].rstrip(":")
     verdict = first if first == "FAIL" or (first in ("PASS", "WARN") and r.returncode == 0) else {
@@ -153,7 +162,10 @@ def main(argv):
     fixed = {"<feature-id>": fid, "<tasks-log>": log, "<said-plugin>": PLUGIN}
     if base:
         fixed.update({"<base>": base, "<head>": opts.get("head", "HEAD")})
-    for rid, cmd in table:
+    for rid, cmd, bad in table:
+        if bad:
+            out.append((rid, rid, "ERROR", bad))
+            continue
         if cmd in ("", "-") or "<file>" in cmd:
             out.append((rid, rid, "READ IN SESSION", "no command" if cmd in ("", "-") else "one run per changed file"))
             continue
