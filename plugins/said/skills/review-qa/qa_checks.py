@@ -6,7 +6,7 @@
 Scope: every Done task of the feature's task log (`SAID.task-log:`), or the `--task` ids. For each task in scope it
 checks the `### Fix` body holds a line that is neither blank nor an HTML comment (R-QA-07) and runs
 `earned-rules.py check` on it (the `Rules applied:` line; a lane with no `## Earned rules` reads WARN). Then it reads the lane's
-`<SAID.docs-root>qa/feature-qa-checklist.md` and, for each `R-QA-*` row, its last column `command`:
+`<SAID.docs-root>qa/feature-qa-checklist.md` and, for each row of its table, its last column `command`:
   - `-`, or a command with a `<file>` slot: READ IN SESSION (a judgment, or one run per changed file);
   - the lane's own `SAID.commands:` value: BY RECOMPUTE (the gate recompute runs it once);
   - a command with a `<task-id>` or `<task-base>` slot: run once per task in scope; `<task-base>` is the task's
@@ -14,7 +14,7 @@ checks the `### Fix` body holds a line that is neither blank nor an HTML comment
   - any other: run once. Slots `<feature-id>`, `<tasks-log>`, `<said-plugin>` (this plugin's root) always fill;
     `<base>` and `<head>` fill from --base and --head (--head defaults to HEAD when --base is given).
 A command with a slot left unfilled is NOT RUN, naming the slot. A run command is run from the lane root by the
-shell: its verdict is the first word of its output when that is WARN or FAIL, else PASS on exit 0, ERROR on
+shell: its verdict is FAIL when the first word of its output is FAIL, that word on exit 0 when it is PASS or WARN, else PASS on exit 0, ERROR on
 exit 2 (the command's own error, read in session against the row's applies-to) and FAIL on any other exit. One row a check, `| <section> | <check> | <verdict> | <evidence> |`, then the last line
 `review-qa checks: PASS|FAIL, <n> row(s): <p> PASS, <f> FAIL, <w> WARN, <r> not run`. A checklist with no
 `command` column prints `review-qa checks: the checklist has no command column` and lists every row READ IN SESSION;
@@ -89,11 +89,13 @@ def rows(path):
     if nocmd:
         print("review-qa checks: the checklist has no command column")
     out = []
-    for l in lines:
-        m = re.match(r"\| \*\*(R-QA-[0-9]+)\*\*", l)
-        if m:
-            cells = [c.strip() for c in l.rstrip().rstrip("|").split("|")]
-            out.append((m.group(1), "-" if nocmd else cells[-1].strip("`").strip()))
+    for l in lines[lines.index(head) + 1:] if head else []:
+        if not l.startswith("|"):
+            break
+        cells = [c.strip() for c in l.rstrip().rstrip("|").split("|")[1:]]
+        rid = cells[0].strip("*` ") if cells else ""
+        if rid and not re.fullmatch(r":?-+:?", rid):  # every row of the table, whatever its id spelling
+            out.append((rid, "-" if nocmd else cells[-1].strip("`").strip()))
     return out
 
 
@@ -101,7 +103,7 @@ def run(root, cmd):
     r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True)
     text = (r.stdout + r.stderr).strip()
     first = (text.split() or [""])[0].rstrip(":")
-    verdict = first if first in ("WARN", "FAIL") or (first == "PASS" and r.returncode == 0) else {
+    verdict = first if first == "FAIL" or (first in ("PASS", "WARN") and r.returncode == 0) else {
         0: "PASS", 2: "ERROR"}.get(r.returncode, "FAIL")
     ev = " ".join(text.split())
     ev = ("exit %d; " % r.returncode) + (ev[-160:] if len(ev) > 160 else ev)

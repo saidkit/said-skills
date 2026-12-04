@@ -94,7 +94,7 @@ The feature-mode gate recompute, Covers read, round and this skill's script (`qa
    - `<quality-gates-umbrella>` — full chain (e.g., `make pre-commit`).
    - `<typecheck>`, `<tests>`, `<lint>` — per-gate fallback if no umbrella resolves.
 
-4. **Read `docs/qa/feature-qa-checklist.md`** whole — the QA contract: every `R-QA-*` row's `id`, `applies-to`, `verify`, `class` and `command`. Phase A runs every row with a command; Phase B #3 reads the rest, every row of a checklist with no `command` column included.
+4. **Read `docs/qa/feature-qa-checklist.md`** whole — the QA contract: every table row's `id`, `applies-to`, `verify`, `class` and `command`. Phase A runs every row with a command; Phase B #3 reads the rest, every row of a checklist with no `command` column included.
 
 ## Phase A — The mechanical checks
 
