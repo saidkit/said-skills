@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Changed:** `/said:review-feature`'s brief names the ids the row writer demands a row for: the lane's Earned rules ids and the decision ids of the records it names, so a reply built from the brief alone is not refused for a missing id.
+
 ## [0.31.0] - 2026-12-03
 
 - **Added:** `/said:scope-settle`, which settles a list of open questions in rounds before the operator reads them: each item is settled by the decision record (with its `path:line`), a default to confirm, or an operator choice prepared with options; a choice item with no evidence gets a `/think:advise` experiment, a paid one only within the budget and with its estimate. One invocation is one round and never waits; the operator's reply is appended verbatim to `<stem>.settle.md` beside the settled artifact, and a reply built on an older round is refused. Silence never decides a choice.

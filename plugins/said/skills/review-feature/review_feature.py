@@ -150,10 +150,24 @@ def estimate(root, base, head, records, spec, mounts=(), scope=()):
     return chars, chars // 4
 
 
+def demanded(root, records):
+    """(rule ids, decision ids) the row writer demands a row for, read by its own readers."""
+    import said_status  # the writer's readers, so the brief and the refusal name one set
+    try:
+        return said_status._fr_rule_ids(root), said_status._fr_decision_ids(records)
+    except ValueError as e:
+        raise Error(str(e))
+
+
 def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=False, scope=()):
     lines = ["feature id: %s" % fid, "lane root: %s" % root, "working dir: %s" % working, "base commit: %s" % base,
              "target commit: %s" % head, "capture reference: %s" % ref]
     lines += ["decision record: %s" % p for p in records]
+    rules, decs = demanded(root, records)  # the ids a reply must name
+    if rules:
+        lines.append("rule ids (one Earned rules row each): %s" % ", ".join(rules))
+    if decs:
+        lines.append("decision ids (one Covers or Uncovered decisions row each): %s" % ", ".join(decs))
     if doc:
         lines.append("surface: doc")
     if no_lane:
