@@ -82,7 +82,7 @@ The sweep ends with its own status lines (`retrieval complete: yes | no`). They 
 
 `$REFINE` stands for the words `python3 -I -B "${CLAUDE_SKILL_DIR}/refine_steps.py"`: write them out in every command, never as a shell variable. Run every command from the lane root. `$H` is the handoff path from the lane root.
 
-**Work folder.** A new empty folder outside the lane, one a run, never reused: under the session's scratchpad folder when the host names one (`<scratchpad>/scope-refine/<feature>-<utc timestamp>`), else `mktemp -d`. Make it and the folder of output-path in one Bash call (`mkdir -p <work> <folder of output-path>`). Its absolute path is `$WORK`; hand it to every agent and script as that absolute path. Nothing reads it after the run.
+**Work folder.** A new empty folder outside the lane, one a run, never reused: under the session's scratchpad folder when the host names one (`<scratchpad>/scope-refine/<feature>-<utc timestamp>`), else `mktemp -d`. Make it and the folder of output-path in one Bash call (`mkdir -p <work> <folder of output-path>`); when a former run left `attack.md` and `attack.stamp` in the folder of output-path, the same call copies them in (`cp <folder of output-path>/attack.md <folder of output-path>/attack.stamp $WORK/`), so `/said:scope-rules` attacks an unchanged handoff no second time. Its absolute path is `$WORK`; hand it to every agent and script as that absolute path. Nothing reads it after the run.
 
 ## Step 2: The attack and the rule check
 
@@ -112,7 +112,7 @@ With a probe procedure add the line `- probe-procedure: <path>` after `scope-hin
 
 ## Step 4: The join
 
-`$REFINE join $WORK/scope.md $WORK/additions.md <output-path>`. Exit 0 -> `scope.md` is at the output path: the judge's draft whole under the headings `## §A — Purpose` to `## §D — Open questions`, the agent's items in §D under their own line before `### Handoff findings`, its audit and probe sections after. Exit 1 -> STOP with its lines (a heading missing from the judge's draft, `additions.md` missing or without its three sections, or a line of the draft lost); never repair either file.
+`$REFINE join $WORK/scope.md $WORK/additions.md <output-path>`, then on exit 0 `cp $WORK/attack.md $WORK/attack.stamp <folder of output-path>/` (the next run's attack check). Exit 0 -> `scope.md` is at the output path: the judge's draft whole under the headings `## §A — Purpose` to `## §D — Open questions`, the agent's items in §D under their own line before `### Handoff findings`, its audit and probe sections after. Exit 1 -> STOP with its lines (a heading missing from the judge's draft, `additions.md` missing or without its three sections, or a line of the draft lost); never repair either file.
 
 ## Step 4b: Settle section D
 
@@ -146,6 +146,6 @@ The skill stops after presenting §D. If the operator wants conflicts resolved o
 - **Don't ask the operator the full input questionnaire** when most inputs resolve from path / branch / git state. Reach for an `ASK` only on the gap that genuinely can't be derived.
 - **Don't read a rule document in this context, and don't give one to the attacker or to `said:scope-refiner`.** The judge of `/said:scope-rules` is the one reader of the rules; the one exception is the cited line `/said:scope-settle` opens to check a settled item (Step 4b).
 - **Don't pick the rule documents.** They are `CLAUDE.md` and the rule folders as the manifest lists them: the lane's `SAID.scope-mounts:` paths, or with the key absent the default folders; never add the rest of the docs root.
-- **Don't reuse a work folder** or go on from an earlier run: a rerun is a whole new run in a new folder.
+- **Don't reuse a work folder** or go on from an earlier run: a rerun is a whole new run in a new folder; only the former attack and its stamp are copied in (Step 1c).
 - **Don't skip the existence check** on operator-given handoff paths.
 - **Don't reuse a prior `_branch-state.md`** across runs. Branch state evolves; each branch-synth invocation overwrites the file with fresh git output.

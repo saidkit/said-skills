@@ -29,6 +29,11 @@ usage: scope_rules.py prepare <lane> <handoff> <work> <mounts.md>
            <work>/verdicts.tsv; checks each judge's reply against its plan (lines read, earned count); checks that
            every attack finding has a line in the `### Handoff findings` block of <work>/scope.md; writes
            <work>/obliges.tsv. Exit 0 all hold; 1 with the faults.
+       scope_rules.py attack-stamp <handoff> <work>
+           writes <work>/attack.stamp: the digests of the handoff and of <work>/attack.md, which must hold the
+           `## Decisions` and `## Findings` headings (else refused)
+       scope_rules.py attack-current <handoff> <work>
+           `attack: current` (exit 0) when the stamp still matches both files; else `attack: owed (<why>)`, exit 1
 <work> is an absolute path outside the lane; the paths inside units.tsv are lane paths.
 Exit 0 done; 2 refused (an input is absent or malformed, one line printed); 3 cards to write first.
 """
@@ -342,6 +347,44 @@ def check(lane, work, replies, extends):
         print(f)
     sys.exit(1 if faults else 0)
 
+def _sha(p):
+    import hashlib
+    with open(p, 'rb') as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def _attack_ok(work):
+    a = os.path.join(work, 'attack.md')
+    if not os.path.isfile(a):
+        return None
+    with open(a, encoding='utf-8') as fh:
+        text = fh.read()
+    return a if re.search(r'^## Decisions', text, re.M) and re.search(r'^## Findings', text, re.M) else False
+
+
+def attack_stamp(handoff, work):
+    a = _attack_ok(work)
+    if not a:
+        refuse('no attack.md with both headings in %s' % work)
+    with open(os.path.join(work, 'attack.stamp'), 'w', encoding='utf-8') as fh:
+        fh.write('handoff %s\nattack %s\n' % (_sha(handoff), _sha(a)))
+    print('attack: stamped')
+
+
+def attack_current(handoff, work):
+    a = _attack_ok(work)
+    st = os.path.join(work, 'attack.stamp')
+    why = ('no attack.md' if a is None else 'attack.md lacks a heading' if a is False else
+           'no stamp' if not os.path.isfile(st) else None)
+    if why is None:
+        with open(st, encoding='utf-8') as fh:
+            got = dict(ln.split(' ', 1) for ln in fh.read().split('\n') if ' ' in ln)
+        why = ('the handoff changed' if got.get('handoff') != _sha(handoff) else
+               'attack.md changed' if got.get('attack') != _sha(a) else None)
+    print('attack: current' if why is None else 'attack: owed (%s)' % why)
+    sys.exit(0 if why is None else 1)
+
+
 if __name__ == '__main__':
     a = sys.argv
     try:
@@ -350,6 +393,8 @@ if __name__ == '__main__':
         elif a[1] == 'bundle': bundle(*a[2:5])
         elif a[1] == 'bundle-all': bundle_all(*a[2:5])
         elif a[1] == 'join-tables': join_tables(*a[2:4])
+        elif a[1] == 'attack-stamp': attack_stamp(*a[2:4])
+        elif a[1] == 'attack-current': attack_current(*a[2:4])
         elif a[1] == 'check':
             reps, ext, i = [], None, 4
             while i < len(a):

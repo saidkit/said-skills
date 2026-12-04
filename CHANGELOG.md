@@ -11,6 +11,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Added:** `board/gate_record.py carry`: after a release commit it moves the gate record to the current store, every row kept, when the commits since the record's store change only version fields and CHANGELOG headings; `/said:debrief` runs it once on a `gate owed` after a release, so a version bump owes no new read, doctor rows or recompute.
 - **Changed:** `/said:debrief` runs TINY whenever no gotcha and no leak is found, a first debrief included, and a lesson traced by a `check` row whose home is `todo` is owned: it no longer stops Phase A for an answer.
 - **Added:** `debrief-rows.py set`, which writes one row's status cell of a debrief's working file, so `/said:debrief` never edits a row by hand; `debrief-rows.py sweep` on a lane with no `todo.md` prints one line and exits 0 instead of an error.
+- **Changed:** `/said:scope-refine` attacks an unchanged handoff once: `scope_rules.py attack-stamp` records the handoff and the attack, `attack-current` reads them before each attack, and the attack with its stamp is kept beside `scope.md` for the next run.
 - **Changed:** `/said:review-feature`'s brief names the ids the row writer demands a row for: the lane's Earned rules ids and the decision ids of the records it names, so a reply built from the brief alone is not refused for a missing id.
 
 ## [0.31.0] - 2026-12-03

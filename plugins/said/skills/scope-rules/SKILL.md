@@ -45,7 +45,7 @@ One Bash call: `ls $H && $RULES prepare . $H $WORK $M`. A failing `ls` -> STOP: 
 
 ## Step 2: With the key
 
-1. **Attack and pick, one assistant message, three agents:** one `said:scope-attacker` with the prompt
+1. **Attack and pick, one assistant message, three agents:** first one Bash call `$RULES attack-current $H $WORK`; `attack: current` (the handoff and `attack.md` unchanged since its stamp) starts no attacker, only the two pickers. Else one `said:scope-attacker` with the prompt
 
    ```
    Task: attack the handoff.
@@ -62,14 +62,14 @@ One Bash call: `ls $H && $RULES prepare . $H $WORK $M`. A failing `ls` -> STOP: 
    ```
 
 2. **Save the two pick replies** whole, verbatim, as `$WORK/pick.reply.1.md` and `$WORK/pick.reply.2.md`: two Write calls in one assistant message.
-3. **Bundle**, one Bash call: `grep -q '^## Decisions' $WORK/attack.md && grep -q '^## Findings' $WORK/attack.md && $RULES picks $WORK/picks.txt $WORK/pick.reply.1.md $WORK/pick.reply.2.md && $RULES bundle . $WORK $WORK/picks.txt`. The attack file missing a heading -> start the attacker once more, then this call again; a second miss -> STOP. `picks` exit 2 -> start that picker once more, save its reply, run the call again; a second miss -> STOP. Keep the bundle's `plan`.
+3. **Bundle**, one Bash call: `grep -q '^## Decisions' $WORK/attack.md && grep -q '^## Findings' $WORK/attack.md && $RULES attack-stamp $H $WORK && $RULES picks $WORK/picks.txt $WORK/pick.reply.1.md $WORK/pick.reply.2.md && $RULES bundle . $WORK $WORK/picks.txt`. The attack file missing a heading -> start the attacker once more, then this call again; a second miss -> STOP. `picks` exit 2 -> start that picker once more, save its reply, run the call again; a second miss -> STOP. Keep the bundle's `plan`.
 4. **Judge.** One Bash call: `python3 -I -B "${CLAUDE_SKILL_DIR}/render_judge.py" <$H> <$WORK> <$WORK>/pick "<the plan the bundle printed>" CLAUDE.md`; it prints the path of the judge's task. Start one `said:scope-rule-judge-task` with exactly this one-line prompt: Your task is in `<the path printed>`: read it whole and do it.
 
 5. **Check.** Save the judge's reply whole, verbatim, as `$WORK/judge.reply.md` (one Write call); then one Bash call: `$RULES check . $WORK --reply-file $WORK/judge.reply.md`. Exit 0 -> Step 4. Exit 1 -> save its output as `$WORK/check-faults.txt`, run the render command of 4 again with `--round2 $WORK/check-faults.txt` added, and start the judge once more as in 4; save the new reply and run the check again; exit 1 again -> STOP with its lines.
 
 ## Step 3: Without the key, the parts
 
-1. **Attack.** One `said:scope-attacker` with the prompt of Step 2.1; check its file as Step 2.3 does (`grep -q` both headings).
+1. **Attack.** `$RULES attack-current $H $WORK` first: `attack: current` starts none. Else one `said:scope-attacker` with the prompt of Step 2.1; check its file as Step 2.3 does (`grep -q` both headings), then `$RULES attack-stamp $H $WORK`.
 2. **Judges.** One Bash call renders one task a `part` line: `python3 -I -B "${CLAUDE_SKILL_DIR}/render_judge.py" <$H> <$WORK> <pk> "<plan>" <earned> --part` for each, joined by `&&` (`<pk>` the folder of its `part` line, `<plan>` its plan; `<earned>` `CLAUDE.md` for the part whose line says `earned` with a number, else `none`); when prepare printed `parts 1`, the one render leaves out `--part`. It prints one path a part. Then, in one assistant message, one `said:scope-rule-judge-task` a path, each with exactly this one-line prompt: Your task is in `<its path>`: read it whole and do it.
 
 3. **One part** (`parts 1`): the check of Step 2.5, with that one reply; its round 2 renders as in Step 3.2 without `--part`.
