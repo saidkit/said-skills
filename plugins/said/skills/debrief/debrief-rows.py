@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Reads a debrief's working file and the records around it, and prints what the debrief acts on. Writes nothing.
+"""Reads a debrief's working file and the records around it, and prints what the debrief acts on. Writes nothing,
+except `set`, which writes one row's status cell.
 
   debrief-rows.py stop <debrief.md>
   debrief-rows.py account --record <gate record>
@@ -7,6 +8,7 @@
   debrief-rows.py arrows <debrief.md> --rulings <rulings.md> [--rulings <rulings.md> ...] --root <lane root>
   debrief-rows.py sweep <todo.md> --root <lane root> --logs <task-log dir> [--stale <n>]
   debrief-rows.py table <feature spec> <tasks log>
+  debrief-rows.py set <debrief.md> <line> <status words>
 
 Rows. A row is a line inside a section whose heading text starts A.1 to A.7 (a section mark may come first; A.10 is
 none) and whose last `|` cell starts `status:`; a deeper heading stays inside the section; fenced lines are never
@@ -31,10 +33,13 @@ sweep: for each open todo line whose text names `target <path>`: `close: <line> 
   exists inside the lane (see lane_place) and holds the line's id, else `keep: <line> <id> (<why>)`; any open line not closing
   whose date is older than <n> debriefed features (task logs with a `## Debrief close` footer dated after it, default
   3) prints `stale: <line> <id> <k> features debriefed since <date>`. Ends `sweep: <a> close, <b> keep, <c> stale`.
+  An absent todo file prints `sweep: no todo.md at <path>` only.
 table: the spec's `## Feature Tasks` rows against the log's task statuses: `stale: <id> table <s>, log <s>`,
   `extra: <id> (no task in the log)`, `missing: <id> (<s> in the log, no table row)`; then the log's own `## Summary
   Table` against the same statuses, each line ending `(the log's summary table)`, read with or without the spec's table;
   a log with none adds nothing; exit 1 on any; a table with no Status column is refused (`error:`, exit 2).
+set: replaces the status cell of the row at <line> (1-based) with `status: <status words>`, the rest of the file
+  unchanged, and prints `set: <line> status: <status words>`; a line that is no row, or words holding `|`, is refused.
 Exit 0 unless stated; 2 with `error: <why>` on a usage error or an unreadable input.
 """
 import importlib.util
@@ -390,7 +395,30 @@ def footer_dates(logs):
     return dates
 
 
+def cmd_set(path, line, words):
+    if "|" in words or "\n" in words or not words.strip():
+        raise Fail("the status words hold a pipe, a newline or nothing")
+    if not any(n == line for n, *_ in rows_of(path)):
+        raise Fail("line %d of %s is no row" % (line, shown(path, 200)))
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    lines = text.split("\n")
+    raw = lines[line - 1]
+    head, _, tail = raw.rpartition("status:")
+    end = " |" if tail.rstrip().endswith("|") else ""
+    lines[line - 1] = head + "status: " + words.strip() + end
+    tmp = path + ".set-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    os.replace(tmp, path)
+    print("set: %d status: %s" % (line, words.strip()))
+    return 0
+
+
 def cmd_sweep(todo, root, logs, stale):
+    if not os.path.exists(todo):
+        print("sweep: no todo.md at %s" % todo)
+        return 0
     tm = _board("todo_md")
 
     class Ctx(object):
@@ -525,7 +553,7 @@ def diff_rows(table, tasks, where):
 # --- arguments -------------------------------------------------------------------------------------------------------
 USAGE = ("usage: debrief-rows.py stop <debrief.md> | account --record <rec> | traces <debrief.md> [--record <rec>] | "
          "arrows <debrief.md> --rulings <list> [--rulings <list>] --root <lane> | "
-         "sweep <todo.md> --root <lane> --logs <dir> [--stale <n>] | table <spec> <tasks log>")
+         "sweep <todo.md> --root <lane> --logs <dir> [--stale <n>] | table <spec> <tasks log> | set <debrief.md> <line> <status>")
 
 
 def parse(args, flags, repeat=()):
@@ -592,6 +620,11 @@ def main(argv):
             if len(pos) != 1 or not is_count(stale) or int(stale) < 1:
                 raise Fail(USAGE)
             return cmd_sweep(pos[0], o["--root"], o["--logs"], int(stale))
+        if cmd == "set":
+            pos, _ = parse(rest, ())
+            if len(pos) < 3 or not is_count(pos[1]) or int(pos[1]) < 1:
+                raise Fail(USAGE)
+            return cmd_set(pos[0], int(pos[1]), " ".join(pos[2:]))
         if cmd == "table":
             pos, _ = parse(rest, ())
             if len(pos) != 2:
