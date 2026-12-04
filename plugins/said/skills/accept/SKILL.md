@@ -198,7 +198,7 @@ Aggregate verdict rules:
 - **PASS** — every item PASS (including operator-confirmed manuals).
 - **FAIL** — ≥1 item FAIL.
 - **MANUAL-PENDING** — no FAIL but ≥1 manual unresolved.
-- **SKIP** — no AC item and no not-read row, and every Feature Tasks row PASS (Phase A #5); debrief reads it as PASS.
+- **SKIP** — no AC item and no not-read row, and every Feature Tasks row PASS (Phase A #5); debrief proceeds on it, as on a PASS.
 
 Gate effect for `/said:debrief`:
 
@@ -232,10 +232,10 @@ Gate effect for `/said:debrief`:
 Before exiting Phase C:
 
 - [ ] All 3 phases distinct in transcript (Preflight + Phase A + Phase B + Phase C).
-- [ ] Phase A produced `accept-<id>.md` plan + STOPPED for operator review.
+- [ ] Phase A produced `accept-<id>.md` plan + STOPPED for operator review, or found nothing to accept (Phase A #5) and stopped nowhere.
 - [ ] Phase B is per-item: each finding has its own verdict line with evidence.
 - [ ] No edits to source files, specs, or tasks — read-only confirmed.
-- [ ] Verdict assigned per aggregate rules (PASS / FAIL / MANUAL-PENDING).
+- [ ] Verdict assigned per aggregate rules (PASS / FAIL / MANUAL-PENDING / SKIP).
 - [ ] If verbose evidence: redirected to `accept-<id>.full.md`; main report stays scannable.
 - [ ] `[N/A — <reason>]` items auto-PASSed with reason verbatim in evidence column.
 - [ ] Recorded UI / wire probes read (not re-executed); the gate record (Step 0 #5) read `current`, or `gate owed` or `Inspect owed` stopped the run; a partial record was copied row by row with its skipped units named, in task-mode and run-mode only; the reviewer-gate call runs only for a non-oracle Checker and is recorded.

@@ -120,11 +120,11 @@ Procedure:
    - **The round and the sign-off (where step 1 wrote a record):** run `python3 <skill-dir>/../board/gate_record.py round --root <lane-root> --record <record> --matrix-from <SAID.working:>/covers-<feature-id>.txt`, adding `--set <key>=<value>` for each figure the round has on record (`decisions`, `leaks`, `look`, `operator-min`, `rework-min`, `elapsed-min`, `tokens`; one token each, no comma or space; a figure not on record stays `-`): the same store replaces its round, a moved store appends the next. Then `gate_record.py check --root <lane-root> --record <record> --reads gate-recompute,matrix`: `current` is a PASS row `inspect/<feature-id>`; `Inspect owed: <read>, ...` is a FAIL row with that line; `gate owed` (the store moved after step 1) is a HALT: rerun step 1; exit 1 or 2 from `round`, and exit 2 from `check`, is a HALT naming its `refused:` or `error:` line.
    - **Feature-review rows (feature-mode only):** run `python3 <skill-dir>/../board/gate_record.py check --root <lane-root> --record <record> --reads feature-review`; exactly `Inspect owed: feature-review` or `gate owed` is a FAIL row `feature-review/<feature-id>` with the line `feature review owed: run /said:review-feature <id>`, and nothing is rerun; `Inspect owed: feature-review FAIL` (a recorded `verdict | FAIL`) is the same FAIL row with the line `feature review FAIL: send the gate record's build FAIL rows to /said:add-task <feature-id>`, and the reviewer is not rerun. Task-mode and run-mode skip this read: the step runs once per round, before the feature-mode review.
 
-3. **The rows the script left.** For each `READ IN SESSION`, `NOT RUN` or `ERROR` row read the row's `applies-to` against the scope: not applicable is `N/A` with the reason; applicable runs its `verify:` (a `NOT RUN` slot filled from the task log, a `<file>` command once per changed file) or judges it (a semantic row): PASS / FAIL, or MANUAL-PENDING when the judgment is the operator's.
+3. **The rows the script left.** For each `READ IN SESSION`, `NOT RUN` or `ERROR` row read the row's `applies-to` against the scope: not applicable is `N/A` with the reason; applicable runs its `verify:` (a `NOT RUN` slot filled from the task log, a `<file>` command once per changed file) or judges it (a semantic row): PASS / FAIL, or MANUAL-PENDING when the judgment is the operator's. A row with no `verify:` text reads WARN (operator-verify), never PASS.
    - **A semantic row a declared reviewer covers** (`SAID.reviewers:`) is discharged by that reviewer's recorded verdict for the task, `<SAID.working:>/review-<checker-id>-<task>.md` with `verdict: PASS` (in run-mode the run's verdict, **Run-mode**).
    - A row the `doc-editorial` Checker covers is judged once per round (feature-mode only), by `<SAID.working:>/review-doc-editorial-<feature-id>.md`; a missing file or one not `verdict: PASS` is a FAIL row. Task-mode and run-mode write one line `read at the round: <rule ids>` and never leave it MANUAL-PENDING.
 
-4. **Refs without mapping:** a task's `Refs:` cite no checklist row checks -> WARN. Operator manually verifies. Never auto-PASS.
+4. **Refs without mapping:** read the `Refs:` line of each Done task in scope; each cite whose id or path no checklist row's `applies-to` or `verify` names is a WARN row `refs/<task-id>` naming the cite (operator-verify, never PASS); a task with no `Refs:` line has none.
 
 5. **Per-check output (one-line + embedded command + verbose redirect):**
 
@@ -158,7 +158,7 @@ Finalize `<SAID.working:>/review-qa-<id>.md`:
 
 Aggregate verdict rules:
 
-- **PASS** — every check PASS. WARNs listed but allowed (operator-verify items).
+- **PASS** — no check FAIL; N/A rows count as passed and WARNs are listed but allowed (operator-verify items). A MANUAL-PENDING row with no FAIL leaves the verdict PASS with that row listed for the operator, never promoted.
 - **FAIL** — ≥1 check FAIL.
 - **WARN never blocks** — surfaced for operator awareness.
 
