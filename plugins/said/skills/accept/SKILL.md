@@ -108,6 +108,7 @@ Procedure (above the gate-reader threshold, steps 1 and 2 start from the gate re
 1. **Extract AC items.** For each in-scope task / feature-spec § Acceptance Criteria:
    - Detect form: bullet list (`- [ ]` / `- [x]` / `- [N/A — ...]`) OR Gherkin (lines containing `Given` / `When` / `Then` keywords; regex-permissive — no strict parser, no `Scenario:` header required) OR mixed.
    - Each bullet (or each Given/When/Then group in Gherkin) is one AC item.
+   - **The read's not-read rows (feature-mode only):** after Step 0 #5's feature-review read passes, run `grep -E '^feature-review: [^|]+\| [^|]+\| NOT-READ \|' <record>`; each row it prints is one item, its source the record and its id cell, classified as step 2 classifies an AC item: mechanical when main composes a command from the row's source item, else manual.
 
 2. **Classify each item:**
    - **Mechanical** — code/data assertion: file presence (`exists path/x`, `deleted`), grep result (`returns 0 results`, `N matches`), endpoint contract (`responds with shape Y`), schema validation, test count delta (`Tests 575 -> 578`), ADR rule conformance (when the rule has a mechanical assertion).
@@ -122,7 +123,9 @@ Procedure (above the gate-reader threshold, steps 1 and 2 start from the gate re
 
 4. **Spec § Feature Tasks table-status alignment** (feature-mode + task-mode for that task's row + run-mode for the listed ids' rows): mechanical item per row — row's Status column equals task entry's `Status:` line.
 
-5. **Emit plan** to `docs/working/<feature-id>/accept-<task-id-or-feature-id>.md` (run-mode: `accept-<feature-id>-F<NN>.md`):
+5. **Skip when empty.** When the list holds no AC item (mechanical, recorded-probe or manual) and no not-read row, there is no Phase A STOP and no plan review: run only step 4's rows, then write the Phase C report with `Verdict: SKIP (nothing to accept)`, or `Verdict: FAIL` when a step 4 row fails.
+
+6. **Emit plan** to `docs/working/<feature-id>/accept-<task-id-or-feature-id>.md` (run-mode: `accept-<feature-id>-F<NN>.md`):
 
    ```
    ## Phase A plan — <id> (YYYY-MM-DD)
@@ -136,7 +139,7 @@ Procedure (above the gate-reader threshold, steps 1 and 2 start from the gate re
    | <feat-id>.tasks.md:<line> (<task-id>) | manual | "<AC text — e.g., walked side-by-side with <reference> — visually identical>" | operator review |
    ```
 
-6. **STOP for operator review.** Brief status: "Phase A complete. N items classified (M mechanical + P recorded-probe + X manual). Plan at `docs/working/<feature-id>/accept-<id>.md`. Reply OK to execute (Phase B), or flag items to revise."
+7. **STOP for operator review.** Brief status: "Phase A complete. N items classified (M mechanical + P recorded-probe + X manual, R of them not-read rows). Plan at `docs/working/<feature-id>/accept-<id>.md`. Reply OK to execute (Phase B), or flag items to revise."
 
 ## Phase B — Execute
 
@@ -186,7 +189,8 @@ Finalize `docs/working/<feature-id>/accept-<id>.md`:
 - Mechanical: <pass>/<total-mechanical> PASS
 - Recorded-probe: <pass>/<total-recorded-probe> PASS
 - Manual: <pending> pending, <pass-confirmed>/<total-manual> PASS, <fail> FAIL
-- Verdict: PASS | FAIL | MANUAL-PENDING
+- Not-read rows: <total> (<pass> PASS, <pending> MANUAL-PENDING, <fail> FAIL) | none
+- Verdict: PASS | FAIL | MANUAL-PENDING | SKIP (nothing to accept)
 ```
 
 Aggregate verdict rules:
@@ -194,6 +198,7 @@ Aggregate verdict rules:
 - **PASS** — every item PASS (including operator-confirmed manuals).
 - **FAIL** — ≥1 item FAIL.
 - **MANUAL-PENDING** — no FAIL but ≥1 manual unresolved.
+- **SKIP** — no AC item and no not-read row, and every Feature Tasks row PASS (Phase A #5); debrief reads it as PASS.
 
 Gate effect for `/said:debrief`:
 
