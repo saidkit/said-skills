@@ -11,7 +11,8 @@
 Rows. A row is a line inside a section whose heading text starts A.1 to A.7 (a section mark may come first; A.10 is
 none) and whose last `|` cell starts `status:`; a deeper heading stays inside the section; fenced lines are never
 read. A row in an A.5 section is a ruling. A proposal is a row whose action cell is `promote-to-existing` or
-`create-new`, or an A.7 row whose kind cell is `rule` or `check`. Every other row is owned (debrief writes its home).
+`create-new`, or an A.7 row whose kind cell is `rule`, or `check` with a home cell other than `todo` (a check whose
+home is a todo line is owned). Every other row is owned (debrief writes its home).
 
 stop: prints, in file order, `open: <line> proposal|ruling <first cell> (<status>)` for a proposal or ruling still
   proposed or revise, `warn: line <n> owned row is <status>; ...` for an owned row left open, then `own: <n>` and
@@ -38,6 +39,7 @@ Exit 0 unless stated; 2 with `error: <why>` on a usage error or an unreadable in
 """
 import importlib.util
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +47,7 @@ BOARD = os.path.join(HERE, "..", "board")
 PROPOSAL = {"promote-to-existing", "create-new"}
 TRACE_KINDS = ("rule", "check", "observable")
 OPEN = {"proposed", "revise"}
+TODO_HOME = re.compile(r"todo(\.md)?(\s|$)")
 CLASSES = ("lost", "wrong", "hold")
 FINDERS = ("look", "read")
 COUNTS = ("decisions", "operator-min", "rework-min", "elapsed-min", "tokens")
@@ -180,7 +183,7 @@ def rows_of(path):
             if section == "5":
                 kind = "ruling"
             elif section == "7":
-                kind = "proposal" if row[1] in ("rule", "check") else "own"
+                kind = "proposal" if row[1] == "rule" or (row[1] == "check" and not TODO_HOME.match(row[2])) else "own"
             else:
                 kind = "proposal" if row[1] in PROPOSAL else "own"
             out.append((n, section, row, status, kind))
