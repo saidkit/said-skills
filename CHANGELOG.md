@@ -4,6 +4,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Added:** `review-qa/self_contained.py`, a self-containment check of a repo's shipped text: it scans `plugins/**` (tracked and untracked) and the root `CHANGELOG.md` and `README.md` against the lane's own `deny` and `allow` patterns and lists each match a stranger could not resolve.
 - **Added:** a task-close check in `/said:impl`: Phase A records the files dirty before the task (`close_check.py start`); Phase C runs `close_check.py check`, which names those still dirty in the close report and runs the lane's optional `SAID.close-check:` command (absent: the lane Makefile's `close-check` target), the feature id in `SAID_FEATURE`; a non-zero exit blocks the close. `/said:setup` knows the new optional key.
 - **Changed:** `/said:review-feature`'s brief names the ids the row writer demands a row for: the lane's Earned rules ids and the decision ids of the records it names, so a reply built from the brief alone is not refused for a missing id.
 
