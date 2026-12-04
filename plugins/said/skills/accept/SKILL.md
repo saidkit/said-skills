@@ -123,7 +123,7 @@ Procedure (above the gate-reader threshold, steps 1 and 2 start from the gate re
 
 4. **Spec § Feature Tasks table-status alignment** (feature-mode + task-mode for that task's row + run-mode for the listed ids' rows): mechanical item per row — row's Status column equals task entry's `Status:` line.
 
-5. **Skip when empty.** When the list holds no AC item (mechanical, recorded-probe or manual) and no not-read row, there is no Phase A STOP and no plan review: run only step 4's rows, then write the Phase C report with `Verdict: SKIP (nothing to accept)`, or `Verdict: FAIL` when a step 4 row fails.
+5. **Skip when empty.** When the list holds no AC item (mechanical, recorded-probe or manual) and no not-read row, there is no Phase A STOP and no plan review: run only step 4's rows, then write the Phase C report with `Verdict: PASS (nothing to accept)`, or `Verdict: FAIL` when a step 4 row fails.
 
 6. **Emit plan** to `docs/working/<feature-id>/accept-<task-id-or-feature-id>.md` (run-mode: `accept-<feature-id>-F<NN>.md`):
 
@@ -190,7 +190,7 @@ Finalize `docs/working/<feature-id>/accept-<id>.md`:
 - Recorded-probe: <pass>/<total-recorded-probe> PASS
 - Manual: <pending> pending, <pass-confirmed>/<total-manual> PASS, <fail> FAIL
 - Not-read rows: <total> (<pass> PASS, <pending> MANUAL-PENDING, <fail> FAIL) | none
-- Verdict: PASS | FAIL | MANUAL-PENDING | SKIP (nothing to accept)
+- Verdict: PASS | FAIL | MANUAL-PENDING | PASS (nothing to accept)
 ```
 
 Aggregate verdict rules:
@@ -198,7 +198,7 @@ Aggregate verdict rules:
 - **PASS** — every item PASS (including operator-confirmed manuals).
 - **FAIL** — ≥1 item FAIL.
 - **MANUAL-PENDING** — no FAIL but ≥1 manual unresolved.
-- **SKIP** — no AC item and no not-read row, and every Feature Tasks row PASS (Phase A #5); debrief proceeds on it, as on a PASS.
+- **PASS (nothing to accept)** — no AC item and no not-read row, and every Feature Tasks row PASS (Phase A #5); it is a PASS for debrief and for a run close.
 
 Gate effect for `/said:debrief`:
 
@@ -235,7 +235,7 @@ Before exiting Phase C:
 - [ ] Phase A produced `accept-<id>.md` plan + STOPPED for operator review, or found nothing to accept (Phase A #5) and stopped nowhere.
 - [ ] Phase B is per-item: each finding has its own verdict line with evidence.
 - [ ] No edits to source files, specs, or tasks — read-only confirmed.
-- [ ] Verdict assigned per aggregate rules (PASS / FAIL / MANUAL-PENDING / SKIP).
+- [ ] Verdict assigned per aggregate rules (PASS / FAIL / MANUAL-PENDING).
 - [ ] If verbose evidence: redirected to `accept-<id>.full.md`; main report stays scannable.
 - [ ] `[N/A — <reason>]` items auto-PASSed with reason verbatim in evidence column.
 - [ ] Recorded UI / wire probes read (not re-executed); the gate record (Step 0 #5) read `current`, or `gate owed` or `Inspect owed` stopped the run; a partial record was copied row by row with its skipped units named, in task-mode and run-mode only; the reviewer-gate call runs only for a non-oracle Checker and is recorded.

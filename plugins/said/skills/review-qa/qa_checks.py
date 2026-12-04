@@ -17,8 +17,8 @@ A command with a slot left unfilled is NOT RUN, naming the slot. A run command i
 shell: its verdict is the first word of its output when that is PASS, WARN or FAIL, else PASS on exit 0, ERROR on
 exit 2 (the command's own error, read in session against the row's applies-to) and FAIL on any other exit. One row a check, `| <section> | <check> | <verdict> | <evidence> |`, then the last line
 `review-qa checks: PASS|FAIL, <n> row(s): <p> PASS, <f> FAIL, <w> WARN, <r> not run`. A checklist with no
-`command` column, or no checklist, runs only the Fix check, after the line `review-qa checks: the checklist has no
-command column` or `review-qa checks: no checklist at <path>`.
+`command` column prints `review-qa checks: the checklist has no command column` and lists every row READ IN SESSION;
+no checklist runs only the Fix check, after the line `review-qa checks: no checklist at <path>`.
 Exit 0 no FAIL, 1 a FAIL, 2 an error (`error: <why>`).
 """
 import os
@@ -77,7 +77,7 @@ def filled(body):
 
 
 def rows(path):
-    """(id, command) per R-QA row, or None when the table has no command column."""
+    """(id, command) per R-QA row; with no command column every row is `-` (read in session)."""
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.read().split("\n")
@@ -85,14 +85,15 @@ def rows(path):
         print("review-qa checks: no checklist at %s" % path)
         return []
     head = next((l for l in lines if re.match(r"\|\s*id\s*\|", l)), "")
-    if "command" not in [c.strip() for c in head.split("|")]:
-        return None
+    nocmd = "command" not in [c.strip() for c in head.split("|")]
+    if nocmd:
+        print("review-qa checks: the checklist has no command column")
     out = []
     for l in lines:
         m = re.match(r"\| \*\*(R-QA-[0-9]+)\*\*", l)
         if m:
             cells = [c.strip() for c in l.rstrip().rstrip("|").split("|")]
-            out.append((m.group(1), cells[-1].strip("`").strip()))
+            out.append((m.group(1), "-" if nocmd else cells[-1].strip("`").strip()))
     return out
 
 
@@ -143,9 +144,6 @@ def main(argv):
         v, ev = run(root, "%s %s check --claude-md %s --task-file %s --task-id %s --adr-date 2026-09-08" % (
             sys.executable, os.path.join(HERE, "earned-rules.py"), os.path.join(root, "CLAUDE.md"), log, tid))
         out.append(("rules/%s" % tid, "Rules applied", v, ev))
-    if table is None:
-        print("review-qa checks: the checklist has no command column")
-        table = []
     lane_cmd = key(root, "commands")
     base = opts.get("base")
     fixed = {"<feature-id>": fid, "<tasks-log>": log, "<said-plugin>": PLUGIN}
