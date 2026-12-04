@@ -28,9 +28,8 @@ model: inherit
 
 ## Inputs (from the calling gate's brief)
 
-- **gate**: `review-qa`, `accept` or `debrief`.
-- **step**: the step you cover, as the gate names it (for example the Phase A parsing and semantic rows of
-  `review-qa`, the Phase A classification and assertion inference of `accept`, or sections A.1-A.4 of `debrief`).
+- **gate**: `accept` or `debrief`.
+- **step**: the step you cover, as the gate names it (for example the Phase A classification and assertion inference of `accept`, or sections A.1-A.4 of `debrief`).
 - **readings**: the exact closed set of words the gate permits for this step. Never return another reading label.
 - **root**: the lane root main used for authorization and for relative `file:line` citations.
 - **authorized files**: exact files outside the lane root that the brief permits. An authorized relative path may

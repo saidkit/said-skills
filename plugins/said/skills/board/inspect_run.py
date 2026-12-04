@@ -22,6 +22,8 @@ task log is an error before any estimate:
   2. gate_recompute.sh over every unit (SAID_GATE_UNITS is never passed), writing the record.
   3. covers-read.py over the task log, its output in <working>/covers-<id>.txt (--ledger names the decision ledgers).
   4. gate_record.py round from that output, then check over every read; the report of the record is printed.
+  5. review-qa/qa_checks.py over the feature: review-qa's mechanical rows are printed before the record's check line;
+     their verdict stays review-qa's and does not change this exit code.
 Exit 0 the record is current on every read, 1 something is owed, 2 an input or step error (`error: <why>`),
 3 refused: another run holds the lane.
 """
@@ -202,6 +204,9 @@ def main(argv):
         gate_record.do_round(root, record, cov, [])
         rep = gate_record.report(root, record)
         print("\n".join(gate_record.report_text(rep, root)))
+        q = subprocess.run([sys.executable, os.path.join(HERE, "..", "review-qa", "qa_checks.py"), fid, "--root", root],
+                           capture_output=True, text=True)
+        print((q.stdout + q.stderr).rstrip("\n"))
         code, line = gate_record.check(root, record, list(gate_record.READS))
         print(line)
         return 0 if code == 0 and not rep["owed"] else 1
