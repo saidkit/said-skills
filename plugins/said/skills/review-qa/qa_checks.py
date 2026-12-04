@@ -77,25 +77,26 @@ def filled(body):
 
 
 def rows(path):
-    """(id, command) per R-QA row; with no command column every row is `-` (read in session)."""
+    """(id, command) per row of each `| id |` table; with no command column every row is `-` (read in session)."""
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.read().split("\n")
     except OSError:
         print("review-qa checks: no checklist at %s" % path)
         return []
-    head = next((l for l in lines if re.match(r"\|\s*id\s*\|", l)), "")
-    nocmd = "command" not in [c.strip() for c in head.split("|")]
+    heads = [n for n, l in enumerate(lines) if re.match(r"\s*\|\s*id\s*\|", l, re.I)]
+    nocmd = not heads or "command" not in [c.strip().lower() for c in lines[heads[0]].split("|")]
     if nocmd:
         print("review-qa checks: the checklist has no command column")
     out = []
-    for l in lines[lines.index(head) + 1:] if head else []:
-        if not l.startswith("|"):
-            break
-        cells = [c.strip() for c in l.rstrip().rstrip("|").split("|")[1:]]
-        rid = cells[0].strip("*` ") if cells else ""
-        if rid and not re.fullmatch(r":?-+:?", rid):  # every row of the table, whatever its id spelling
-            out.append((rid, "-" if nocmd else cells[-1].strip("`").strip()))
+    for h in heads:  # every id table of the file, a sectioned checklist included
+        for l in lines[h + 1:]:
+            if not l.strip().startswith("|"):
+                break
+            cells = [c.strip() for c in l.strip().rstrip("|").split("|")[1:]]
+            rid = cells[0].strip("*` ") if cells else ""
+            if rid and not re.fullmatch(r":?-+:?", rid):  # every row, whatever its id spelling
+                out.append((rid, "-" if nocmd else cells[-1].strip("`").strip()))
     return out
 
 
