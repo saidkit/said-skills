@@ -3,7 +3,9 @@
 
   close_check.py start --root <lane-root> --out <file>     record the files dirty before the task (Phase A)
   close_check.py check --root <lane-root> --start <file> [--feature <id>]   at the close: name the files dirty before the task that are
-                                                           still dirty, then run the lane's `SAID.close-check:` command,
+                                                           still dirty, then run the lane's `SAID.close-check:` command
+                                                           (no key: `make -s close-check` when the lane Makefile has
+                                                           that target),
                                                            the feature id in its environment as SAID_FEATURE
 
 check prints one `close-check: dirty before the task: <path>` line per such file (no start record: every dirty file,
@@ -69,6 +71,13 @@ def main(argv):
         if p in before:
             print("close-check: dirty before the task: %s" % p)
     cmd = (gate_record.lane_key(root, "close-check") or "").strip().strip("`").strip()
+    if not cmd:  # no key: the lane Makefile's close-check target, as the gate's own resolution chain
+        try:
+            with open(os.path.join(root, "Makefile"), encoding="utf-8") as fh:
+                if any(l.startswith("close-check:") for l in fh):
+                    cmd = "make -s close-check"
+        except OSError:
+            pass
     if not cmd or cmd.lower() == "none":
         print("close-check: PASS (no lane command)")
         return 0
