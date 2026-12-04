@@ -8,6 +8,7 @@
   gate_record.py debrief-open --root <lane-root> --record <record>
   gate_record.py debrief-seal --root <lane-root> --record <record>
   gate_record.py debrief-window --root <lane-root> --record <record>
+  gate_record.py carry    --root <lane-root> --record <record>
 
 Line grammar, one kind per line, read by a line parser:
   store: tree <sha256> [dirty <sha256>] [sources <sha256>] | store: content <sha256>   first line; the store identity
@@ -47,6 +48,13 @@ debrief-open: before debrief's first edit, on a current feature-review read, ope
   last edit, moves the sources part to the spec and task log as they now stand and closes the window; a change to any
   other source refuses (exit 1, nothing written), except a pending ruling marked landed with its home.
   debrief-window: prints whether the record holds an open window (a read; a refused seal leaves one).
+carry: after a release commit, moves a record to the current store when the commits since the record's store hold only
+  version fields and CHANGELOG.md headings. It finds, among the last 20 commits, the one whose store is the record's;
+  every file the store counts that changed since then must be CHANGELOG.md, whose changed lines are only `## [` headings,
+  `[<label>]: <url>` link lines or blank, or a .json or .toml file whose changed lines are only a `version` field; the
+  `## Lane` block must be unchanged and the tree clean. Then the record's store line and that store's round take the
+  current store, every row kept: `carried: <sha>..HEAD ...` (exit 0). `current` (exit 0) when nothing moved;
+  `refused: <why>` (exit 1, nothing written) otherwise.
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
 (`error: <why>`).
 """
@@ -314,10 +322,10 @@ def mount_repo(phys, m):
     return os.path.realpath(joined) if other and other != lane_top else None
 
 
-def tree_entries(phys, mounts, skip, own, leave):
-    """One entry per file at HEAD under the lane's own mounts; the working dir and the files in own never count."""
+def tree_entries(phys, mounts, skip, own, leave, rev="HEAD"):
+    """One entry per file at rev under the lane's own mounts; the working dir and the files in own never count."""
     spec = [m.strip("`'\"") or "." for m in mounts]
-    r = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "ls-tree", "-r", "-z", "--full-name", "HEAD", "--"] + spec,
+    r = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "ls-tree", "-r", "-z", "--full-name", rev, "--"] + spec,
                        capture_output=True)
     if r.returncode != 0:
         raise Error("git ls-tree failed in %s" % phys)
@@ -334,11 +342,11 @@ def tree_entries(phys, mounts, skip, own, leave):
     return entries
 
 
-def identity(root, record=None):
+def identity(root, record=None, rev="HEAD"):
     """The store identity of the lane at root. In git it is `tree <sha256>` over the files of each `SAID.mounts:` path
     at HEAD (a linked mount or one that is its own repo by its HEAD tree), the `## Lane` block and CHANGELOG.md, plus
     `dirty <sha256>` when any of them differs from HEAD. The record, the working dir, feature specs and task logs (the sources part) and any other commit
-    never count."""
+    never count. With rev, the same over that commit, with no dirty part."""
     phys = os.path.realpath(os.path.abspath(root))
     sha = git_sha(phys)
     working = (lane_key(phys, "working") or "").strip().strip("`'\"")
@@ -352,20 +360,21 @@ def identity(root, record=None):
         repos = {m: mount_repo(phys, m.strip("`'\"")) for m in mounts}
         mine = [m for m in mounts if not repos[m]]
         held = os.path.realpath(os.path.join(phys, "CLAUDE.md"))  # a linked file is read at its own repo's HEAD
-        shown = subprocess.run(["git", "-C", os.path.dirname(held), "show", "HEAD:./" + os.path.basename(held)],
+        at = rev if git_top(os.path.dirname(held)) == git_top(phys) else "HEAD"  # a linked block: its own repo's HEAD
+        shown = subprocess.run(["git", "-C", os.path.dirname(held), "show", at + ":./" + os.path.basename(held)],
                                capture_output=True)
         at_head = claude_sections(phys, ("Lane",), shown.stdout.decode("utf-8-sig", "surrogateescape") if shown.returncode == 0 else "")
-        now = claude_sections(phys, ("Lane",))
+        now = claude_sections(phys, ("Lane",)) if rev == "HEAD" else at_head
         tree = ["lane\0%s\n" % at_head]
         dirty = [] if now == at_head else ["lane\0%s\n" % now]
         own_paths = mine + ["CHANGELOG.md"]  # skill text outside the mounts
-        tree += tree_entries(phys, own_paths, skip, counted, leave)
-        dirty += git_dirty(phys, own_paths, skip, counted, leave)
+        tree += tree_entries(phys, own_paths, skip, counted, leave, rev)
+        dirty += git_dirty(phys, own_paths, skip, counted, leave) if rev == "HEAD" else []
         for m, repo in repos.items():
             if repo:
                 head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD:./"], capture_output=True, text=True)
                 tree.append("mount\0%s\0%s\n" % (m, head.stdout.strip() if head.returncode == 0 else "no-head"))
-                dirty += ["%s\0%s" % (m, e) for e in git_dirty(repo, ["."], skip, counted)]
+                dirty += ["%s\0%s" % (m, e) for e in git_dirty(repo, ["."], skip, counted)] if rev == "HEAD" else []
         return "tree %s dirty %s" % (digest(tree), digest(dirty)) if dirty else "tree " + digest(tree)
     entries = []
     for m in mounts:
@@ -687,6 +696,54 @@ def sources_current(root, path):
     return bool(f) and _window_holds(root, path, f)
 
 
+CARRY_DEPTH = 20
+CHANGELOG_LINE = re.compile(r"[-+](## \[.*|\[[^\]]+\]: \S+|\s*)$")
+VERSION_LINE = re.compile(r'[-+]\s*("version"\s*:\s*"[^"]*",?|version\s*=\s*"[^"]*")\s*$')
+
+
+def carry(root, path):
+    """(exit, line): the record moved to the current store over a version-bump-only diff, or why not."""
+    prior = load(path)
+    if prior is None or prior[0] is None:
+        return 1, "refused: no record store to carry"
+    old, rows, history = prior
+    phys = os.path.realpath(os.path.abspath(root))
+    now = identity(phys, path)
+    if old == now:
+        return 0, "current"
+    if " dirty " in now or not now.startswith("tree "):
+        return 1, "refused: the lane is not a clean git tree"
+    revs = subprocess.run(["git", "-C", phys, "rev-list", "--max-count=%d" % CARRY_DEPTH, "HEAD"],
+                          capture_output=True, text=True).stdout.split()
+    base = next((r for r in revs if identity(phys, path, r) == old), None)
+    if base is None:
+        return 1, "refused: none of the last %d commits has the record's store" % CARRY_DEPTH
+    working = (lane_key(phys, "working") or "").strip().strip("`'\"").split("<", 1)[0].strip().strip("/")
+    skip = os.path.realpath(os.path.join(phys, working)) if working else None
+    leave = feature_file(phys)
+    spec = [m.strip("`'\"") or "." for m in (mount_list(lane_key(phys, "mounts")) or ["."])
+            if not mount_repo(phys, m.strip("`'\""))] + ["CHANGELOG.md"]
+    names = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "--name-only", "-z", "--relative", base, "HEAD",
+                            "--"] + spec, capture_output=True).stdout.split(b"\0")
+    for name in [os.fsdecode(n) for n in names if n]:
+        real = os.path.realpath(os.path.join(phys, name))
+        if real == os.path.realpath(path) or (skip and inside(real, skip)) or leave(name) or name == "CLAUDE.md":
+            continue
+        body = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "-U0", "--relative", base, "HEAD", "--", name],
+                              capture_output=True, text=True).stdout.split("\n")
+        changed = [ln for ln in body if ln[:1] in ("+", "-") and not ln.startswith(("+++", "---"))]
+        shape = CHANGELOG_LINE if os.path.basename(name) == "CHANGELOG.md" else (
+            VERSION_LINE if name.endswith((".json", ".toml")) else None)
+        bad = [ln for ln in changed if shape is None or not shape.match(ln)]
+        if bad or not changed:
+            return 1, "refused: %s changed beyond a version field or a CHANGELOG heading (%s)" % (
+                name, (bad[0][:80] if bad else "a file added or removed"))
+    history = [ln.replace("store=%s," % old, "store=%s," % now) if ln.startswith("round: ") else ln for ln in history]
+    src = load_sources(path)
+    write(path, now, rows, history, src if src[0] else None)
+    return 0, "carried: %s..HEAD holds only version fields and CHANGELOG headings; the record is at the current store" % base[:12]
+
+
 def load(path):
     """(store identity or None, rows, history) of a record; None when the record is absent."""
     try:
@@ -964,7 +1021,7 @@ def do_round(root, path, src, sets):
 
 def parse(argv):
     if not argv or argv[0] not in ("identity", "check", "round", "report",
-                                   "debrief-open", "debrief-seal", "debrief-window"):
+                                   "debrief-open", "debrief-seal", "debrief-window", "carry"):
         raise Error("usage: " + __doc__.strip().splitlines()[2].strip() + " | check ... | round ...")
     cmd, opts, sets, i = argv[0], {}, [], 1
     while i < len(argv):
@@ -978,7 +1035,7 @@ def parse(argv):
         i += 2
     need = {"identity": ("root",), "check": ("root", "record", "reads"), "round": ("root", "record", "matrix-from"),
             "report": ("root", "record"), "debrief-open": ("root", "record"), "debrief-seal": ("root", "record"),
-            "debrief-window": ("root", "record")}[cmd]
+            "debrief-window": ("root", "record"), "carry": ("root", "record")}[cmd]
     for k in need:
         if k not in opts:
             raise Error("usage: %s needs --%s" % (cmd, k))
@@ -1004,6 +1061,10 @@ def main(argv):
             rep = report(o["root"], o["record"])
             print("\n".join(report_text(rep, o["root"])))
             return 1 if rep["owed"] else 0
+        if cmd == "carry":
+            code, text = carry(o["root"], o["record"])
+            print(text)
+            return code
         if cmd == "debrief-window":
             code, text = debrief_window(o["record"])
             print(text)
