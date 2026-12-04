@@ -718,6 +718,12 @@ def carry(root, path):
     base = next((r for r in revs if identity(phys, path, r) == old), None)
     if base is None:
         return 1, "refused: none of the last %d commits has the record's store" % CARRY_DEPTH
+    held = os.path.realpath(os.path.join(phys, "CLAUDE.md"))
+    if git_top(os.path.dirname(held)) == git_top(phys):
+        blocks = [subprocess.run(["git", "-C", phys, "show", r + ":./CLAUDE.md"], capture_output=True) for r in (base, "HEAD")]
+        if [claude_sections(phys, ("Lane",), b.stdout.decode("utf-8-sig", "surrogateescape") if b.returncode == 0 else "")
+                for b in blocks] != [claude_sections(phys, ("Lane",))] * 2:
+            return 1, "refused: the ## Lane block changed since the record's store"
     working = (lane_key(phys, "working") or "").strip().strip("`'\"").split("<", 1)[0].strip().strip("/")
     skip = os.path.realpath(os.path.join(phys, working)) if working else None
     leave = feature_file(phys)

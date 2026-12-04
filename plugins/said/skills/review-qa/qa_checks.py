@@ -14,7 +14,7 @@ checks the `### Fix` body holds a line that is neither blank nor an HTML comment
   - any other: run once. Slots `<feature-id>`, `<tasks-log>`, `<said-plugin>` (this plugin's root) always fill;
     `<base>` and `<head>` fill from --base and --head (--head defaults to HEAD when --base is given).
 A command with a slot left unfilled is NOT RUN, naming the slot. A run command is run from the lane root by the
-shell: its verdict is the first word of its output when that is PASS, WARN or FAIL, else PASS on exit 0, ERROR on
+shell: its verdict is the first word of its output when that is WARN or FAIL, else PASS on exit 0, ERROR on
 exit 2 (the command's own error, read in session against the row's applies-to) and FAIL on any other exit. One row a check, `| <section> | <check> | <verdict> | <evidence> |`, then the last line
 `review-qa checks: PASS|FAIL, <n> row(s): <p> PASS, <f> FAIL, <w> WARN, <r> not run`. A checklist with no
 `command` column prints `review-qa checks: the checklist has no command column` and lists every row READ IN SESSION;
@@ -101,7 +101,8 @@ def run(root, cmd):
     r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True)
     text = (r.stdout + r.stderr).strip()
     first = (text.split() or [""])[0].rstrip(":")
-    verdict = first if first in ("PASS", "WARN", "FAIL") else {0: "PASS", 2: "ERROR"}.get(r.returncode, "FAIL")
+    verdict = first if first in ("WARN", "FAIL") or (first == "PASS" and r.returncode == 0) else {
+        0: "PASS", 2: "ERROR"}.get(r.returncode, "FAIL")
     ev = " ".join(text.split())
     ev = ("exit %d; " % r.returncode) + (ev[-160:] if len(ev) > 160 else ev)
     return verdict, ev.replace("|", "/")
