@@ -4,6 +4,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Added:** a task-close check in `/said:impl`: Phase A records the files dirty before the task (`close_check.py start`); Phase C runs `close_check.py check`, which names those still dirty in the close report and runs the lane's optional `SAID.close-check:` command, whose non-zero exit blocks the close. `/said:setup` knows the new optional key.
 - **Changed:** `/said:review-feature`'s brief names the ids the row writer demands a row for: the lane's Earned rules ids and the decision ids of the records it names, so a reply built from the brief alone is not refused for a missing id.
 
 ## [0.31.0] - 2026-12-03

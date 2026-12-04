@@ -34,6 +34,7 @@ No one-shot wrapper exists for the interactive forms by design. Mandatory operat
 
 Procedure:
 
+0. **Record the tree.** Before any edit run `python3 ${CLAUDE_SKILL_DIR}/close_check.py start --root <lane-root> --out <scratchpad>/task-start-<task-id>.txt` (`<scratchpad>`: this session's scratchpad dir). Phase C's close-check names from it the files dirty before the task.
 1. **Classify task size as S / M / L** per the defaults below:
    - **S** (≤~50 LOC, bug fix or polish, single screen, ≤2 rule-anchors cited in Approach): skip the inventory table; declare classification + discipline; produce a one-paragraph plan; STOP for operator OK; jump to Phase B.
    - **M** (~50–300 LOC, single screen-shape, 3–6 rule-anchors): full inventory.
