@@ -54,6 +54,13 @@ A scope reads as rules `CLAUDE.md` and the paths the lane declares in its `## La
 2. Set up the repo: clone a [starter](../../starters/README.md) for your stack (scaffolding pre-filled), or supply the binding by hand per the [adoption guide](../../guides/adoption-guide.md). **The skills need this scaffolding to be useful.**
 3. Start a feature: `/said:scope-grill <your idea>` (or `/said:scope-refine <handoff-doc>`), then walk the chain.
 
+## Working practice
+
+- **Bundle small work.** A change whose build takes under about 7 minutes costs less as one task of an open feature (`/said:add-task <feature-id>`), or bundled with its neighbours into one feature, than as a feature of its own: every feature carries its own read, gate run, accept and debrief.
+- **One feature per session.** Drive one feature in a session and `/clear` at a phase boundary (Act to Inspect, Inspect to Debrief).
+  - `said!! <feature-id>` re-derives the phase from disk and resumes after the `/clear`.
+  - The `checkpoint` opt-in (`said!! <feature-id> checkpoint`) stops at those boundaries when the context is large.
+
 ## Scope honesty — the model under the spine (read this)
 
 - The **spine** — Scope, Act, Inspect, Debrief — is project-agnostic. It uses only file read/write, grep, and a quality-gate command it resolves at runtime. It ports to any stack (TS, Python, Go, ...).

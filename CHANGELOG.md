@@ -12,6 +12,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Changed:** `/said:debrief` runs TINY whenever no gotcha and no leak is found, a first debrief included, and a lesson traced by a `check` row whose home is `todo` is owned: it no longer stops Phase A for an answer.
 - **Added:** `debrief-rows.py set`, which writes one row's status cell of a debrief's working file, so `/said:debrief` never edits a row by hand; `debrief-rows.py sweep` on a lane with no `todo.md` prints one line and exits 0 instead of an error.
 - **Changed:** `/said:scope-refine` attacks an unchanged handoff once: `scope_rules.py attack-stamp` records the handoff and the attack, `attack-current` reads them before each attack, and the attack with its stamp is kept beside `scope.md` for the next run.
+- **Added:** a Working practice section in the plugin README: bundle a change with a build under about 7 minutes into an open feature, and drive one feature per session with a `/clear` at a phase boundary.
 - **Changed:** `/said:review-feature`'s brief names the ids the row writer demands a row for: the lane's Earned rules ids and the decision ids of the records it names, so a reply built from the brief alone is not refused for a missing id.
 
 ## [0.31.0] - 2026-12-03
