@@ -2,8 +2,9 @@
 """The task-close check of impl Phase C.
 
   close_check.py start --root <lane-root> --out <file>     record the files dirty before the task (Phase A)
-  close_check.py check --root <lane-root> --start <file>   at the close: name the files dirty before the task that are
-                                                           still dirty, then run the lane's `SAID.close-check:` command
+  close_check.py check --root <lane-root> --start <file> [--feature <id>]   at the close: name the files dirty before the task that are
+                                                           still dirty, then run the lane's `SAID.close-check:` command,
+                                                           the feature id in its environment as SAID_FEATURE
 
 check prints one `close-check: dirty before the task: <path>` line per such file (no start record: every dirty file,
 after one `close-check: no start record; every dirty file is named` line), the lane command's output, and a last line:
@@ -71,7 +72,8 @@ def main(argv):
     if not cmd or cmd.lower() == "none":
         print("close-check: PASS (no lane command)")
         return 0
-    r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True)
+    env = dict(os.environ, SAID_FEATURE=opts.get("--feature", ""))
+    r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True, env=env)
     out = (r.stdout + r.stderr).rstrip("\n")
     if out:
         print(out)
