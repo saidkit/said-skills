@@ -159,7 +159,8 @@ def demanded(root, records):
         raise Error(str(e))
 
 
-def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=False, scope=(), prior=None, out=""):
+def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=False, scope=(), prior=None, out="",
+          held_rows=()):
     lines = ["feature id: %s" % fid, "lane root: %s" % root, "working dir: %s" % working, "base commit: %s" % base,
              "target commit: %s" % head, "capture reference: %s" % ref]
     lines += ["decision record: %s" % p for p in records]
@@ -182,12 +183,16 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
                      " write each carried row under its (<group>) heading word for word, without the `carried row (<group>) `"
                      " prefix, never judged again; read every other source item as usual)" % prior)
         lines.append("delta diff: %s (what changed since that read)" % " ".join(shlex.quote(c) for c in cmd))
-        names = (git(root, "diff", "--name-only", "-z", "%s..%s" % (prior, head), "--relative", "--") or "").split("\0")
-        try:
-            with open(out, encoding="utf-8", errors="replace") as fh:
-                rows = carried(fh.read(), {os.path.realpath(os.path.join(root, n)) for n in names if n}, root)
-        except OSError:
-            rows = []
+        names = git(root, "diff", "--name-only", "-z", "--no-renames", "%s..%s" % (prior, head), "--relative", "--")
+        rows = []
+        if names is not None:  # no name list: nothing is carried
+            skip = [os.path.realpath(os.path.join(root, m)) for m in gate_record.mount_list(gate_record.lane_key(root, "mounts"))]
+            try:
+                with open(out, encoding="utf-8", errors="replace") as fh:
+                    rows = carried(fh.read(), {os.path.realpath(os.path.join(root, n)) for n in names.split("\0") if n},
+                                   root, held_rows, skip)
+            except OSError:
+                rows = []
         lines += ["carried row %s" % r for r in rows]
     for m in mounts:
         lines.append("mount repo: %s base %s target %s" % (m["name"], m["base"], m["head"]))
@@ -204,12 +209,13 @@ def out_path(root, working, fid):
     return os.path.join(working, "review-%s-%s.md" % ("doc-editorial" if doc else "feature", fid)), doc
 
 
-def read_set(root, fid, base, head):
+def read_set(root, fid, base, head, scope=()):
     """The lane diff's files beside the feature's own records (the spec, the task log, the working dir), and the
     declared mounts: what the read can see of the product."""
     skip = {os.path.realpath(lane_path(root, k, fid)) for k in ("feature-spec", "task-log")}
     wd = os.path.realpath(lane_path(root, "working", fid))
-    names = (git(root, "diff", "--name-only", "%s..%s" % (base, head), "--relative", "--", ".") or "").split("\n")
+    names = (git(root, "diff", "--name-only", "-z", "%s..%s" % (base, head), "--relative", "--",
+                 *gate_record.lane_pathspec(scope)) or "").split("\0")  # the reader's own pathspec
     files = [n for n in names if n and os.path.realpath(os.path.join(root, n)) not in skip
              and not os.path.realpath(os.path.join(root, n)).startswith(wd + os.sep)]
     return files, gate_record.mount_list(gate_record.lane_key(root, "mounts"))
@@ -222,16 +228,20 @@ def read_set_line(read):
         ", ".join(mounts) or "none")
 
 
-def previous_fail(out, base, head):
-    """The target sha of the filed verdict at `out` when it is a FAIL read of an earlier commit of this feature
-    (the base an ancestor of it, it an ancestor of HEAD), else None: the next read is then narrow."""
+def previous_fail(out, base, head, held=None):
+    """The target of the last filed read when it was a FAIL of an earlier commit of this feature, else None: the
+    record's `fr-target:` line and its `verdict | FAIL` row decide, the verdict file at `out` only agrees (the base
+    an ancestor of it, it an ancestor of HEAD); the next read is then narrow."""
+    target = gate_record.fr_target(held[2]) if held else None
+    if not target or not any(r.startswith("feature-review: verdict | FAIL") for r in held[1]):
+        return None
     try:
         with open(out, encoding="utf-8", errors="replace") as fh:
             text = fh.read(65536)
     except OSError:
         return None
     m = re.search(r"(?m)^target-sha:[ \t]*([0-9a-f]{40})[ \t\r]*$", text)
-    if not m or not re.search(r"(?m)^verdict:[ \t]*FAIL[ \t\r]*$", text) or m.group(1) == head:
+    if not m or not re.search(r"(?m)^verdict:[ \t]*FAIL[ \t\r]*$", text) or m.group(1) == head or m.group(1) != target:
         return None
     prior = m.group(1)
     def ancestor(a, b):
@@ -240,33 +250,41 @@ def previous_fail(out, base, head):
     return prior if ancestor(prior, head) and ancestor(base, prior) else None
 
 
-TICKED = re.compile(r"`([^`\s]+?)(?::\d[\d,-]*)?`")
+CITED = re.compile(r"([^\s`\"|()\[\]]+):\d")  # a cite's path, backticked or not
+TICKED = re.compile(r"`([^`]+)`")
 
 
-def carried(text, changed, root):
-    """`(<group>) <row>` of each PASS row of a filed verdict whose backticked paths name no file in `changed` (real
-    paths of the files the delta touches): the rows a narrow re-read copies word for word."""
+def carried(text, changed, root, held_rows=(), skip=()):
+    """`(Covers) <row>` of each Covers row of a filed verdict that the record holds as PASS and whose cites all name
+    files inside the lane, outside `skip` (the mounts) and outside `changed` (real paths the delta touches), with at
+    least one cite: the rows a narrow re-read copies word for word. No other group is carried."""
+    top = os.path.realpath(root) + os.sep
+    passed = {r.split(" | ")[1] for r in held_rows if r.startswith("feature-review: Covers | ") and r.count(" | ") >= 2
+              and r.split(" | ")[2] == "PASS"}
     out, group = [], ""
     for ln in text.split("\n"):
         if ln.startswith("## "):
             group = ln[3:].strip()
             continue
         cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.startswith("| ") else []
-        if not group or len(cells) < 2 or cells[-1] != "PASS" or set(cells[0]) <= set("-: "):
+        if group != "Covers" or len(cells) < 2 or cells[-1] != "PASS" or cells[0] not in passed:
             continue
-        paths = {os.path.realpath(os.path.join(root, p)) for p in TICKED.findall(ln)}
-        if not paths & changed:
+        paths = CITED.findall(ln)
+        ticked = [t for t in TICKED.findall(ln) if "/" in t and not CITED.match(t)]  # a path with no line, a dir
+        real = [os.path.realpath(os.path.join(root, p)) for p in paths]
+        if paths and not ticked and all(r.startswith(top) and os.path.isfile(r) and r not in changed
+                                         and not any(r == k or r.startswith(k + os.sep) for k in skip) for r in real):
             out.append("(%s) %s" % (group, ln.strip()))
     return out
 
 
 def ruled(working, rid):
-    """True when the feature's rulings.md holds a line for the ruling id `rid` (`- <id> - ...`)."""
+    """True when the feature's rulings.md holds a pending or landed line for the ruling id `rid`."""
     if not re.fullmatch(r"WR-\d+(-\d+)?", rid or ""):
         return False
     try:
         with open(os.path.join(working, "rulings.md"), encoding="utf-8") as fh:
-            return any(ln.startswith("- %s - " % rid) for ln in fh)
+            return any(re.match(r"- %s - [^,\n]+, (pending|landed): " % re.escape(rid), ln) for ln in fh)
     except OSError:
         return False
 
@@ -320,11 +338,12 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None)
         raise Error("the feature has no spec or no task log (%s)" % os.path.relpath(spec, root))
     scope = gate_record.lane_scope(root)
     out, doc = out_path(root, working, fid)
-    prior = previous_fail(out, base_sha, head)
+    prior = previous_fail(out, base_sha, head, held)
     chars, tokens = estimate(root, prior or base_sha, head, records, spec, mounts, scope)
     return {"state": "ready", "why": "ready", "base": base_sha, "head": head, "records": records, "out": out,
-            "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
-            "brief": brief(fid, root, working, base_sha, head, ref, records, doc, mounts, no_lane, scope, prior, out)}
+            "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head, scope), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
+            "brief": brief(fid, root, working, base_sha, head, ref, records, doc, mounts, no_lane, scope, prior, out,
+                           held[1] if held else ())}
 
 
 def file_reply(fid, root, reply, spec_ledgers):

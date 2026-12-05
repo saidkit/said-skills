@@ -18,6 +18,7 @@ Line grammar, one kind per line, read by a line parser:
   feature-review: <row>                                         rows of the current store
   record-fail: <n>                                              reads with a record-class FAIL row at this store
   build-fail: <n>                                               filed reads in a row with a build FAIL row, kept across stores; a PASS clears it
+  fr-target: <sha>                                              the target commit of the last filed feature read, kept across stores
   round: n=<k>, store=<identity>, <key>=<value>, ...            one per round, kept across stores
   matrix@<k>: <task> | covers: <c> | rules-applied: <r> | reviewer: <v>   round k's snapshot, kept across stores
 An old first line `head: <sha>` reads as `git <sha>`, a form no current store has (the record reads gate owed once),
@@ -114,6 +115,14 @@ def fr_class_rows(rows):
 
 
 BUILD_FAIL_CAP = 3  # filed build-FAIL reads before the next read is the operator's call
+
+
+def fr_target(history):
+    """The commit on the record's `fr-target:` line (the last filed feature read's target), None without one."""
+    for ln in history:
+        if ln.startswith("fr-target: ") and re.fullmatch(r"[0-9a-f]{40}", ln[len("fr-target: "):]):
+            return ln[len("fr-target: "):]
+    return None
 
 
 def build_fails(history):
@@ -789,7 +798,7 @@ def load(path):
     else:
         store = None
     rows = [ln for ln in lines[1:] if ln.startswith(ROW_KINDS)]
-    history = [ln for ln in lines[1:] if ln.startswith(("round: ", "build-fail: ")) or (ln.startswith("matrix@") and ": " in ln)]
+    history = [ln for ln in lines[1:] if ln.startswith(("round: ", "build-fail: ", "fr-target: ")) or (ln.startswith("matrix@") and ": " in ln)]
     return store, rows, history
 
 

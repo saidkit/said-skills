@@ -25,7 +25,7 @@ it wrote. Exit 0 written, 1 refused (the validator's owed lines are printed, not
 a record, lane or validator error (`error: <why>`, nothing written). --sources (the lane-relative files the read was
 briefed with, given by review_feature.py) sets the store's sources part.
 """
-import argparse, os, re, sys
+import argparse, os, re, subprocess, sys
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
@@ -147,6 +147,9 @@ def mutate(store, rows, history):
             seen_build = prior
         if seen_build:
             history = ["build-fail: %d" % seen_build] + history
+        target = subprocess.run(["git", "-C", os.path.realpath(os.path.abspath(a.root)), "rev-parse", "HEAD"],
+                                capture_output=True, text=True).stdout.strip()  # the reply's target-sha, checked = HEAD
+        history = [l for l in history if not l.startswith("fr-target: ")] + (["fr-target: " + target] if target else [])
         return kept + new_rows, history
     rows = [l for l in rows if not l.startswith(mine)]
     tail = " base=%s" % a.base if a.base else ""
