@@ -2036,17 +2036,6 @@ def _fr_cite_dirs(root, feature=None):
     return tuple(out)
 
 
-def _fr_routes(root, feature=None):
-    """The lane's declared routes, lane-relative: the bare-name folders and the docs root. The one inside policy."""
-    import gate_record
-    import cite_check
-    out = [d[:-3] if d.endswith("/**") else d for d in _fr_cite_dirs(root, feature)]
-    docs = (gate_record.lane_key(root, "docs-root") or "").strip().strip("`'\"").strip("/")
-    if docs and cite_check.inside(docs):
-        out.append(docs)
-    return tuple(out)
-
-
 def _fr_names(cell, did):
     """True when the cell holds the id as a whole token, case as written: neither the character before nor the one
     after is an id character (a letter, digit, `-`, `_`, or a `.` with a letter or digit on its other side)."""
@@ -2194,7 +2183,6 @@ def feature_review_output(root, workdir, feature, decisions=()):
     try:
         import cite_check  # the one cite check, shared with the scope chain
         dirs = _fr_cite_dirs(root, feature)  # a bare file name resolves in the feature's own folders
-        routes = _fr_routes(root, feature)
         recs = {}  # the feature's task log and spec, by realpath
         for key in ("task-log", "feature-spec"):
             rec = (gate_record.lane_key(root, key) or "").strip().strip("`'\"").replace("<id>", feature)
@@ -2215,7 +2203,7 @@ def feature_review_output(root, workdir, feature, decisions=()):
             return any(recs.get(r) == "task-log" or a_note(r) for r in reals)
 
         return feature_review_check(text, sha, workdir, path, _fr_rule_ids(root), dec, lambda: 0, doc,
-                                    lambda cell: cite_check.text_faults(root, cell, dirs, routes, strict=True),  # a reader row holds no host and port
+                                    lambda cell: cite_check.text_faults(root, cell, dirs, strict=True),  # a reader row holds no host and port
                                     os.path.join(workdir, "gate-%s.md" % feature), in_log)
     except gate_record.Error as e:
         return 2, ["error: %s" % e]

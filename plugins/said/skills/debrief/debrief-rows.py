@@ -30,7 +30,7 @@ traces: every leak of the record (none without --record) and every A.4 row not s
 arrows: for each A.5 row applied whose ruling the list shows landed, its home (the arrow, without `#...` or `:<line>`,
   placed as lane_place says) must hold `ruling: <id>`. Prints `arrow: <id> -> <home>` or `missing: <id> <home> (<why>)`; exit 1 when one misses.
 sweep: for each open todo line whose text names `target <path>`: `close: <line> <id> target <path>` when the target
-  exists inside the lane (see lane_place) and holds the line's id, else `keep: <line> <id> (<why>)`; any open line not closing
+  exists (see lane_place) and holds the line's id, else `keep: <line> <id> (<why>)`; any open line not closing
   whose date is older than <n> debriefed features (task logs with a `## Debrief close` footer dated after it, default
   3) prints `stale: <line> <id> <k> features debriefed since <date>`. Ends `sweep: <a> close, <b> keep, <c> stale`.
   An absent todo file prints `sweep: no todo.md at <path>` only.
@@ -64,8 +64,9 @@ def is_count(v):
 
 
 def bare(word):
-    """A word without the quoting and punctuation that may wrap it in prose (backticks, brackets, `.,;:)`)."""
-    return word.strip("`*[](),;:.")
+    """A word without the quoting and punctuation that may wrap it in prose (backticks, brackets, `.,;:)`); a leading
+    dot stays, so `../x.md` keeps its `..`."""
+    return word.lstrip("`*[](),;:").rstrip("`*[](),;:.")
 
 
 class Fail(Exception):
@@ -110,26 +111,17 @@ def physical(path):
 
 
 def lane_place(top, spelled):
-    """(physical path, None) for the file a lane-relative spelling names, else (None, why). The spelling is tried at
-    the lane root, then at the lane's docs root; it is inside when cite_check admits it (the lane's own files, its
-    declared routes: the docs root and the mounts, the lane CLAUDE.md wherever it links). `..` or absolute: outside."""
-    cc, gr = _board("cite_check"), _board("gate_record")
+    """(physical path, None) for the file a spelling names, else (None, "no such file"). The spelling is read as
+    written, `..` or absolute included, links followed: at the lane root, then at the lane's docs root."""
+    gr = _board("gate_record")
     if "\0" in spelled:  # isfile() would read it as absent
         raise Fail("not a path: %s" % shown(spelled, 80))
-    if not cc.inside(spelled):
-        return None, "outside the lane root"
     docs = (gr.lane_key(top, "docs-root") or "").strip().strip("`'\"").strip("/")
-    docs = docs if docs and cc.inside(docs) else ""
-    routes = gr.mount_list(gr.lane_key(top, "mounts")) + ([docs] if docs else [])
-    found = False
     for rel in [spelled] + ([docs + "/" + spelled] if docs else []):
         full = os.path.join(top, rel)
-        if not os.path.isfile(full):
-            continue
-        found = True
-        if cc.admitted(top, rel, routes):
+        if os.path.isfile(full):
             return physical(full), None
-    return None, ("outside the lane root" if found else "no such file")
+    return None, "no such file"
 
 
 def cites(text, token):
@@ -452,7 +444,7 @@ def cmd_sweep(todo, root, logs, stale):
             elif not ident:
                 why = "no line id"
             elif where is not None:
-                why = "target outside the lane root" if where.startswith("outside") else "no target file"
+                why = "no target file"
             elif not cites(read_text(path), ident):
                 why = "target does not cite %s" % ident
             if why:

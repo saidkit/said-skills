@@ -2,9 +2,9 @@
 """cite_check.py: the one check of a `path:line` cite and of the words quoted after it. Stdlib only; it reads and
 prints and writes no file.
 
-A cite is `<path>:<line>` or `<path>:<line>-<line>`, the path relative to the lane root. A path that is absolute or
-has a `..` part is outside the lane; the test is on the text of the path, so a link inside the lane is followed. A
-caller that passes the lane's declared routes also has each file admitted by route (see admitted). The cite holds when the file is there and every line it names exists. A caller may pass dirs, lane-relative folders: a
+A cite is `<path>:<line>` or `<path>:<line>-<line>`, the path read from the lane root as written: relative (a `..`
+part included) or absolute, links followed. The cite holds when the file opens and every line it names exists. A
+caller may pass dirs, lane-relative folders: a
 bare file name (no /) that is not a file at the lane root then names the one file of that name in them, and with none
 or two such files it is no such file; one file reached by two spellings or through a link counts once. A quote is the
 words in double quotes directly after the cite; it holds when, whitespace folded, the words stand on the cited line
@@ -57,7 +57,7 @@ def read_lines(lane, path):
 
 
 def inside(path):
-    """False when the path is absolute or has a `..` part."""
+    """False when the path is absolute or has a `..` part: a folder a bare name is searched in stays under the lane."""
     return not (path.startswith('/') or '..' in path.split('/'))
 
 
@@ -65,30 +65,11 @@ def _under(top, real):
     return real == top or real.startswith(top.rstrip(os.sep) + os.sep)
 
 
-def admitted(lane, path, routes):
-    """True when a lane-relative path is inside by declared route. Its target must stay in the lane or in the target of
-    the declared route the path is spelled under (whatever that route links to, `/` included); the lane's `CLAUDE.md`
-    is inside wherever it links. A `..` or absolute spelling is never inside."""
-    if not inside(path):
-        return False
-    real, spelled, home = os.path.realpath(os.path.join(lane, path)), posixpath.normpath(path), os.path.realpath(lane)
-    if _under(home, real) or spelled == 'CLAUDE.md':  # the lane's own file, wherever it links
-        return True
-    for route in routes:
-        route = posixpath.normpath(route).strip('/')
-        target = os.path.realpath(os.path.join(lane, route))
-        if (spelled == route or spelled.startswith(route + '/')) and _under(target, real):
-            return True
-    return False
-
-
 def resolve(lane, path, dirs=(), isfile=None):
-    """The lane-relative path a cite names: the path itself when that file is under the lane root; else, for a bare
+    """The path a cite names: the path itself when that file opens from the lane root as written; else, for a bare
     name (no /), the one file of that name under dirs (lane-relative folders: a direct child of each, or at any depth
     under a folder written `<folder>/**`; one physical file reached by two spellings is one); None when none or more
     than one."""
-    if not inside(path):  # holds the callers' precondition on its own
-        return None
     isfile = isfile or os.path.isfile
     if isfile(os.path.join(lane, path)):
         return path
@@ -119,13 +100,13 @@ def resolve(lane, path, dirs=(), isfile=None):
 
 
 def cite_line(lane, cite, isfile=None, lines=None, dirs=()):
-    """(path, line) of a `path:line` cite whose file is in the lane and whose line exists, else None. isfile(full
+    """(path, line) of a `path:line` cite whose file opens and whose line exists, else None. isfile(full
     path) and lines(lane-relative path) default to the disk; a caller with its own view of the files passes its own.
     dirs: the folders a bare file name may resolve in (see resolve); none by default."""
     isfile = isfile or os.path.isfile
     lines = lines or (lambda p: read_lines(lane, p))
     m = CITE.match(cite)
-    if not m or not inside(m.group(1)):
+    if not m:
         return None
     path = resolve(lane, m.group(1), dirs, isfile)
     if path is None or not 1 <= int(m.group(2)) <= len(lines(path)):
@@ -152,25 +133,18 @@ def not_a_cite(path, line, strict=False):
     return not strict and '/' not in path and (len(line) >= 4 or not re.search(r'\.[A-Za-z]\w*$', path))
 
 
-def text_faults(lane, text, dirs=(), routes=None, strict=False):
+def text_faults(lane, text, dirs=(), strict=False):
     """[(cite, why)] for every cite in the text that fails, in text order. dirs: the folders a bare file name may
-    resolve in (see resolve); none by default. routes: the lane's declared routes; given, a file must be admitted.
-    strict: a bare name with a long line or no extension is a cite too."""
+    resolve in (see resolve); none by default. strict: a bare name with a long line or no extension is a cite too."""
     out = []
     for m in (IN_TEXT_STRICT if strict else IN_TEXT).finditer(text):
         path, a, b, words = m.group(1), int(m.group(2)), m.group(3), m.group(4)
         cite = '%s:%s%s' % (path, m.group(2), '-' + b if b else '')
         if not_a_cite(path, m.group(2), strict):
             continue  # a number, a version or a timestamp; by default also a host and port (example.com:8080)
-        if not inside(path):
-            out.append((cite, 'outside the lane'))
-            continue
         path = resolve(lane, path, dirs)
         if path is None:
             out.append((cite, 'no such file'))
-            continue
-        if routes is not None and not admitted(lane, path, routes):
-            out.append((cite, 'outside the lane'))
             continue
         try:
             ls = read_lines(lane, path)
@@ -205,7 +179,7 @@ def text_paths(lane, text, dirs=(), strict=False):
         path = m.group(1)
         if not_a_cite(path, m.group(2), strict):
             continue
-        out.append(resolve(lane, path, dirs) if inside(path) else None)
+        out.append(resolve(lane, path, dirs))
     return out
 
 

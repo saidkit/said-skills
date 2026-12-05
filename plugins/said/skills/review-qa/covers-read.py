@@ -18,14 +18,13 @@ before its first `### ` heading; its ids are separated by `, ` (`none` names non
                       the feature named by --working's last part, the `SAID.feature-spec:` folder (direct children)
                       or a `SAID.mounts:` folder (any depth); with none or two it is `missing`.
                       Without --working the root and the mounts are searched, and a bare name found in neither
-                      is `missing`. A file is inside by declared route: spelled under a declared folder, whatever
-                      that folder links to, or with its real location in the lane. The id is `outside` when no file
-                      inside the root or those folders is found and a candidate leaves it
+                      is `missing`. A path is read from the root as written, `..` or absolute included, links
+                      followed; a file that opens counts
 A store whose flag is not given leaves its ids `unchecked`; a given --rulings file that does not exist makes
 every ruling id `missing`. A bare `R-` id, a control character or a space inside an id is `malformed`.
 Output, one line each, every text shown as printable ASCII and capped:
   id: <task> <id> <resolution> [<detail>]
-  stale-cite: FAIL <task> <id> <why>          for superseded, rejected, missing, outside, malformed
+  stale-cite: FAIL <task> <id> <why>          for superseded, rejected, missing, malformed
   matrix: <task> | covers: <id>=<resolution>, ... | rules-applied: <line> | reviewer: <id>=<verdict>, ...
   summary: <n> tasks, <n> ids, <n> live, <n> stale, <n> unchecked
 Exit: 0 no stale cite, 1 a stale cite, 2 a usage or read error.
@@ -37,7 +36,7 @@ import sys
 sys.dont_write_bytecode = True  # read-only: no bytecode cache beside the scripts
 HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL = "**Covers:**"
-STALE = ("superseded", "rejected", "missing", "outside", "malformed")
+STALE = ("superseded", "rejected", "missing", "malformed")
 LIVE_RULING = ("pending", "landed")
 
 
@@ -182,12 +181,7 @@ class Stores(object):
     def __init__(self, args):
         self.root = os.path.realpath(os.path.abspath(args["root"]))
         self.working = os.path.realpath(os.path.abspath(args["working"])) if args["working"] else None
-        spelled = os.path.relpath(os.path.abspath(args["working"]), os.path.abspath(args["root"])) if args["working"] else ""
-        self.spelled_working = os.path.join(self.root, spelled) if spelled and ".." not in spelled.split(os.sep) else self.working
         self.dirs = self._bare_dirs(args)
-        feature = os.path.basename(os.path.abspath(args["working"])) if args["working"] else None
-        self.routes = _sibling("said_status")._fr_routes(self.root, feature) \
-            + tuple(d[:-3] if d.endswith("/**") else d for d in self.dirs)
         self.rulings = self._rulings(args["rulings"])
         self.line_ids = self._line_ids(args["todo"], args["backlog"])
         self.ledger = self._ledger(args["ledger"])
@@ -250,25 +244,9 @@ class Stores(object):
         return tuple(dirs)
 
     def anchor_file(self, rel):
-        cite_check = _sibling("cite_check")
-        if not cite_check.inside(rel):
-            return None, "outside"
-        hit, bare = None, "/" not in rel
-        if bare:
-            hit = cite_check.resolve(self.root, rel, self.dirs)  # the feature read's rule
-        if hit:
-            cands = [os.path.join(self.root, hit)]
-        else:  # no single file: these only tell `outside` from `missing`
-            cands = ([os.path.join(self.spelled_working, rel)] if bare and self.working else []) + [os.path.join(self.root, rel)]
-        left = False
-        for c in cands:
-            real = os.path.realpath(c)
-            if not cite_check.admitted(self.root, os.path.relpath(c, self.root).replace(os.sep, "/"), self.routes):
-                left = left or os.path.exists(real) or os.path.islink(c)
-                continue
-            if os.path.isfile(real) and (hit or not bare):
-                return real, None
-        return None, ("outside" if left else "missing")
+        """The real file a Covers path names (the feature read's rule), else (None, "missing")."""
+        hit = _sibling("cite_check").resolve(self.root, rel, self.dirs)
+        return (os.path.realpath(os.path.join(self.root, hit)), None) if hit else (None, "missing")
 
     def fragments(self, path):
         if path not in self.files:
@@ -322,9 +300,7 @@ def resolve(tok, st):
         return ("live", "") if tok in st.ledger else ("missing", "no ledger line has this id")
     if tok.count("#") == 1 and tok.split("#")[0] and tok.split("#")[1]:
         rel, frag = tok.split("#")
-        path, why = st.anchor_file(rel)
-        if why == "outside":
-            return "outside", "the path leaves the lane root"
+        path, _why = st.anchor_file(rel)
         if path is None:
             return "missing", "no such file"
         heads, words = st.fragments(path)

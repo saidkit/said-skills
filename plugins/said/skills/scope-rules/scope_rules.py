@@ -5,7 +5,7 @@ usage: scope_rules.py prepare <lane> <handoff> <work> <mounts.md>
            docs root) and the rule documents (the attack's do-not-read list). With the key SAID.scope-index: joins the
            cards of any portion folder under <work>/cards that holds a cards.tsv, then cards the sections whose text
            changed (prints `portion <folder>` lines and `card first`, exit 3) or, when the one card build is fresh,
-           writes <work>/kinds.tsv and <work>/pick.prompt.md; <work>/handoff.txt holds the handoff path; a document the handoff names (the manifest's
+           writes <work>/kinds.tsv and <work>/pick.prompt.md; a document the handoff names (the manifest's
            `added for this handoff` rows, listed in <work>/named.txt) is never carded. Without the key: deals every
            rule section, those of the named documents too, into parts (bundle-all) and prints them.
        scope_rules.py picks <out picks.txt> <reply file>...
@@ -25,7 +25,7 @@ usage: scope_rules.py prepare <lane> <handoff> <work> <mounts.md>
            `unnamed: none`)
        scope_rules.py check <lane> <work> [--reply <judge reply line> | --reply-file <file>]... [--extends <file>]
            appends <file> (the draft call's extends rows) to <work>/verdicts.tsv when given, over any extends rows a
-           round before appended; runs the table check, given the handoff of <work>/handoff.txt, on
+           round before appended; runs the table check on
            <work>/verdicts.tsv; checks each judge's reply against its plan (lines read, earned count); checks that
            every attack finding has a line in the `### Handoff findings` block of <work>/scope.md; writes
            <work>/obliges.tsv. Exit 0 all hold; 1 with the faults.
@@ -137,8 +137,6 @@ def prepare(lane, handoff, work, mounts):
     print(f'surface: {lane_key(lane, "SAID.surface") or "none"}; docs-root: {lane_key(lane, "SAID.docs-root") or "docs/"}')
     line = next((l for l in open(mounts) if l.startswith('Files read:')), '')
     print('rule-documents: ' + ', '.join(f'`{d}`' for d in re.findall(r'`([^`]+)`', line)))
-    with open(f'{work}/handoff.txt', 'w', encoding='utf-8') as fh:  # the one cite outside the lane the check admits
-        fh.write(handoff + '\n')
     named = re.findall(r'^\| `([^`]+)` \(added for this handoff', open(mounts).read(), re.M)
     with open(f'{work}/named.txt', 'w', encoding='utf-8') as fh:  # read whole for this handoff, never carded
         fh.write(''.join(d + '\n' for d in named))
@@ -261,20 +259,13 @@ def decisions_of(work):
     dec = a.split('## Decisions', 1)[1].split('\n## ', 1)[0] if '## Decisions' in a else ''
     return sorted(set(re.findall(r'^\s*[-*]?\s*\**(D\d+)\b', dec, re.M)), key=lambda x: int(x[1:]))
 
-def handoff_arg(work):
-    if not os.path.isfile(f'{work}/handoff.txt'):
-        return []
-    with open(f'{work}/handoff.txt', encoding='utf-8') as fh:
-        h = fh.read().strip()
-    return ['--handoff', h] if h else []
-
 def join_tables(lane, work):
     parts = sorted(glob.glob(f'{work}/part-*'), key=lambda p: int(p.rsplit('-', 1)[1]))
     if not parts:
         refuse('no part folder')
     rows, units, faults = [], [], []
     for p in parts:
-        r = subprocess.run([sys.executable, '-I', '-B', f'{p}/check.py', lane, f'{p}/units.tsv', f'{p}/verdicts.tsv', f'{work}/attack.md', '--part', *handoff_arg(work)], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, '-I', '-B', f'{p}/check.py', lane, f'{p}/units.tsv', f'{p}/verdicts.tsv', f'{work}/attack.md', '--part'], capture_output=True, text=True)
         if r.returncode:
             faults.append(f'{p}: ' + r.stdout.strip())
         rows += [l.rstrip('\n') + '\n' for l in open(f'{p}/verdicts.tsv') if l.strip()] if os.path.isfile(f'{p}/verdicts.tsv') else []
@@ -315,7 +306,7 @@ def check(lane, work, replies, extends):
             print(f'reading: 0 plan(s); findings: 0; faults 1')
             print(f'missing: {work}/{f}')
             sys.exit(1)
-    r = subprocess.run([sys.executable, '-I', '-B', f'{HERE}/check.py', lane, f'{work}/pick/units.tsv', f'{work}/verdicts.tsv', f'{work}/attack.md', *handoff_arg(work)], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, '-I', '-B', f'{HERE}/check.py', lane, f'{work}/pick/units.tsv', f'{work}/verdicts.tsv', f'{work}/attack.md'], capture_output=True, text=True)
     print('table: ' + r.stdout.strip().split('\n')[0])
     if r.returncode:
         faults += r.stdout.strip().split('\n')[1:] or ['table check failed']

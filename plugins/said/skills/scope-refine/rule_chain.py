@@ -1877,15 +1877,13 @@ def deal_questions(folder, out, cap=QUESTION_PART, reverse=False):
         res.append(('part-%d' % k, sorted({r[1] for r in p}, key=lambda x: int(x[1:])), len(p)))
     return res
 
-def declared_handoff(lane, path):
-    """True when a relative path outside the lane names the declared --handoff file, compared physically, and that
-    file is itself outside the lane"""
-    if not HANDOFF or path.startswith('/') or CITES.inside(path):
-        return False
+def same_file(lane, a, b):
+    """True when two spellings from the lane root reach one file"""
     real = lambda p: os.path.realpath(os.path.join(lane, p))
-    top = os.path.realpath(lane)
-    out = os.path.relpath(real(HANDOFF), top).split(os.sep)[0] == '..'  # an inside handoff keeps its inside cite only
-    return out and real(path) == real(HANDOFF) and os.path.isfile(real(path))
+    try:
+        return os.path.isfile(real(a)) and real(a) == real(b)
+    except (OSError, ValueError):  # a NUL in a path: no file
+        return False
 
 def recorded_handoff(run):
     """the --handoff value step 1 wrote to the run's hash record, else ''"""
@@ -1894,10 +1892,6 @@ def recorded_handoff(run):
 
 def cite_line(lane, cite):
     try:
-        m = CITES.CITE.match(cite)
-        if m and declared_handoff(lane, m.group(1)):  # the Scope input is the one outside path a record may cite
-            n = int(m.group(2))
-            return (m.group(1), n) if 1 <= n <= len(lines_of(lane, m.group(1))) else None
         return CITES.cite_line(lane, cite, lambda p: os.path.isfile(p), lambda p: lines_of(lane, p))
     except (OSError, UnicodeError, ValueError):  # a file the check cannot read, or a NUL in the path: no line
         return None
@@ -1908,7 +1902,7 @@ def shown(s):
 
 def is_handoff(path, lane=None):
     return bool(HANDOFF) and (path == HANDOFF or (os.path.basename(path) == os.path.basename(HANDOFF) and HANDOFF.endswith(path))
-                              or (lane is not None and declared_handoff(lane, path)))
+                              or (lane is not None and same_file(lane, path, HANDOFF)))
 
 def question_check(folder, who, lane):
     if who not in ('A', 'B'):
