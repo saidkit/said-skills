@@ -191,6 +191,24 @@ def out_path(root, working, fid):
     return os.path.join(working, "review-%s-%s.md" % ("doc-editorial" if doc else "feature", fid)), doc
 
 
+def read_set(root, fid, base, head):
+    """The lane diff's files beside the feature's own records (the spec, the task log, the working dir), and the
+    declared mounts: what the read can see of the product."""
+    skip = {os.path.realpath(lane_path(root, k, fid)) for k in ("feature-spec", "task-log")}
+    wd = os.path.realpath(lane_path(root, "working", fid))
+    names = (git(root, "diff", "--name-only", "%s..%s" % (base, head), "--relative", "--", ".") or "").split("\n")
+    files = [n for n in names if n and os.path.realpath(os.path.join(root, n)) not in skip
+             and not os.path.realpath(os.path.join(root, n)).startswith(wd + os.sep)]
+    return files, gate_record.mount_list(gate_record.lane_key(root, "mounts"))
+
+
+def read_set_line(read):
+    files, mounts = read
+    return "read set: %d changed file(s) beside the feature's records%s; mounts: %s" % (
+        len(files), " (%s)" % ", ".join(files[:5] + (["..."] if len(files) > 5 else [])) if files else "",
+        ", ".join(mounts) or "none")
+
+
 def ruled(working, rid):
     """True when the feature's rulings.md holds a line for the ruling id `rid` (`- <id> - ...`)."""
     if not re.fullmatch(r"WR-\d+(-\d+)?", rid or ""):
@@ -253,7 +271,7 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None)
     chars, tokens = estimate(root, base_sha, head, records, spec, mounts, scope)
     out, doc = out_path(root, working, fid)
     return {"state": "ready", "why": "ready", "base": base_sha, "head": head, "records": records, "out": out,
-            "doc": doc, "chars": chars, "tokens": tokens, "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
+            "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
             "brief": brief(fid, root, working, base_sha, head, ref, records, doc, mounts, no_lane, scope)}
 
 
@@ -355,6 +373,7 @@ def main(argv):
                 return 1
             print("review-feature: ready\nout: %s" % p["out"])
             print("estimate: at least %d input tokens (%d characters read once, divided by 4)" % (p["tokens"], p["chars"]))
+            print(read_set_line(p["read_set"]))
             print("--- brief\n%s--- end" % p["brief"])
             return 0
         with open(opts["reply"], encoding="utf-8", errors="replace") as fh:

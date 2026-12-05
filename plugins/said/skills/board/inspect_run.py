@@ -131,6 +131,7 @@ def feature_review(fid, opts, root):
     token = hashlib.sha256(("%s|%s|%s|%s|%d" % (root, p["head"], p["base"] + p["mounts"], dirty, p["tokens"])).encode("utf-8")).hexdigest()[:10]
     print("estimate: at least %d input tokens (%d characters read once, divided by 4); every reader turn re-sends"
           " what it has read, so the spend is several times that; a refused reply is read once more" % (p["tokens"], p["chars"]))
+    print(review_feature.read_set_line(p["read_set"]))
     print("yes token: %s" % token)
     if "yes" not in opts:
         print("feature-review: owed (no read without a yes: rerun with --yes %s to spend)" % token)
