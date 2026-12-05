@@ -217,6 +217,11 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None):
         base_sha = head
     if not head or not base_sha:
         return {"state": "owed", "why": "no read: the lane has no HEAD or --base %s is no commit" % base}
+    dirty = len(gate_record.git_dirty(root, ["."], os.path.realpath(working), set(),
+                                      gate_record.lane_leave(gate_record.lane_scope(root))))  # the count `file` refuses on
+    if dirty:
+        return {"state": "owed", "why": "no read: %d uncommitted file(s) outside the working dir; commit them first, "
+                                        "a read on this tree cannot be filed" % dirty}
     if ref != "none":  # `none`: no capture; the writer accepts it only with a Captures group of `none`
         full_ref = os.path.realpath(os.path.join(working, ref)) if ref else ""
         if not full_ref.startswith(os.path.realpath(working) + os.sep) or size(full_ref) == 0:

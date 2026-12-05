@@ -45,6 +45,8 @@ With the brief in hand, spawn `said:feature-reviewer` cold (the Agent tool, suba
 
 ## Step 3 - File the verdict and write the rows
 
+File first, then fix: from `prepare` to `file` change nothing in the lane outside the working dir and commit nothing, or `file` refuses the reply and the read is lost; fix the FAIL rows only after the verdict is filed.
+
 Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lane-root> --reply <that file> [--ledger <file>]...` with the `--ledger` files of Step 1. It runs `gate_record_row.py --kind feature-review` over the reply, which validates the verdict and writes only the rows it produced, and files the reply only when the writer accepts it, at the `out:` path `prepare` printed, `<SAID.working:>/review-feature-<id>.md`, on a `doc` lane `<SAID.working:>/review-doc-editorial-<id>.md` (the name the reviewer gate reads), never both. A refused reply is not filed: it stays in the scratchpad file.
 
 - **Exit 0:** the rows are written; its verdict line reads `feature-review: verdict | <PASS or FAIL> | not-read=<N>`. End with `review-feature: PASS, not-read=<N>` or `review-feature: FAIL, not-read=<N>`.
