@@ -183,14 +183,11 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
                      " write each carried row under its (<group>) heading word for word, without the `carried row (<group>) `"
                      " prefix, never judged again; read every other source item as usual)" % prior)
         lines.append("delta diff: %s (what changed since that read)" % " ".join(shlex.quote(c) for c in cmd))
-        names = git(root, "diff", "--name-only", "-z", "--no-renames", "%s..%s" % (prior, head), "--relative", "--")
         rows = []
-        if names is not None:  # no name list: nothing is carried
-            skip = [os.path.realpath(os.path.join(root, m)) for m in gate_record.mount_list(gate_record.lane_key(root, "mounts"))]
-            try:
+        if same_blobs(root, prior, head, [os.path.relpath(lane_path(root, k, fid), root) for k in ("feature-spec", "task-log")]):
+            try:  # a changed spec or task log carries nothing: the requirements themselves moved
                 with open(out, encoding="utf-8", errors="replace") as fh:
-                    rows = carried(fh.read(), {os.path.realpath(os.path.join(root, n)) for n in names.split("\0") if n},
-                                   root, held_rows, skip)
+                    rows = carried(fh.read(), root, held_rows, prior, head)
             except OSError:
                 rows = []
         lines += ["carried row %s" % r for r in rows]
@@ -232,7 +229,7 @@ def previous_fail(out, base, head, held=None):
     """The target of the last filed read when it was a FAIL of an earlier commit of this feature, else None: the
     record's `fr-target:` line and its `verdict | FAIL` row decide, the verdict file at `out` only agrees (the base
     an ancestor of it, it an ancestor of HEAD); the next read is then narrow."""
-    target = gate_record.fr_target(held[2]) if held else None
+    target, digest = gate_record.fr_target(held[2]) if held else (None, None)
     if not target or not any(r.startswith("feature-review: verdict | FAIL") for r in held[1]):
         return None
     try:
@@ -243,6 +240,8 @@ def previous_fail(out, base, head, held=None):
     m = re.search(r"(?m)^target-sha:[ \t]*([0-9a-f]{40})[ \t\r]*$", text)
     if not m or not re.search(r"(?m)^verdict:[ \t]*FAIL[ \t\r]*$", text) or m.group(1) == head or m.group(1) != target:
         return None
+    if not digest or gate_record.file_digest(out) != digest:  # the verdict file is the one the writer filed
+        return None
     prior = m.group(1)
     def ancestor(a, b):
         return subprocess.run(["git", "-C", os.path.dirname(out), "merge-base", "--is-ancestor", a, b],
@@ -252,13 +251,24 @@ def previous_fail(out, base, head, held=None):
 
 CITED = re.compile(r"([^\s`\"|()\[\]]+):\d")  # a cite's path, backticked or not
 TICKED = re.compile(r"`([^`]+)`")
+PATHLIKE = re.compile(r"[^\s`]*(/|\.[A-Za-z0-9]{1,8})$")  # a backticked token that names a file or a dir
 
 
-def carried(text, changed, root, held_rows=(), skip=()):
-    """`(Covers) <row>` of each Covers row of a filed verdict that the record holds as PASS and whose cites all name
-    files inside the lane, outside `skip` (the mounts) and outside `changed` (real paths the delta touches), with at
-    least one cite: the rows a narrow re-read copies word for word. No other group is carried."""
-    top = os.path.realpath(root) + os.sep
+def same_blobs(root, prior, head, paths):
+    """True when each lane-relative path is a file git tracks at both commits with the same content, and the working
+    copy holds no change to it: a gitignored, untracked, nested-repo or misspelled path is never the same."""
+    for p in paths:
+        a = git(root, "rev-parse", "--verify", "-q", "%s:./%s" % (prior, p))
+        b = git(root, "rev-parse", "--verify", "-q", "%s:./%s" % (head, p))
+        if not a or not b or a.strip() != b.strip() or git(root, "status", "--porcelain", "--", p) != "":
+            return False
+    return True
+
+
+def carried(text, root, held_rows=(), prior=None, head=None):
+    """`(Covers) <row>` of each Covers row of a filed verdict that the record holds as PASS, with at least one cite,
+    every cite a file whose content git holds unchanged from `prior` to `head` and no backticked path without a line:
+    the rows a narrow re-read copies word for word. No other group is carried."""
     passed = {r.split(" | ")[1] for r in held_rows if r.startswith("feature-review: Covers | ") and r.count(" | ") >= 2
               and r.split(" | ")[2] == "PASS"}
     out, group = [], ""
@@ -270,10 +280,8 @@ def carried(text, changed, root, held_rows=(), skip=()):
         if group != "Covers" or len(cells) < 2 or cells[-1] != "PASS" or cells[0] not in passed:
             continue
         paths = CITED.findall(ln)
-        ticked = [t for t in TICKED.findall(ln) if "/" in t and not CITED.match(t)]  # a path with no line, a dir
-        real = [os.path.realpath(os.path.join(root, p)) for p in paths]
-        if paths and not ticked and all(r.startswith(top) and os.path.isfile(r) and r not in changed
-                                         and not any(r == k or r.startswith(k + os.sep) for k in skip) for r in real):
+        loose = [t for t in TICKED.findall(ln) if not CITED.match(t) and PATHLIKE.match(t.strip())]
+        if paths and not loose and prior and head and same_blobs(root, prior, head, paths):
             out.append("(%s) %s" % (group, ln.strip()))
     return out
 
@@ -284,7 +292,13 @@ def ruled(working, rid):
         return False
     try:
         with open(os.path.join(working, "rulings.md"), encoding="utf-8") as fh:
-            return any(re.match(r"- %s - [^,\n]+, (pending|landed): " % re.escape(rid), ln) for ln in fh)
+            fenced, hit = False, False
+            for ln in fh:
+                if ln.lstrip().startswith(("```", "~~~")):
+                    fenced = not fenced
+                elif not fenced and re.match(r"- %s - [^,\n]+, (pending|landed): " % re.escape(rid), ln):
+                    hit = True
+            return hit
     except OSError:
         return False
 

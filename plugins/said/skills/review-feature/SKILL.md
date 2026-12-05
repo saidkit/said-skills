@@ -27,7 +27,7 @@ description: >
   - `--mount-base`: the base of a declared mount that is its own git repo, one per such mount; without it `--base` is used when that commit is in the mount repo, else the read is owed. A `--base` found only in a mount repo reads no lane diff, and the brief says so with a `lane diff: none` line.
   - `--capture-ref`: a non-empty capture file in the feature's `SAID.working:` dir, named relative to it, never the gate record; on a feature with no capture, the literal `none` (the reader then writes its Captures group as `none`).
   - `--ledger`: one per ledger file the spec cites under `## Context to load`; the script adds the working dir's `rulings.md` and `scope.md` itself when they exist.
-  - `--past-cap`: after the third filed build-FAIL read, `prepare` holds the next read for the operator; pass the id of the operator's ruling to read again (a line of the feature's `rulings.md`, written by `ruled!!`), never on a grant.
+  - `--past-cap`: after the third filed build-FAIL read, `prepare` holds the next read for the operator; pass the id of the operator's ruling to read again (a pending or landed line of the feature's `rulings.md`, written by `ruled!!`), never on a grant.
   - `--root`: the lane root, the directory whose `CLAUDE.md` holds the lane's `## Lane` block; default the current lane's.
 
 ## Step 1 - Prepare

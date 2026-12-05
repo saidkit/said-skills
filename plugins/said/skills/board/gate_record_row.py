@@ -149,7 +149,11 @@ def mutate(store, rows, history):
             history = ["build-fail: %d" % seen_build] + history
         target = subprocess.run(["git", "-C", os.path.realpath(os.path.abspath(a.root)), "rev-parse", "HEAD"],
                                 capture_output=True, text=True).stdout.strip()  # the reply's target-sha, checked = HEAD
-        history = [l for l in history if not l.startswith("fr-target: ")] + (["fr-target: " + target] if target else [])
+        name = "review-%s-%s.md" % ("doc-editorial" if gate_record.fr_doc_lane(os.path.realpath(os.path.abspath(a.root)))
+                                    else "feature", a.feature)  # the verdict file the validator read
+        filed = gate_record.file_digest(os.path.join(a.workdir, name))
+        history = [l for l in history if not l.startswith("fr-target: ")] + (
+            ["fr-target: %s %s" % (target, filed)] if target and filed else [])
         return kept + new_rows, history
     rows = [l for l in rows if not l.startswith(mine)]
     tail = " base=%s" % a.base if a.base else ""

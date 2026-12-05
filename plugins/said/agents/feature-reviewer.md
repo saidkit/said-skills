@@ -42,7 +42,7 @@ full before you write a row:
 
 - The lane diff paths the brief names: the diff its `lane diff paths:` line gives, run as written,
   and every file it touches as it stands at the target; each mount diff the brief carries, read the same way; on a `lane diff: none` line, no lane diff.
-- On `narrow re-read:`, read `delta diff:`, not the lane diff; copy each `carried row` as the brief says; never read the earlier verdict.
+- On `narrow re-read:`, read `delta diff:`, not the lane diff; copy each `carried row` as the brief says; its cites need no opening.
 - The feature spec.
 - The decision records your brief names, each in full: `rulings.md` of the
   feature working dir, each decision-ledger file the spec cites under

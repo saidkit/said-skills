@@ -18,7 +18,7 @@ Line grammar, one kind per line, read by a line parser:
   feature-review: <row>                                         rows of the current store
   record-fail: <n>                                              reads with a record-class FAIL row at this store
   build-fail: <n>                                               filed reads in a row with a build FAIL row, kept across stores; a PASS clears it
-  fr-target: <sha>                                              the target commit of the last filed feature read, kept across stores
+  fr-target: <sha> <sha1>                                       the last filed feature read: its target commit and its verdict file digest, kept across stores
   round: n=<k>, store=<identity>, <key>=<value>, ...            one per round, kept across stores
   matrix@<k>: <task> | covers: <c> | rules-applied: <r> | reviewer: <v>   round k's snapshot, kept across stores
 An old first line `head: <sha>` reads as `git <sha>`, a form no current store has (the record reads gate owed once),
@@ -118,11 +118,22 @@ BUILD_FAIL_CAP = 3  # filed build-FAIL reads before the next read is the operato
 
 
 def fr_target(history):
-    """The commit on the record's `fr-target:` line (the last filed feature read's target), None without one."""
+    """(commit, verdict-file digest) on the record's `fr-target:` line (the last filed feature read), (None, None)
+    without one."""
     for ln in history:
-        if ln.startswith("fr-target: ") and re.fullmatch(r"[0-9a-f]{40}", ln[len("fr-target: "):]):
-            return ln[len("fr-target: "):]
-    return None
+        m = re.fullmatch(r"fr-target: ([0-9a-f]{40}) ([0-9a-f]{40})", ln)
+        if m:
+            return m.group(1), m.group(2)
+    return None, None
+
+
+def file_digest(path):
+    """The sha1 of a file's bytes, None when it does not open."""
+    try:
+        with open(path, "rb") as fh:
+            return hashlib.sha1(fh.read()).hexdigest()
+    except OSError:
+        return None
 
 
 def build_fails(history):
