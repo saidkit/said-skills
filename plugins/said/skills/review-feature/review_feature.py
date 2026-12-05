@@ -159,7 +159,7 @@ def demanded(root, records):
         raise Error(str(e))
 
 
-def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=False, scope=()):
+def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=False, scope=(), prior=None, out=""):
     lines = ["feature id: %s" % fid, "lane root: %s" % root, "working dir: %s" % working, "base commit: %s" % base,
              "target commit: %s" % head, "capture reference: %s" % ref]
     lines += ["decision record: %s" % p for p in records]
@@ -176,6 +176,19 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
         cmd = ["git", "-C", root, "diff", "%s..%s" % (base, head), "--relative", "--"] + gate_record.lane_pathspec(scope)
         lines.append("lane diff paths: %s (read only that diff and the files it touches, and the decision records whole)"
                      % " ".join(shlex.quote(c) for c in cmd))
+    if prior:
+        cmd = ["git", "-C", root, "diff", "%s..%s" % (prior, head), "--relative", "--"] + gate_record.lane_pathspec(scope)
+        lines.append("narrow re-read: the previous read, at %s, was FAIL (read the delta diff in place of the lane diff paths;"
+                     " write each carried row under its (<group>) heading word for word, without the `carried row (<group>) `"
+                     " prefix, never judged again; read every other source item as usual)" % prior)
+        lines.append("delta diff: %s (what changed since that read)" % " ".join(shlex.quote(c) for c in cmd))
+        names = (git(root, "diff", "--name-only", "-z", "%s..%s" % (prior, head), "--relative", "--") or "").split("\0")
+        try:
+            with open(out, encoding="utf-8", errors="replace") as fh:
+                rows = carried(fh.read(), {os.path.realpath(os.path.join(root, n)) for n in names if n}, root)
+        except OSError:
+            rows = []
+        lines += ["carried row %s" % r for r in rows]
     for m in mounts:
         lines.append("mount repo: %s base %s target %s" % (m["name"], m["base"], m["head"]))
         lines += ["mount commit: %s" % c for c in m["commits"]]
@@ -207,6 +220,44 @@ def read_set_line(read):
     return "read set: %d changed file(s) beside the feature's records%s; mounts: %s" % (
         len(files), " (%s)" % ", ".join(files[:5] + (["..."] if len(files) > 5 else [])) if files else "",
         ", ".join(mounts) or "none")
+
+
+def previous_fail(out, base, head):
+    """The target sha of the filed verdict at `out` when it is a FAIL read of an earlier commit of this feature
+    (the base an ancestor of it, it an ancestor of HEAD), else None: the next read is then narrow."""
+    try:
+        with open(out, encoding="utf-8", errors="replace") as fh:
+            text = fh.read(65536)
+    except OSError:
+        return None
+    m = re.search(r"(?m)^target-sha:[ \t]*([0-9a-f]{40})[ \t\r]*$", text)
+    if not m or not re.search(r"(?m)^verdict:[ \t]*FAIL[ \t\r]*$", text) or m.group(1) == head:
+        return None
+    prior = m.group(1)
+    def ancestor(a, b):
+        return subprocess.run(["git", "-C", os.path.dirname(out), "merge-base", "--is-ancestor", a, b],
+                              capture_output=True).returncode == 0
+    return prior if ancestor(prior, head) and ancestor(base, prior) else None
+
+
+TICKED = re.compile(r"`([^`\s]+?)(?::\d[\d,-]*)?`")
+
+
+def carried(text, changed, root):
+    """`(<group>) <row>` of each PASS row of a filed verdict whose backticked paths name no file in `changed` (real
+    paths of the files the delta touches): the rows a narrow re-read copies word for word."""
+    out, group = [], ""
+    for ln in text.split("\n"):
+        if ln.startswith("## "):
+            group = ln[3:].strip()
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.startswith("| ") else []
+        if not group or len(cells) < 2 or cells[-1] != "PASS" or set(cells[0]) <= set("-: "):
+            continue
+        paths = {os.path.realpath(os.path.join(root, p)) for p in TICKED.findall(ln)}
+        if not paths & changed:
+            out.append("(%s) %s" % (group, ln.strip()))
+    return out
 
 
 def ruled(working, rid):
@@ -268,11 +319,12 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None)
     if not os.path.isfile(spec) or not os.path.isfile(lane_path(root, "task-log", fid)):
         raise Error("the feature has no spec or no task log (%s)" % os.path.relpath(spec, root))
     scope = gate_record.lane_scope(root)
-    chars, tokens = estimate(root, base_sha, head, records, spec, mounts, scope)
     out, doc = out_path(root, working, fid)
+    prior = previous_fail(out, base_sha, head)
+    chars, tokens = estimate(root, prior or base_sha, head, records, spec, mounts, scope)
     return {"state": "ready", "why": "ready", "base": base_sha, "head": head, "records": records, "out": out,
             "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
-            "brief": brief(fid, root, working, base_sha, head, ref, records, doc, mounts, no_lane, scope)}
+            "brief": brief(fid, root, working, base_sha, head, ref, records, doc, mounts, no_lane, scope, prior, out)}
 
 
 def file_reply(fid, root, reply, spec_ledgers):
