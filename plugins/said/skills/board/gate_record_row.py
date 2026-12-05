@@ -122,6 +122,8 @@ if a.base:  # the review's base, and with --task-base the owed set and the base 
 mine = "skill-doctor: %s " % a.file if not fr else ""
 klass = gate_record.fr_class_rows(new_rows) if fr else []
 seen_class = 0
+build = gate_record.fr_build_rows(new_rows) if fr else []
+seen_build = 0
 
 
 def mutate(store, rows, history):
@@ -134,6 +136,17 @@ def mutate(store, rows, history):
             kept.append("record-fail: %d" % seen_class)
         elif not any(l.startswith("feature-review: verdict | PASS") for l in new_rows) and gate_record.record_fails(rows):
             kept.append("record-fail: %d" % gate_record.record_fails(rows))
+        global seen_build
+        prior = gate_record.build_fails(history)
+        history = [l for l in history if not l.startswith("build-fail: ")]
+        if build:  # a filed read with a build FAIL row; the same rows again are a retried write
+            seen_build = prior + (held != new_rows)
+        elif any(l.startswith("feature-review: verdict | PASS") for l in new_rows):
+            seen_build = 0
+        else:
+            seen_build = prior
+        if seen_build:
+            history = ["build-fail: %d" % seen_build] + history
         return kept + new_rows, history
     rows = [l for l in rows if not l.startswith(mine)]
     tail = " base=%s" % a.base if a.base else ""
@@ -151,6 +164,8 @@ except (gate_record.Error, OSError) as e:
     sys.exit(2)
 if fr:
     print("\n".join(new_rows))
+    if build:
+        print("build-FAIL reads on this feature: %d" % seen_build)
     if klass:
         held = " -- OPERATOR-QUESTION-HELD" if seen_class >= 2 and gate_record.fr_record_only(new_rows) else ""
         print("record-class: %d row(s) (%s), FAIL reads on this store: %d%s" % (len(klass), ", ".join(klass), seen_class, held))

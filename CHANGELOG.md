@@ -16,6 +16,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Added:** a Working practice section in the plugin README: bundle a change with a build under about 7 minutes into an open feature, and drive one feature per session with a `/clear` at a phase boundary.
 - **Changed:** `/said:review-feature`'s brief names the ids the row writer demands a row for: the lane's Earned rules ids and the decision ids of the records it names, so a reply built from the brief alone is not refused for a missing id.
 - **Changed:** `/said:review-feature`'s `prepare` refuses a lane with uncommitted files outside the working dir (`owed (no read: N uncommitted file(s) outside the working dir; ...)`) before the read is spent, the same count `file` refuses on; the skill says to file the verdict first and fix after. The headless runner offers no yes token on such a tree.
+- **Added:** a cap on build-FAIL reads. The gate record keeps `build-fail: <n>` across stores, the count of filed feature reads in a row with a build FAIL row (a PASS clears it); after the third, `/said:review-feature`'s `prepare` holds the next read for the operator (`OPERATOR-QUESTION-HELD`) until it is given `--past-cap <ruling id>`, an id of the feature's `rulings.md`. `board/inspect_run.py` takes the same option.
 
 ## [0.31.0] - 2026-12-03
 

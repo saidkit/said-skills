@@ -191,7 +191,18 @@ def out_path(root, working, fid):
     return os.path.join(working, "review-%s-%s.md" % ("doc-editorial" if doc else "feature", fid)), doc
 
 
-def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None):
+def ruled(working, rid):
+    """True when the feature's rulings.md holds a line for the ruling id `rid` (`- <id> - ...`)."""
+    if not re.fullmatch(r"WR-\d+(-\d+)?", rid or ""):
+        return False
+    try:
+        with open(os.path.join(working, "rulings.md"), encoding="utf-8") as fh:
+            return any(ln.startswith("- %s - " % rid) for ln in fh)
+    except OSError:
+        return False
+
+
+def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None):
     """{state: current | FAIL | owed | ready, why, ...}; on ready also base, head, records, out, doc, brief, chars,
     tokens. An Error when the lane's keys, the spec or the task log are missing."""
     working = lane_path(root, "working", fid)
@@ -205,6 +216,12 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None):
     if held and held[0] == gate_record.identity(root, record) and gate_record.record_fails(held[1]) >= 2 \
             and gate_record.fr_record_only(held[1]) and gate_record.sources_current(root, record):  # a repair reads again
         return {"state": "owed", "why": "no read: a record-class FAIL came back on this store: it goes to the operator, no new task -- OPERATOR-QUESTION-HELD"}
+    if held and gate_record.build_fails(held[2]) >= gate_record.BUILD_FAIL_CAP:  # the next read is the operator's call
+        if not past_cap:
+            return {"state": "owed", "why": "no read: %d build-FAIL reads on this feature; another read is the operator's "
+                                            "call: --past-cap <ruling id> -- OPERATOR-QUESTION-HELD" % gate_record.build_fails(held[2])}
+        if not ruled(working, past_cap):
+            return {"state": "owed", "why": "no read: --past-cap %s names no line of the feature's rulings.md" % past_cap}
     if not base:
         return {"state": "owed", "why": "no read: --base <rev> names the feature's base commit"}
     head = (git(root, "rev-parse", "HEAD") or "").strip()
@@ -306,9 +323,9 @@ def mount_bases(given):
 def parse(argv):
     if len(argv) < 2 or argv[0] not in ("prepare", "file") or argv[1].startswith("-"):
         raise Error("usage: review_feature.py prepare|file <feature-id> --root <lane-root> [--base <rev>]"
-                    " [--mount-base <mount>=<rev>]... [--capture-ref <file|none>] [--reply <file>] [--ledger <file>]...")
+                    " [--mount-base <mount>=<rev>]... [--capture-ref <file|none>] [--past-cap <ruling id>] [--reply <file>] [--ledger <file>]...")
     form, fid, opts, given, i = argv[0], feature_id(argv[1]), {"mount-base": []}, [], 2
-    allowed = ("--root", "--base", "--mount-base", "--capture-ref", "--ledger") if form == "prepare" else ("--root", "--reply", "--ledger")
+    allowed = ("--root", "--base", "--mount-base", "--capture-ref", "--ledger", "--past-cap") if form == "prepare" else ("--root", "--reply", "--ledger")
     while i < len(argv):
         k = argv[i]
         if i + 1 >= len(argv) or k not in allowed:
@@ -330,7 +347,8 @@ def main(argv):
     try:
         form, fid, root, opts, spec_ledgers = parse(argv)
         if form == "prepare":
-            p = prepare(fid, root, opts.get("base"), opts.get("capture-ref"), spec_ledgers, mount_bases(opts["mount-base"]))
+            p = prepare(fid, root, opts.get("base"), opts.get("capture-ref"), spec_ledgers, mount_bases(opts["mount-base"]),
+                        opts.get("past-cap"))
             if p["state"] != "ready":
                 print("review-feature: %s" % {"current": "current", "FAIL": "FAIL recorded (not read again)"}.get(
                     p["state"], "owed (%s)" % p["why"]))

@@ -78,11 +78,11 @@ def round_verdict(root, working, fid):
 def parse(argv):
     if not argv or argv[0].startswith("-"):
         raise Halt("usage: inspect_run.py <feature-id> --root <lane-root> [--base <rev>] [--mount-base <mount>=<rev>]..."
-                   " [--capture-ref <file|none>] [--ledger <file>]... [--yes <token>]")
+                   " [--capture-ref <file|none>] [--ledger <file>]... [--past-cap <ruling id>] [--yes <token>]")
     fid, opts, ledgers, i = review_feature.feature_id(argv[0]), {"mount-base": []}, [], 1
     while i < len(argv):
         k = argv[i]
-        if i + 1 >= len(argv) or k not in ("--root", "--base", "--mount-base", "--capture-ref", "--ledger", "--yes"):
+        if i + 1 >= len(argv) or k not in ("--root", "--base", "--mount-base", "--capture-ref", "--ledger", "--past-cap", "--yes"):
             raise Halt("unknown or incomplete option %s" % k)
         if k == "--ledger":
             ledgers.append(argv[i + 1])
@@ -122,7 +122,8 @@ STORE_SIDE = re.compile(r"feature review owed: (\d+ uncommitted file|no readable
 
 def feature_review(fid, opts, root):
     """Run the read when it is owed and the yes matches; print what was done. Never raises on a reader failure."""
-    p = review_feature.prepare(fid, root, opts.get("base"), opts.get("capture-ref"), opts["ledgers"], opts["mount-base"])
+    p = review_feature.prepare(fid, root, opts.get("base"), opts.get("capture-ref"), opts["ledgers"], opts["mount-base"],
+                               opts.get("past-cap"))
     if p["state"] != "ready":
         print("feature-review: %s" % (p["why"] if p["state"] != "owed" else "owed (%s)" % p["why"]))
         return

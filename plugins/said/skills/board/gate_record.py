@@ -17,6 +17,7 @@ Line grammar, one kind per line, read by a line parser:
   skill-doctor: <file> open-P1=<n> reviewer=<id> [base=<sha>]  rows of the current store (gate_record_row.py)
   feature-review: <row>                                         rows of the current store
   record-fail: <n>                                              reads with a record-class FAIL row at this store
+  build-fail: <n>                                               filed reads in a row with a build FAIL row, kept across stores; a PASS clears it
   round: n=<k>, store=<identity>, <key>=<value>, ...            one per round, kept across stores
   matrix@<k>: <task> | covers: <c> | rules-applied: <r> | reviewer: <v>   round k's snapshot, kept across stores
 An old first line `head: <sha>` reads as `git <sha>`, a form no current store has (the record reads gate owed once),
@@ -110,6 +111,26 @@ def fr_class_rows(rows):
         if len(cells) == 4 and cells[0] != "verdict" and cells[2] == "FAIL" and cells[3].startswith(FR_RECORD):
             out.append(cells[1])
     return out
+
+
+BUILD_FAIL_CAP = 3  # filed build-FAIL reads before the next read is the operator's call
+
+
+def build_fails(history):
+    """The count on the record's `build-fail:` line, 0 without one."""
+    for ln in history:
+        if ln.startswith("build-fail: ") and ln[len("build-fail: "):].isdigit():
+            return int(ln[len("build-fail: "):])
+    return 0
+
+
+def fr_build_rows(rows):
+    """The ids of the build FAIL rows among feature-review rows: FAIL rows, the verdict aside, not of the record class."""
+    fails = [ln for ln in rows if ln.startswith("feature-review: ") and " | FAIL | " in ln
+             and not ln.startswith("feature-review: verdict")]
+    klass = set(fr_class_rows(fails))
+    return [ln[len("feature-review: "):].split(" | ")[1] for ln in fails
+            if len(ln[len("feature-review: "):].split(" | ")) == 4 and ln[len("feature-review: "):].split(" | ")[1] not in klass]
 
 
 def fr_record_only(rows):
@@ -768,7 +789,7 @@ def load(path):
     else:
         store = None
     rows = [ln for ln in lines[1:] if ln.startswith(ROW_KINDS)]
-    history = [ln for ln in lines[1:] if ln.startswith("round: ") or (ln.startswith("matrix@") and ": " in ln)]
+    history = [ln for ln in lines[1:] if ln.startswith(("round: ", "build-fail: ")) or (ln.startswith("matrix@") and ": " in ln)]
     return store, rows, history
 
 
