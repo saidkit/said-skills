@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-06
+
 - **Changed:** `/said:review-qa` runs its mechanical part as one script, `review-qa/qa_checks.py`: per Done task the `### Fix` presence and `Rules applied:` checks, then every checklist row by its new last column `command`, slots filled per feature or per task. The rows it cannot run (no command, a slot not given, the command's own error) are read in session against their `applies-to`. Phase A no longer stops for a plan review, review-qa no longer hands reading to the gate reader, and the re-check of `### Fix` claims (test counts, greps, file presence) is gone. `board/inspect_run.py` prints the same rows. A checklist row with no `verify:` text still reads WARN, and each Done task's `Refs:` cites no checklist row names are read in session as WARN rows.
 - **Added:** `review-qa/self_contained.py`, a self-containment check of a repo's shipped text: it scans `plugins/**` (tracked and untracked) and the root `CHANGELOG.md` and `README.md` against the lane's own `deny` and `allow` patterns and lists each match a stranger could not resolve.
 - **Added:** a task-close check in `/said:impl`: Phase A records the files dirty before the task (`close_check.py start`); Phase C runs `close_check.py check`, which names those still dirty in the close report. It runs no lane command.
