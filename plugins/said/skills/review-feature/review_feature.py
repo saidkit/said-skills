@@ -12,7 +12,8 @@ prepare reads the record (`gate_record.py check --reads feature-review`) and pri
   review-feature: owed (no read: <why>)    the read is owed and cannot run (no --base, no HEAD, no capture file,
                                            the capture reference names the gate record, or a second record-class
                                            FAIL on this store waits for the operator)
-  review-feature: ready                    then `out: <verdict file>`, `estimate: ...` and the brief between the
+  review-feature: ready                    then `out: <verdict file>`, `estimate: ...`, the record check's lines
+                                           (`record check: ...`, report only; board/record_check.py) and the brief between the
                                            lines `--- brief` and `--- end`
 Exit 0 ready, 1 any other state, 2 an input error (`error: <why>`). The capture reference is a non-empty file in the
 working dir, named relative to it and never the gate record, or `none` on a feature with no capture; the decision
@@ -38,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD = os.path.join(HERE, "..", "board")
 sys.path.insert(0, BOARD)
 import gate_record  # noqa: E402  the one reader and writer of the record
+import record_check  # noqa: E402  the record check, reported before the brief
 
 AGENT = "said:feature-reviewer"
 VERDICT = re.compile(r"^verdict: (PASS|FAIL)\s*$", re.M)
@@ -448,6 +450,16 @@ def parse(argv):
     return form, fid, root, opts, ledgers(root, given)
 
 
+def record_lines(fid, root):
+    """The record check's lines, report only: an error in it is one line and never stops the read."""
+    try:
+        found, notes = record_check.check(fid, root)
+    except (record_check.Error, OSError) as e:
+        return ["record check: error: %s" % e]
+    return (["record check: %s: %s" % f for f in found] + ["record check: note: %s" % n for n in notes]
+            + ["record-check: %d finding(s)" % len(found)])
+
+
 def main(argv):
     try:
         form, fid, root, opts, spec_ledgers = parse(argv)
@@ -461,6 +473,8 @@ def main(argv):
             print("review-feature: ready\nout: %s" % p["out"])
             print("estimate: at least %d input tokens (%d characters read once, divided by 4)" % (p["tokens"], p["chars"]))
             print(read_set_line(p["read_set"]))
+            for ln in record_lines(fid, root):
+                print(ln)
             print("--- brief\n%s--- end" % p["brief"])
             return 0
         with open(opts["reply"], encoding="utf-8", errors="replace") as fh:
