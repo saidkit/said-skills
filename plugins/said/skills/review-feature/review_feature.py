@@ -8,7 +8,8 @@ board/inspect_run.py runs outside it, so the two forms build one brief and file 
 
 prepare reads the record (`gate_record.py check --reads feature-review`) and prints one first line:
   review-feature: current                  the record holds the read's rows at this store; nothing to read
-  review-feature: FAIL recorded            the recorded verdict is FAIL; it is not read again
+  review-feature: FAIL recorded            the recorded verdict is FAIL; it is not read again (then a `why:` line:
+                                           the build FAIL rows go to /said:add-task, a fix commit re-reads)
   review-feature: owed (no read: <why>)    the read is owed and cannot run (no --base, no HEAD, no capture file,
                                            the capture reference names the gate record, or a second record-class
                                            FAIL on this store waits for the operator)
@@ -469,6 +470,9 @@ def main(argv):
             if p["state"] != "ready":
                 print("review-feature: %s" % {"current": "current", "FAIL": "FAIL recorded (not read again)"}.get(
                     p["state"], "owed (%s)" % p["why"]))
+                if p["state"] == "FAIL":
+                    print("why: the recorded verdict is FAIL and its sources hold; send its build FAIL rows to "
+                          "/said:add-task %s, and a fix commit then gives a narrow re-read" % fid)
                 return 1
             print("review-feature: ready\nout: %s" % p["out"])
             print("estimate: at least %d input tokens (%d characters read once, divided by 4)" % (p["tokens"], p["chars"]))
