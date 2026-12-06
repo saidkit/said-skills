@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """record-check: the feature's records, checked before a paid read, by the readers the gates already ship.
 
-    record_check.py <feature-id> --root <lane-root>
+    record_check.py <feature-id> --root <lane-root> [--task <task-id>]
 
 Runs, over the feature the lane's `SAID.feature-spec:`, `SAID.task-log:` and `SAID.working:` keys name:
   covers  `review-qa/covers-read.py` over the task log (with the working dir's `rulings.md` when it exists): each
@@ -10,6 +10,7 @@ Runs, over the feature the lane's `SAID.feature-spec:`, `SAID.task-log:` and `SA
   hold    `review-qa/hold-gate.py check` over the task log, only when it holds a `**Blocked-on question:**` marker:
           each held marker (a lift with no ruling it can verify, a lane with no rulings list included);
   main    the lane repo's local default branch behind its remote: a note, never a finding.
+With --task, only the findings that name that task id are kept (impl's close report on the task's own lines).
 Prints one `record check: <check>: <line>` per finding, `record check: note: <line>` per note, then
 `record-check: <n> finding(s)`. Read-only. Exit 0 with no finding, 1 with one, 2 with `error: <why>`.
 """
@@ -103,12 +104,21 @@ def check(fid, root):
     return found, main_behind(root)
 
 
+def of_task(found, tid):
+    """The findings whose line names tid as a whole id."""
+    mark = re.compile(r"(?<![A-Za-z0-9_-])%s(?![A-Za-z0-9_-])" % re.escape(tid))
+    return [(k, line) for k, line in found if mark.search(line)]
+
+
 def main(argv):
-    if len(argv) != 3 or argv[1] != "--root":
-        print("usage: record_check.py <feature-id> --root <lane-root>")
+    opts = dict(zip(argv[1::2], argv[2::2]))
+    if len(argv) not in (3, 5) or "--root" not in opts or set(opts) - {"--root", "--task"}:
+        print("usage: record_check.py <feature-id> --root <lane-root> [--task <task-id>]")
         return 2
     try:
-        found, notes = check(argv[0], argv[2])
+        found, notes = check(argv[0], opts["--root"])
+        if "--task" in opts:
+            found = of_task(found, opts["--task"])
     except (Error, OSError) as e:
         print("error: %s" % e)
         return 2
