@@ -225,12 +225,14 @@ def read_set_line(read):
         ", ".join(mounts) or "none")
 
 
-def previous_fail(out, base, head, held=None):
+def previous_fail(root, out, base, head, held=None):
     """The target of the last filed read when it was a FAIL of an earlier commit of this feature, else None: the
-    record's `fr-target:` line and its `verdict | FAIL` row decide, the verdict file at `out` only agrees (the base
-    an ancestor of it, it an ancestor of HEAD); the next read is then narrow."""
+    record's `fr-target:` line decides, with its verdict, or on an older line with no verdict the `verdict | FAIL`
+    row; the verdict file at `out` only agrees (the base an ancestor of it, it an ancestor of HEAD, both in the lane
+    repo); the next read is then narrow."""
     target, digest = gate_record.fr_target(held[2]) if held else (None, None)
-    if not target or not any(r.startswith("feature-review: verdict | FAIL") for r in held[1]):
+    said = gate_record.fr_verdict(held[2]) if held else None  # kept when another writer drops the rows
+    if not target or (said or ("FAIL" if any(r.startswith("feature-review: verdict | FAIL") for r in held[1]) else None)) != "FAIL":
         return None
     try:
         with open(out, encoding="utf-8", errors="replace") as fh:
@@ -244,7 +246,7 @@ def previous_fail(out, base, head, held=None):
         return None
     prior = m.group(1)
     def ancestor(a, b):
-        return subprocess.run(["git", "-C", os.path.dirname(out), "merge-base", "--is-ancestor", a, b],
+        return subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", a, b],  # the docs may be another repo
                               capture_output=True).returncode == 0
     return prior if ancestor(prior, head) and ancestor(base, prior) else None
 
@@ -352,7 +354,7 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None)
         raise Error("the feature has no spec or no task log (%s)" % os.path.relpath(spec, root))
     scope = gate_record.lane_scope(root)
     out, doc = out_path(root, working, fid)
-    prior = previous_fail(out, base_sha, head, held)
+    prior = previous_fail(root, out, base_sha, head, held)
     chars, tokens = estimate(root, prior or base_sha, head, records, spec, mounts, scope)
     return {"state": "ready", "why": "ready", "base": base_sha, "head": head, "records": records, "out": out,
             "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head, scope), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),

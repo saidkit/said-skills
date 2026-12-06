@@ -152,8 +152,9 @@ def mutate(store, rows, history):
         name = "review-%s-%s.md" % ("doc-editorial" if gate_record.fr_doc_lane(os.path.realpath(os.path.abspath(a.root)))
                                     else "feature", a.feature)  # the verdict file the validator read
         filed = gate_record.file_digest(os.path.join(a.workdir, name))
+        said = "FAIL" if any(l.startswith("feature-review: verdict | FAIL") for l in new_rows) else "PASS"
         history = [l for l in history if not l.startswith("fr-target: ")] + (
-            ["fr-target: %s %s" % (target, filed)] if target and filed else [])
+            ["fr-target: %s %s %s" % (target, filed, said)] if target and filed else [])  # the verdict outlives its rows
         return kept + new_rows, history
     rows = [l for l in rows if not l.startswith(mine)]
     tail = " base=%s" % a.base if a.base else ""
