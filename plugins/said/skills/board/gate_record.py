@@ -664,11 +664,52 @@ def _ruling_parser():
     return _hold_gate().parse_ruling_line
 
 
+HOST_FIELDS = ("turnOrigin", "entrypoint")  # a turn counts whatever host it came through
+OPEN_CITE, CLOSE_CITE = "<assistant_citations>", "</assistant_citations>"
+
+
+def _operator_text(rec):
+    """The text the operator typed in one transcript record, else None: the backlog engine's typed-turn reading with
+    no rule by host, and assistant words quoted into the turn removed."""
+    import said_backlog
+    if isinstance(rec, dict):
+        rec = {k: v for k, v in rec.items() if k not in HOST_FIELDS}
+        if rec.get("promptSource") == "sdk":  # the host's mark; an accepted suggestion keeps its refusal
+            rec.pop("promptSource")
+    text = said_backlog._typed_text(rec)
+    while text is not None and OPEN_CITE in text:  # quoted assistant words are not typed
+        head, rest = text.split(OPEN_CITE, 1)
+        comments, tail = _citation_comments(rest)
+        text = head + " " + " ".join(comments) + " " + tail
+    return text
+
+
+def _citation_comments(rest):
+    """(the operator's comments, the text after the block) for the text after an opening citation tag: the block is
+    one JSON list of {citation: {text, comment}} then the closing tag; anything else ends the turn there (fails closed)."""
+    import json
+    at = rest.find("\n[")  # the list starts a line; a preface line before it is not the operator's
+    body = rest.lstrip() if rest.lstrip().startswith("[") else (rest[at + 1:] if at >= 0 else "")
+    try:
+        items, used = json.JSONDecoder().raw_decode(body)
+    except (ValueError, RecursionError):
+        return [], ""
+    after = body[used:].lstrip()
+    if not isinstance(items, list) or not after.startswith(CLOSE_CITE):
+        return [], ""
+    out = []
+    for it in items:
+        c = it.get("citation") if isinstance(it, dict) else None
+        if isinstance(c, dict) and isinstance(c.get("comment"), str):
+            out.append(c["comment"])
+    return out, after[len(CLOSE_CITE):]
+
+
 def _typed_in(root, words, session):
     """True when `words`, whitespace folded, sit in a turn the operator typed in the session file of the root's
     transcript store: <config>/projects/<slug>/<session>.jsonl, the slug of the root or a folder above it up to its git toplevel."""
     import json
-    import said_backlog  # the backlog engine's typed-turn reading; lazy
+    import said_backlog  # the backlog engine's store and folding; lazy
     want = said_backlog._fold(words)
     base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
     for d in said_backlog._store_folders(root):
@@ -676,8 +717,8 @@ def _typed_in(root, words, session):
             with open(os.path.join(base, "projects", said_backlog._slug(d), session + ".jsonl"), encoding="utf-8", errors="replace") as h:
                 for line in h:
                     try:
-                        text = said_backlog._typed_text(json.loads(line))
-                    except ValueError:
+                        text = _operator_text(json.loads(line))
+                    except (ValueError, RecursionError):
                         continue
                     if text is not None and want in said_backlog._fold(text):
                         return True
