@@ -20,7 +20,7 @@ prepare reads the record (`gate_record.py check --reads feature-review`) and pri
                                            lines `--- brief` and `--- end`
 Exit 0 ready, 1 any other state, 2 an input error (`error: <why>`). The capture reference is a non-empty file in the
 working dir, named relative to it and never the gate record, or `none` on a feature with no capture; the decision
-records are the working dir's rulings.md and scope.md when they exist, then each --ledger (a file inside the lane
+records are the working dir's scope.md when it exists, then each --ledger (a file inside the lane
 root). A declared mount that is its own git repo is diffed from its --mount-base, else from --base when that commit
 is in the mount repo, else the read is owed; its commits and diff go in the brief, each diff line prefixed `> `.
 
@@ -119,7 +119,7 @@ def sources(root, fid, records):
 
 
 def decisions(working, spec_ledgers):
-    out = [os.path.join(working, "rulings.md"), os.path.join(working, "scope.md")]
+    out = [os.path.join(working, "scope.md")]
     return [p for p in out if os.path.isfile(p)] + list(spec_ledgers)
 
 

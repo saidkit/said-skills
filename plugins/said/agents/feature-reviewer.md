@@ -44,11 +44,11 @@ full before you write a row:
   and every file it touches as it stands at the target; each mount diff the brief carries, read the same way; on a `lane diff: none` line, no lane diff.
 - On `narrow re-read:`, read `delta diff:`, not the lane diff; copy each `carried row` as the brief says; its cites need no opening.
 - The feature spec.
-- The decision records your brief names, each in full: `rulings.md` of the
-  feature working dir, each decision-ledger file the spec cites under
-  `## Context to load`, and the resolved open questions (section D) of the
-  feature's `scope.md`, each citing the operator's answer (the rest of
-  `scope.md` is not read). A record the brief does not name is not read.
+- The decision records your brief names, each in full: each decision-ledger
+  file the spec cites under `## Context to load`, and the resolved open
+  questions (section D) of the feature's `scope.md`, each citing the
+  operator's answer (the rest of `scope.md` is not read). A record the brief
+  does not name is not read.
 - The operator-authored upstream set the scope names: founding text, spec
   shards, ledger entries. Text written by the build chain (scope, spec) is never
   an upstream source.
@@ -81,12 +81,12 @@ When a missing file is itself the finding, name its path with no line number.
 So a row cites only a file you opened, and holds no other `path:line`-shaped string, not even in words quoted from a line you cite. An example, a placeholder or a path quoted from a source, such as the example path in the cite paragraph above, is named in words, never as a `path:line`: cite its line and write "the example path there".
 Before you write a row, re-open each line it cites and confirm its quoted words stand on that line; when they stand on another line, cite that line instead.
 
-1. **Covers.** One row per id named in any task's `**Covers:**` line (a ruling
-   id, a todo or backlog id, a ledger id, a rule anchor, or a source anchor).
+1. **Covers.** One row per id named in any task's `**Covers:**` line (a todo
+   or backlog id, a ledger id, a rule anchor, or a source anchor).
    Open the id's source, state the requirement in one clause, then give where
    the build carries it (`path:line`).
 2. **Uncovered decisions.** One row per decision of the decision records (a
-   ruling, a ledger entry, a resolved open question) whose id no task's
+   ledger entry, a resolved open question) whose id no task's
    `**Covers:**` line names: where the build carries it. A decision is covered
    only when a `Covers` line names it; a mention in a `Refs:` line does not
    count, and you do not read `Refs:` for it. Every decision gets exactly one row,

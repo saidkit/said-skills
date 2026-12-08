@@ -20,8 +20,7 @@ before its first `### ` heading; its ids are separated by `, ` (`none` names non
                       Without --working the root and the mounts are searched, and a bare name found in neither
                       is `missing`. A path is read from the root as written, `..` or absolute included, links
                       followed; a file that opens counts
-A store whose flag is not given leaves its ids `unchecked`; a given --rulings file that does not exist makes
-every ruling id `missing`. A bare `R-` id, a control character or a space inside an id is `malformed`.
+A store whose flag is not given, or a --rulings path that is not a file, leaves its ids `unchecked`. A bare `R-` id, a control character or a space inside an id is `malformed`.
 Output, one line each, every text shown as printable ASCII and capped:
   id: <task> <id> <resolution> [<detail>]
   stale-cite: FAIL <task> <id> <why>          for superseded, rejected, missing, malformed
@@ -191,8 +190,8 @@ class Stores(object):
         if path is None:
             return None
         path = os.path.abspath(path)
-        if not os.path.exists(path):
-            return {}
+        if not os.path.isfile(path):
+            return None
         try:
             entries, _broken = GATE.load_rulings([path])
         except GATE.ConfigError as e:
