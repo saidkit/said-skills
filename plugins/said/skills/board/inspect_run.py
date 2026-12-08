@@ -4,6 +4,7 @@ Covers read, the round and the sign-off, every write through the bundled scripts
 
   inspect_run.py <feature-id> --root <lane-root> [--base <rev>] [--mount-base <mount>=<rev>]...
                  [--capture-ref <file|none>] [--ledger <file>]... [--yes <token>]
+                 [--past-cap --words '<the principal's words>' --session <session id>]
 
 Steps, in order, one run per lane at a time (a second run while one holds the lane is refused; the lock is a file in
 the lane's git dir, never in the tree). A --ledger, a SAID path key outside the lane root, a missing ledger, spec or
@@ -15,7 +16,8 @@ task log is an error before any estimate:
      tokens: without --yes the runner prints the estimate and its yes token and runs no read; --yes runs it only when
      the token is the one the current estimate prints (it covers HEAD, the base and the uncommitted changes). --base (the feature's base commit) and --capture-ref (a
      non-empty capture file in the working dir, never the gate record, or `none` on a feature with no capture) are needed
-     for the read. A reply with no verdict line is not filed;
+     for the read; after the third filed build-FAIL read, --past-cap with the principal's words and session too, passed
+     to both. A reply with no verdict line is not filed;
      a reply the writer refuses is not filed either, and is kept in a temp file outside the lane whose path is printed;
      the reader then runs once more under the same yes, its brief ending with the writer's refusal line, unless the
      refusal is one the reply did not cause (an uncommitted file outside the working dir, an unreadable verdict file).
@@ -78,11 +80,15 @@ def round_verdict(root, working, fid):
 def parse(argv):
     if not argv or argv[0].startswith("-"):
         raise Halt("usage: inspect_run.py <feature-id> --root <lane-root> [--base <rev>] [--mount-base <mount>=<rev>]..."
-                   " [--capture-ref <file|none>] [--ledger <file>]... [--past-cap <ruling id>] [--yes <token>]")
+                   " [--capture-ref <file|none>] [--ledger <file>]... [--yes <token>] [%s]" % review_feature.CAP_ASK)
     fid, opts, ledgers, i = review_feature.feature_id(argv[0]), {"mount-base": []}, [], 1
     while i < len(argv):
         k = argv[i]
-        if i + 1 >= len(argv) or k not in ("--root", "--base", "--mount-base", "--capture-ref", "--ledger", "--past-cap", "--yes"):
+        if k == "--past-cap":  # a flag; the words and the session come with it
+            opts["past-cap"] = True
+            i += 1
+            continue
+        if i + 1 >= len(argv) or k not in ("--root", "--base", "--mount-base", "--capture-ref", "--ledger", "--words", "--session", "--yes"):
             raise Halt("unknown or incomplete option %s" % k)
         if k == "--ledger":
             ledgers.append(argv[i + 1])
@@ -91,6 +97,10 @@ def parse(argv):
         else:
             opts[k[2:]] = argv[i + 1]
         i += 2
+    try:
+        opts["past-cap"] = review_feature.past_cap_opts(opts)
+    except review_feature.Error as e:
+        raise Halt(str(e))
     opts["root"] = review_feature.lane_root(opts.get("root"))
     opts["ledgers"] = review_feature.ledgers(opts["root"], ledgers)
     opts["mount-base"] = review_feature.mount_bases(opts["mount-base"])
@@ -149,7 +159,7 @@ def feature_review(fid, opts, root):
         except (OSError, subprocess.TimeoutExpired) as e:
             reply = ""
             print("feature-review: the read did not run (%s)" % e.__class__.__name__)
-        code, lines = review_feature.file_reply(fid, root, reply, opts["ledgers"])
+        code, lines = review_feature.file_reply(fid, root, reply, opts["ledgers"], opts["past-cap"])
         print("feature-review: %s" % (lines[1] if len(lines) > 1 else lines[0]))  # the writer's first line, else why not filed
         for ln in lines:
             if ln.startswith("record-class: "):

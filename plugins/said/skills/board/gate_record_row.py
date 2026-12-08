@@ -5,6 +5,7 @@
                      [--base <rev> [--task-base <rev>]]
   gate_record_row.py --kind feature-review --root <lane-root> --out <record> --workdir <dir> --feature <id>
                      [--decisions <file>...] [--sources <file>...]
+                     [--past-cap-session <id> --past-cap-words '<the principal's words>']
 
 The row is `skill-doctor: <file> open-P1=<n> reviewer=<id>`, with ` base=<sha>` after it when --base names the
 commit the review read the change from (written as its full sha), one per file: a second call for the same file
@@ -23,7 +24,11 @@ first words of any other file (a ledger), fenced lines skipped; a missing one is
 there, cannot be read or holds a malformed ruling line an error. It prints the rows
 it wrote. Exit 0 written, 1 refused (the validator's owed lines are printed, nothing written), 2 missing arguments or
 a record, lane or validator error (`error: <why>`, nothing written). --sources (the lane-relative files the read was
-briefed with, given by review_feature.py) sets the store's sources part.
+briefed with, given by review_feature.py) sets the store's sources part. --past-cap-session and --past-cap-words
+(together, feature-review only) write `fr-past-cap: <session> | <date> | <words>` beside the rows, the date today:
+the principal's words that let this read through past the cap. The words are checked as `gate_record.py close` checks
+them; words the operator did not type in that session are refused (exit 1, nothing written). The row goes with the
+feature-review rows: a new filing replaces it.
 """
 import argparse, os, re, subprocess, sys
 
@@ -42,6 +47,8 @@ ap.add_argument("--decisions", nargs="+")
 ap.add_argument("--sources", nargs="+")
 ap.add_argument("--base")
 ap.add_argument("--task-base")
+ap.add_argument("--past-cap-session")
+ap.add_argument("--past-cap-words")
 for a in ("root", "out", "file", "open-p1", "reviewer"):
     ap.add_argument("--" + a, required=False)
 a = ap.parse_args()
@@ -52,6 +59,10 @@ if fr and (a.base or a.task_base):
     ap.error("--base and --task-base are taken by --kind skill-doctor only")
 if a.task_base and not a.base:
     ap.error("--task-base needs --base")
+if (a.past_cap_session is None) != (a.past_cap_words is None):
+    ap.error("--past-cap-session and --past-cap-words go together")
+if not fr and a.past_cap_session is not None:
+    ap.error("--past-cap-session and --past-cap-words are taken by --kind feature-review only")
 if fr and a.rows_from is not None:
     ap.error("--rows-from is not taken by --kind feature-review: the rows come from the validator")
 for name in (("root", "out", "workdir", "feature") if fr else ("root", "out", "file", "open_p1", "reviewer")):
@@ -80,6 +91,15 @@ if fr:
         print("feature review owed: the validator output is not a feature-review record (%s)" % why)
         sys.exit(1)
     new_rows = lines
+    past_cap = []
+    if a.past_cap_session is not None:  # the principal's words, checked before anything is written
+        bad = _gr.operator_words(os.path.realpath(os.path.abspath(a.root)), a.past_cap_words, a.past_cap_session)
+        if bad:
+            print("refused: %s: %s" % bad)
+            sys.exit(1)
+        import datetime
+        past_cap = ["%s%s | %s | %s" % (_gr.PAST_CAP, a.past_cap_session, datetime.date.today().isoformat(),
+                                        a.past_cap_words.strip())]
 elif not re.fullmatch(r"[0-9]+", a.open_p1):
     print("refused: --open-p1 is a count")
     sys.exit(1)
@@ -130,7 +150,7 @@ def mutate(store, rows, history):
     if fr:
         global seen_class
         held = [l for l in rows if l.startswith("feature-review: ")]
-        kept = [l for l in rows if not l.startswith(("feature-review: ", "fr-closed: ", "record-fail: "))]
+        kept = [l for l in rows if not l.startswith(("feature-review: ", "fr-closed: ", gate_record.PAST_CAP, "record-fail: "))]
         if klass:  # the same rows again are a retried write, not a new read
             seen_class = gate_record.record_fails(rows) + (held != new_rows)
             kept.append("record-fail: %d" % seen_class)
@@ -155,7 +175,7 @@ def mutate(store, rows, history):
         said = "FAIL" if any(l.startswith("feature-review: verdict | FAIL") for l in new_rows) else "PASS"
         history = [l for l in history if not l.startswith("fr-target: ")] + (
             ["fr-target: %s %s %s" % (target, filed, said)] if target and filed else [])  # the verdict outlives its rows
-        return kept + new_rows, history
+        return kept + new_rows + past_cap, history
     rows = [l for l in rows if not l.startswith(mine)]
     tail = " base=%s" % a.base if a.base else ""
     return rows + ["skill-doctor: %s open-P1=%s reviewer=%s%s" % (a.file, a.open_p1, a.reviewer, tail)], history

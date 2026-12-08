@@ -18,6 +18,7 @@ Line grammar, one kind per line, read by a line parser:
   skill-doctor: <file> open-P1=<n> reviewer=<id> [base=<sha>]  rows of the current store (gate_record_row.py)
   feature-review: <row>                                         rows of the current store
   fr-closed: <group> | <id> | <session> | <date> | <words>      the operator's close of one build FAIL row of the read
+  fr-past-cap: <session> | <date> | <words>                     the operator's words that let the read through past the cap
   record-fail: <n>                                              reads with a record-class FAIL row at this store
   build-fail: <n>                                               filed reads in a row with a build FAIL row, kept across stores; a PASS clears it
   fr-target: <sha> <sha1> <PASS|FAIL>                           the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores
@@ -74,6 +75,8 @@ close: the operator's close of one build FAIL row of the current feature-review 
   session, a doc lane, a lane whose Inspect run holds the lock, a record not at the current store, no FAIL read or its
   sources moved, another group, a row that is not a build FAIL row, a row already closed. `fr-closed:` rows go with the feature-review
   rows: dropped when the sources move and by a new filing, kept by carry. The date is --date, else today.
+  An `fr-past-cap:` row, written by the feature-review writer with the read it lets through past the cap, goes the
+  same way.
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
 (`error: <why>`).
 """
@@ -87,7 +90,8 @@ import unicodedata
 
 sys.dont_write_bytecode = True
 CLOSED = "fr-closed: "  # the operator's close of one build FAIL row
-ROW_KINDS = ("gate-recompute: ", "skill-doctor: ", "feature-review: ", CLOSED, "record-fail: ", "debrief-window: ")
+PAST_CAP = "fr-past-cap: "  # the operator's words that let a read through past the cap
+ROW_KINDS = ("gate-recompute: ", "skill-doctor: ", "feature-review: ", CLOSED, PAST_CAP, "record-fail: ", "debrief-window: ")
 FR_RECORD = "record: "  # the evidence prefix of a FAIL row whose cites sit in the feature's records only
 ROUND_KEYS = ("decisions", "leaks", "look", "operator-min", "rework-min", "elapsed-min", "tokens")
 READS = ("gate-recompute", "matrix", "feature-review")
@@ -95,7 +99,7 @@ STATUSES = ("PASS", "EXPECTED", "FAIL")
 
 
 FR_MARKERS = ("reviewer-gate:", "verdict:", "goal:", "feature-review:", "feature review owed", "gate owed",
-              "inspect owed", "store:", "fr-closed:", "gate-recompute:", "skill-doctor:", "round:", "matrix@", "operator-question-held")
+              "inspect owed", "store:", "fr-closed:", "fr-past-cap:", "gate-recompute:", "skill-doctor:", "round:", "matrix@", "operator-question-held")
 FR_LINE_CAP = 300  # the validator's longest row is under 200 characters
 
 
@@ -1073,7 +1077,7 @@ def update(path, root, mutate, expect=None, sources=None):
             if sources_current(root, path):  # a closed feature or open debrief window keeps its part as recorded
                 src = (old, files)
             else:
-                rows = [ln for ln in rows if not ln.startswith(("feature-review: ", CLOSED))]
+                rows = [ln for ln in rows if not ln.startswith(("feature-review: ", CLOSED, PAST_CAP))]
     rows, history = mutate(store, rows, history)
     if sources is not None:
         src = (sources_digest(root, list(sources)), list(sources))

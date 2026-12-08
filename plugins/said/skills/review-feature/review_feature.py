@@ -4,7 +4,9 @@ board/inspect_run.py runs outside it, so the two forms build one brief and file 
 
   review_feature.py prepare <feature-id> --root <lane-root> [--base <rev>] [--mount-base <mount>=<rev>]...
                              [--capture-ref <file|none>] [--ledger <file>]...
+                             [--past-cap --words '<the principal's words>' --session <session id>]
   review_feature.py file <feature-id> --root <lane-root> --reply <file> [--ledger <file>]...
+                             [--past-cap --words '<the principal's words>' --session <session id>]
 
 prepare reads the record (`gate_record.py check --reads feature-review`) and prints one first line:
   review-feature: current                  the record holds the read's rows at this store; nothing to read
@@ -27,6 +29,11 @@ file runs gate_record_row.py --kind feature-review with the same decision record
 <working>/review-feature-<id>.md (review-doc-editorial-<id>.md on a lane whose SAID.surface: is doc, never both); it
 prints the writer's lines. A reply with no verdict line is not filed. Exit 0 the rows are written, 1 owed (no
 verdict line, or the writer refused and wrote nothing), 2 an error. Pass file the --ledger files prepare was given.
+
+After the third filed build-FAIL read, a further read is the principal's decision: prepare is owed, and file files nothing,
+until --past-cap gives the principal's words and the session they came in. The words are checked as
+`gate_record.py close` checks them, in that session of the transcript store; the filed read then writes one
+`fr-past-cap: <session> | <date> | <words>` row beside its rows.
 """
 import os
 import re
@@ -291,21 +298,17 @@ def carried(text, root, held_rows=(), prior=None, head=None):
     return out
 
 
-def ruled(working, rid):
-    """True when the feature's rulings.md holds a pending or landed line for the ruling id `rid`."""
-    if not re.fullmatch(r"WR-\d+(-\d+)?", rid or ""):
-        return False
-    try:
-        with open(os.path.join(working, "rulings.md"), encoding="utf-8") as fh:
-            fenced, hit = False, False
-            for ln in fh:
-                if ln.lstrip().startswith(("```", "~~~")):
-                    fenced = not fenced
-                elif not fenced and re.match(r"- %s - [^,\n]+, (pending|landed): " % re.escape(rid), ln):
-                    hit = True
-            return hit
-    except OSError:
-        return False
+CAP_ASK = "--past-cap --words '<the principal's words>' --session <session id>"
+
+
+def past_cap_owed(root, held, past_cap):
+    """None when the read may run, else why not: past the cap a read needs the principal's words (words, session)."""
+    if not held or gate_record.build_fails(held[2]) < gate_record.BUILD_FAIL_CAP:
+        return None
+    if not past_cap:
+        return None, gate_record.build_fails(held[2])
+    bad = gate_record.operator_words(root, past_cap[0], past_cap[1])
+    return ("%s: %s" % bad, None) if bad else None
 
 
 def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None):
@@ -322,12 +325,12 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None)
     if held and held[0] == gate_record.identity(root, record) and gate_record.record_fails(held[1]) >= 2 \
             and gate_record.fr_record_only(held[1]) and gate_record.sources_current(root, record):  # a repair reads again
         return {"state": "owed", "why": "no read: a record-class FAIL came back on this store: it goes to the operator, no new task -- OPERATOR-QUESTION-HELD"}
-    if held and gate_record.build_fails(held[2]) >= gate_record.BUILD_FAIL_CAP:  # the next read is the operator's call
-        if not past_cap:
-            return {"state": "owed", "why": "no read: %d build-FAIL reads on this feature; another read is the operator's "
-                                            "call: --past-cap <ruling id> -- OPERATOR-QUESTION-HELD" % gate_record.build_fails(held[2])}
-        if not ruled(working, past_cap):
-            return {"state": "owed", "why": "no read: --past-cap %s names no line of the feature's rulings.md" % past_cap}
+    owed = past_cap_owed(root, held, past_cap)  # the next read is the principal's decision, in the principal's words
+    if owed and owed[0] is None:
+        return {"state": "owed", "why": "no read: %d build-FAIL reads on this feature; another read is the principal's "
+                                        "decision: %s -- OPERATOR-QUESTION-HELD" % (owed[1], CAP_ASK)}
+    if owed:
+        return {"state": "owed", "why": "no read: %s" % owed[0]}
     if not base:
         return {"state": "owed", "why": "no read: --base <rev> names the feature's base commit"}
     head = (git(root, "rev-parse", "HEAD") or "").strip()
@@ -365,7 +368,7 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None)
                            held[1] if held else ())}
 
 
-def file_reply(fid, root, reply, spec_ledgers):
+def file_reply(fid, root, reply, spec_ledgers, past_cap=None):
     """(code, lines): file the reply when it carries a verdict line and the row writer accepts it, then its rows are
     written through gate_record_row.py. Code 0 written, 1 owed (nothing filed, or the writer refused), 2 a writer
     error. The writer reads the reply at the verdict path, so it is put there for the writer's run only: on a refusal
@@ -373,6 +376,14 @@ def file_reply(fid, root, reply, spec_ledgers):
     working = lane_path(root, "working", fid)
     if not VERDICT.search(reply or ""):
         return 1, ["owed (the read returned no verdict line; nothing filed)"]
+    held = gate_record.load(os.path.join(working, "gate-%s.md" % fid))
+    owed = past_cap_owed(root, held, past_cap)  # past the cap only the principal's words file a read
+    if owed and owed[0] is None:
+        return 1, ["owed (%d build-FAIL reads on this feature; filing another needs %s; nothing filed)" % (owed[1], CAP_ASK)]
+    if owed:
+        return 1, ["owed (%s; nothing filed)" % owed[0]]
+    cap = ["--past-cap-session=" + past_cap[1], "--past-cap-words=" + past_cap[0]] if held and past_cap and \
+        gate_record.build_fails(held[2]) >= gate_record.BUILD_FAIL_CAP else []
     out, _ = out_path(root, working, fid)
     os.makedirs(working, exist_ok=True)
     prev = None
@@ -387,7 +398,7 @@ def file_reply(fid, root, reply, spec_ledgers):
         row = subprocess.run([sys.executable, os.path.join(BOARD, "gate_record_row.py"), "--kind", "feature-review",
                               "--root", root, "--out", os.path.join(working, "gate-%s.md" % fid), "--workdir", working,
                               "--feature", fid] + (["--decisions"] + records if records else [])
-                             + ["--sources"] + sources(root, fid, records),
+                             + ["--sources"] + sources(root, fid, records) + cap,
                              capture_output=True, text=True)
         rc = row.returncode
     finally:
@@ -428,14 +439,32 @@ def mount_bases(given):
     return out
 
 
+def past_cap_opts(opts):
+    """(words, session) when --past-cap came with both, None without it; an Error on half of it."""
+    words, session = opts.pop("words", None), opts.pop("session", None)
+    if not opts.get("past-cap"):
+        if words is not None or session is not None:
+            raise Error("--words and --session go with --past-cap")
+        return None
+    if words is None or session is None:
+        raise Error("--past-cap needs --words '<the principal's words>' and --session <session id>")
+    return words, session
+
+
 def parse(argv):
     if len(argv) < 2 or argv[0] not in ("prepare", "file") or argv[1].startswith("-"):
         raise Error("usage: review_feature.py prepare|file <feature-id> --root <lane-root> [--base <rev>]"
-                    " [--mount-base <mount>=<rev>]... [--capture-ref <file|none>] [--past-cap <ruling id>] [--reply <file>] [--ledger <file>]...")
+                    " [--mount-base <mount>=<rev>]... [--capture-ref <file|none>] [--reply <file>] [--ledger <file>]..."
+                    " [%s]" % CAP_ASK)
     form, fid, opts, given, i = argv[0], feature_id(argv[1]), {"mount-base": []}, [], 2
-    allowed = ("--root", "--base", "--mount-base", "--capture-ref", "--ledger", "--past-cap") if form == "prepare" else ("--root", "--reply", "--ledger")
+    allowed = ("--root", "--base", "--mount-base", "--capture-ref", "--ledger") if form == "prepare" else ("--root", "--reply", "--ledger")
+    allowed += ("--words", "--session")
     while i < len(argv):
         k = argv[i]
+        if k == "--past-cap":  # a flag: the principal's words and session come with it
+            opts["past-cap"] = True
+            i += 1
+            continue
         if i + 1 >= len(argv) or k not in allowed:
             raise Error("unknown or incomplete option %s" % k)
         if k == "--ledger":
@@ -445,6 +474,7 @@ def parse(argv):
         else:
             opts[k[2:]] = argv[i + 1]
         i += 2
+    opts["past-cap"] = past_cap_opts(opts)
     root = lane_root(opts.get("root"))
     if form == "file" and not os.path.isfile(opts.get("reply") or ""):
         raise Error("--reply names no file")
@@ -482,7 +512,7 @@ def main(argv):
             print("--- brief\n%s--- end" % p["brief"])
             return 0
         with open(opts["reply"], encoding="utf-8", errors="replace") as fh:
-            code, lines = file_reply(fid, root, fh.read(), spec_ledgers)
+            code, lines = file_reply(fid, root, fh.read(), spec_ledgers, opts["past-cap"])
         print("review-feature: %s" % lines[0])
         for ln in lines[1:]:
             print(ln)
