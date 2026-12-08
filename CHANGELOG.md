@@ -4,7 +4,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
-- **Added:** `board/gate_record.py close`: the operator's close of a feature-review build FAIL row of the `Earned rules` group, for a past process miss no task can repair, bound to a ruling of the feature's `rulings.md` (provenance typed or dialog, the line naming the rule id). It writes an `fr-closed:` row beside the reviewer's row; a read whose build FAIL rows are all closed reads current to every reader, and each closed row must be named as a leak in the round, which debrief traces.
+- **Added:** `board/gate_record.py close`: the operator's close of a feature-review build FAIL row of the `Earned rules` group, for a past process miss no task can repair, in the operator's own words (`--words`, `--session`). It writes an `fr-closed:` row with those words beside the reviewer's row; a read whose build FAIL rows are all closed reads current to every reader, and each closed row must be named as a leak in the round, which debrief traces.
 
 ## [0.32.0] - 2026-12-06
 

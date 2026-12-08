@@ -311,26 +311,26 @@ def resolve(tok, st):
 
 
 def closed_rows(path):
-    """{(group, id): ruling id} of the `fr-closed:` rows of the gate record beside the verdict file."""
+    """{(group, id)} of the `fr-closed:` rows of the gate record beside the verdict file."""
     name = os.path.basename(path)
     if not (name.startswith("review-feature-") and name.endswith(".md")):
-        return {}
+        return set()
     record = os.path.join(os.path.dirname(path), "gate-%s" % name[len("review-feature-"):])
-    out = {}
+    out = set()
     try:
         lines = read_lines(record)
     except ReadError:
-        return {}
+        return set()
     for ln in lines:
-        cells = ln[len("fr-closed: "):].split(" | ") if ln.startswith("fr-closed: ") else []
-        if len(cells) == 4:
-            out[(cells[0], cells[1])] = cells[2]
+        cells = ln[len("fr-closed: "):].split(" | ", 4) if ln.startswith("fr-closed: ") else []
+        if len(cells) == 5:
+            out.add((cells[0], cells[1]))
     return out
 
 
 def reviewer_rows(path):
     """[(first-cell words, verdict word)] of the verdict file's table rows; a row the operator closed reads
-    `closed <ruling id>`."""
+    `closed by the operator`."""
     if path is None:
         return None
     rows, group, closed = [], "", closed_rows(path)
@@ -345,7 +345,7 @@ def reviewer_rows(path):
             continue
         verdict = cells[-1].split(" ")[0] if cells[-1] else ""
         if verdict == "FAIL" and (group, cells[0]) in closed:
-            verdict = "closed " + closed[(group, cells[0])]
+            verdict = "closed by the operator"
         words = set(w.strip("`*,;:()") for w in cells[0].split(" "))
         rows.append((words, verdict))
     return rows

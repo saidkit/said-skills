@@ -9,7 +9,7 @@
   gate_record.py debrief-seal --root <lane-root> --record <record>
   gate_record.py debrief-window --root <lane-root> --record <record>
   gate_record.py carry    --root <lane-root> --record <record>
-  gate_record.py close    --root <lane-root> --record <record> --row '<group> | <id>' --ruling <WR-id> [--date <YYYY-MM-DD>]
+  gate_record.py close    --root <lane-root> --record <record> --row '<group> | <id>' --words '<words>' --session <id> [--date <YYYY-MM-DD>]
 
 Line grammar, one kind per line, read by a line parser:
   store: tree <sha256> [dirty <sha256>] [sources <sha256>] | store: content <sha256>   first line; the store identity
@@ -17,7 +17,7 @@ Line grammar, one kind per line, read by a line parser:
   gate-recompute: <unit> exit=<n> <PASS|EXPECTED|FAIL> [ids]   rows of the current store (gate_recompute.sh)
   skill-doctor: <file> open-P1=<n> reviewer=<id> [base=<sha>]  rows of the current store (gate_record_row.py)
   feature-review: <row>                                         rows of the current store
-  fr-closed: <group> | <id> | <WR-id> | <date>                  the operator's close of one build FAIL row of the read
+  fr-closed: <group> | <id> | <session> | <date> | <words>      the operator's close of one build FAIL row of the read
   record-fail: <n>                                              reads with a record-class FAIL row at this store
   build-fail: <n>                                               filed reads in a row with a build FAIL row, kept across stores; a PASS clears it
   fr-target: <sha> <sha1> <PASS|FAIL>                           the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores
@@ -63,12 +63,12 @@ carry: after a release commit, moves a record to the current store when the comm
   current store, every row kept: `carried: <sha>..HEAD ...` (exit 0). `current` (exit 0) when nothing moved;
   `refused: <why>` (exit 1, nothing written) otherwise.
 close: the operator's close of one build FAIL row of the current feature-review read, for a past process miss no task
-  can repair: writes `fr-closed: <group> | <id> | <WR-id> | <date>` beside the reviewer's row, which stays as written
-  (`closed: <group> | <id> by <WR-id>`, exit 0). Only an `Earned rules` row closes. The ruling is a pending or landed
-  line of the record folder's `rulings.md` that names the row id, whose ruling document has provenance typed or dialog
-  and names the ruling id in `Ruled by:`. Refused (exit 1, nothing written): a doc lane, a lane whose Inspect run holds
-  the lock, a record not at the current store, no FAIL read or its sources moved, another group, a row that is not a
-  build FAIL row, a row already closed, a ruling that fails a test above. `fr-closed:` rows go with the feature-review
+  can repair: writes `fr-closed: <group> | <id> | <session> | <date> | <words>` beside the reviewer's row, which stays
+  as written (`closed: <group> | <id> by the operator (session <session>)`, exit 0). Only an `Earned rules` row closes.
+  The words are the operator's, one line, as given; the session is the one they were given in; no other record is
+  read. Refused (exit 1, nothing written): no words or session, words holding a line break, a session holding a space
+  or ` | `, a doc lane, a lane whose Inspect run holds the lock, a record not at the current store, no FAIL read or its
+  sources moved, another group, a row that is not a build FAIL row, a row already closed. `fr-closed:` rows go with the feature-review
   rows: dropped when the sources move and by a new filing, kept by carry. The date is --date, else today.
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
 (`error: <why>`).
@@ -191,8 +191,8 @@ def fr_closed_pairs(rows):
     """(group, id) of each `fr-closed:` row."""
     out = []
     for ln in rows:
-        cells = ln[len(CLOSED):].split(" | ") if ln.startswith(CLOSED) else []
-        if len(cells) == 4:
+        cells = ln[len(CLOSED):].split(" | ", 4) if ln.startswith(CLOSED) else []
+        if len(cells) == 5:
             out.append((cells[0], cells[1]))
     return out
 
@@ -646,7 +646,7 @@ WINDOW = "debrief-window: "
 
 
 def _hold_gate():
-    """The shipped hold gate: its ruling-line parser and its ruling-document reader."""
+    """The shipped hold gate: its ruling-line parser."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("said_hold_gate", os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "review-qa", "hold-gate.py"))
@@ -660,42 +660,7 @@ def _ruling_parser():
     return _hold_gate().parse_ruling_line
 
 
-def close_ruling_problem(root, path, rid, row_id):
-    """Why the ruling does not close the row, or None: one pending or landed line of the record folder's rulings.md
-    naming the row id, its ruling document of provenance typed or dialog, `Ruled by:` naming the ruling."""
-    hg = _hold_gate()
-    if not hg.ruling_id(rid):
-        return "%s is not a ruling id (WR-<seconds>)" % rid
-    lst = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(path)), "rulings.md"))
-    try:
-        with open(lst, encoding="utf-8") as fh:
-            text = fh.read()
-    except OSError:
-        return "no rulings.md beside the record"
-    hits = [e for e in (hg.parse_ruling_line(ln.rstrip("\r")) for ln in text.split("\n"))
-            if isinstance(e, dict) and e["id"] == rid]
-    if len(hits) != 1:
-        return "ruling %s is not in the rulings list once (%d lines)" % (rid, len(hits))
-    e = hits[0]
-    if e["status"] not in ("pending", "landed"):
-        return "ruling %s is %s, not pending or landed" % (rid, e["status"])
-    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(row_id), e["text"]):
-        return "ruling %s does not name %s" % (rid, row_id)
-    link = next((k for k in e["links"] if hg.RULING_DOC_TAG in os.path.basename(k)), None)
-    doc = hg.open_evidence(root, lst, link) if link else None
-    if doc is None:
-        return "ruling %s has no ruling document that opens" % rid
-    d = hg.read_ruling_doc(doc)
-    if d["faults"]:
-        return "ruling document of %s is ambiguous: %s" % (rid, "; ".join(d["faults"]))
-    if d["provenance"] not in hg.LIFTING_PROVENANCE:
-        return "ruling %s has provenance %s, not typed or dialog" % (rid, d["provenance"])
-    if len(d["ruled_by"]) < 3 or d["ruled_by"][2] != rid:
-        return "ruling document of %s does not name it in Ruled by:" % rid
-    return None
-
-
-def close(root, path, row, rid, date=None):
+def close(root, path, row, words, session, date=None):
     """(exit, line): the operator's close of one build FAIL row of the current feature-review read."""
     import datetime
     phys = os.path.realpath(os.path.abspath(root))
@@ -703,6 +668,10 @@ def close(root, path, row, rid, date=None):
     group, row_id = group.strip(), row_id.strip()
     if not sep or not group or not row_id or " | " in row_id:
         raise Refused("--row is not `<group> | <id>`")
+    if not (words or "").strip() or "\n" in words or "\r" in words:
+        raise Refused("--words: the operator's words, one line, are needed")
+    if not session or not re.fullmatch(r"\S+", session) or "|" in session:
+        raise Refused("--session: the session of the operator's words, one token, is needed")
     if date is not None:
         try:
             ok = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", date, re.ASCII)) and bool(datetime.date.fromisoformat(date))
@@ -731,14 +700,12 @@ def close(root, path, row, rid, date=None):
             raise Refused("%s | %s is not a build FAIL row of the current read" % (group, row_id))
         if (group, row_id) in fr_closed_pairs(rows):
             raise Refused("%s | %s is already closed" % (group, row_id))
-        why = close_ruling_problem(phys, path, rid, row_id)
-        if why:
-            raise Refused(why)
-        line = "%s%s | %s | %s | %s" % (CLOSED, group, row_id, rid, date or datetime.date.today().isoformat())
+        line = "%s%s | %s | %s | %s | %s" % (CLOSED, group, row_id, session, date or datetime.date.today().isoformat(),
+                                              words.strip())
         update(path, phys, lambda _store, rows_, history: (rows_ + [line], history), expect=store)
     finally:
         held.close()
-    return 0, "closed: %s | %s by %s" % (group, row_id, rid)
+    return 0, "closed: %s | %s by the operator (session %s)" % (group, row_id, session)
 
 
 def _ruling_lines(text):
@@ -1248,7 +1215,7 @@ def parse(argv):
     while i < len(argv):
         k = argv[i]
         if i + 1 >= len(argv) or k not in ("--root", "--record", "--reads", "--matrix-from", "--set",
-                                                    "--row", "--ruling", "--date"):
+                                                    "--row", "--words", "--session", "--date"):
             raise Error("usage: unknown or incomplete option %s" % k)
         if k == "--set":
             sets.append(argv[i + 1])
@@ -1258,7 +1225,7 @@ def parse(argv):
     need = {"identity": ("root",), "check": ("root", "record", "reads"), "round": ("root", "record", "matrix-from"),
             "report": ("root", "record"), "debrief-open": ("root", "record"), "debrief-seal": ("root", "record"),
             "debrief-window": ("root", "record"), "carry": ("root", "record"),
-            "close": ("root", "record", "row", "ruling")}[cmd]
+            "close": ("root", "record", "row")}[cmd]
     for k in need:
         if k not in opts:
             raise Error("usage: %s needs --%s" % (cmd, k))
@@ -1285,7 +1252,7 @@ def main(argv):
             print("\n".join(report_text(rep, o["root"])))
             return 1 if rep["owed"] else 0
         if cmd == "close":
-            code, text = close(o["root"], o["record"], o["row"], o["ruling"], o.get("date"))
+            code, text = close(o["root"], o["record"], o["row"], o.get("words"), o.get("session"), o.get("date"))
             print(text)
             return code
         if cmd == "carry":
