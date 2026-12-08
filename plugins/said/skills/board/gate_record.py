@@ -38,12 +38,15 @@ sources: the feature-review writer adds `sources <sha256>` to the store line, a 
 check: `current` (exit 0); `gate owed` (exit 1) when the record is absent or its store is not the current one
   (an unreadable record is a read error, never overwritten);
   `Inspect owed: <read>, ...` (exit 1) when a named read has no well-formed rows at the current store. Reads:
-  gate-recompute (its rows: `<unit> exit=<n> <status> ...`, `<unit> skip (<reason>)` or `<unit> skipped (not selected)`), matrix (the current store's round and its snapshot, every cell non-empty),
-  feature-review (a `verdict | PASS` row).
+  gate-recompute (its rows: `<unit> exit=<n> <status> ...`, `<unit> skip (<reason>)` or `<unit> skipped (not selected)`), matrix (the current store's round and its snapshot, every cell non-empty,
+  and its leaks value naming each `fr-closed:` row's id in an item `<class>/<id>/<finder>`),
+  feature-review (a `verdict | PASS` row, or a FAIL read whose build FAIL rows each have their `fr-closed:` row and
+  that holds no record-class FAIL row).
 round: writes this store's round row and the snapshot from the `matrix: ` lines of --matrix-from (covers-read.py
   output; `-` reads stdin). The same store replaces its own round; a moved store appends round n+1. Keys:
   decisions, leaks, look, operator-min, rework-min, elapsed-min, tokens; a value is one token of printable ASCII
-  without a comma or a space; a key not given is `-`.
+  without a comma or a space; a key not given is `-`. A leaks value given while `fr-closed:` rows stand must name
+  each closed row's id in an item `<class>/<id>/<finder>` (debrief's leak grammar), else it is refused.
 report: the Inspect report, derived from the record and the lane's store, never written: the store, the check line
   over every read, each owed line, then each read and the skill-doctor rows with a status and their rows. A read the
   check names, a run that left a unit out, a FAIL row, an open P1 or a moved store reads owed, never current. Exit 0
@@ -205,6 +208,30 @@ def fr_closed_count(rows):
     if not build or fr_class_rows(fails) or not set(build) <= set(fr_closed_pairs(rows)):
         return 0
     return len(build)
+
+
+def _leak_grammar():
+    """(classes, finders) of debrief's leak item `<class>/<source>/<finder>`, read from its script."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("said_debrief_rows", os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "debrief", "debrief-rows.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.CLASSES, mod.FINDERS
+
+
+def leaks_missing(rows, value):
+    """The ids of the closed rows the round's leaks value names in no `<class>/<id>/<finder>` item."""
+    ids = [i for _, i in fr_closed_pairs(rows)]
+    if not ids:
+        return []
+    classes, finders = _leak_grammar()
+    named = set()
+    for item in (value or "-").split("+"):
+        parts = item.split("/")
+        if len(parts) == 3 and parts[0] in classes and parts[2] in finders:
+            named.add(parts[1])
+    return [i for i in ids if i not in named]
 
 
 def fr_record_only(rows):
@@ -1067,7 +1094,8 @@ def check(root, path, reads, ident=None):
             rounds = [round_fields(ln) for ln in history if ln.startswith("round: ")]
             last = rounds[-1] if rounds else {}
             snap = [ln for ln in history if ln.startswith("matrix@%s: " % last.get("n", "?"))]
-            ok = last.get("store") == store and bool(snap) and all(matrix_ok(ln) for ln in snap)
+            ok = last.get("store") == store and bool(snap) and all(matrix_ok(ln) for ln in snap) \
+                and not leaks_missing(rows, last.get("leaks"))  # a closed row is a counted leak
         if not ok:
             owed.append(r)
     if owed:
@@ -1194,6 +1222,9 @@ def do_round(root, path, src, sets):
     snapshot = read_matrix(src)
 
     def mutate(store, rows, history):
+        missing = leaks_missing(rows, given["leaks"]) if "leaks" in given else []
+        if missing:
+            raise Refused("leaks names no item <class>/<id>/<finder> for the closed row(s) %s" % ", ".join(missing))
         rounds = [round_fields(ln) for ln in history if ln.startswith("round: ")]
         last = rounds[-1] if rounds else None
         if last and last.get("store") == store and last.get("n", "").isdigit():

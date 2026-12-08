@@ -310,12 +310,33 @@ def resolve(tok, st):
     return "malformed", "unknown id class"
 
 
+def closed_rows(path):
+    """{(group, id): ruling id} of the `fr-closed:` rows of the gate record beside the verdict file."""
+    name = os.path.basename(path)
+    if not (name.startswith("review-feature-") and name.endswith(".md")):
+        return {}
+    record = os.path.join(os.path.dirname(path), "gate-%s" % name[len("review-feature-"):])
+    out = {}
+    try:
+        lines = read_lines(record)
+    except ReadError:
+        return {}
+    for ln in lines:
+        cells = ln[len("fr-closed: "):].split(" | ") if ln.startswith("fr-closed: ") else []
+        if len(cells) == 4:
+            out[(cells[0], cells[1])] = cells[2]
+    return out
+
+
 def reviewer_rows(path):
-    """[(first-cell words, verdict word)] of the verdict file's table rows."""
+    """[(first-cell words, verdict word)] of the verdict file's table rows; a row the operator closed reads
+    `closed <ruling id>`."""
     if path is None:
         return None
-    rows = []
+    rows, group, closed = [], "", closed_rows(path)
     for ln in read_lines(path):
+        if ln.startswith("## "):
+            group = ln[3:].strip()
         s = ln.strip()
         if not s.startswith("|") or set(s) <= set("|-: "):
             continue
@@ -323,6 +344,8 @@ def reviewer_rows(path):
         if len(cells) < 2:
             continue
         verdict = cells[-1].split(" ")[0] if cells[-1] else ""
+        if verdict == "FAIL" and (group, cells[0]) in closed:
+            verdict = "closed " + closed[(group, cells[0])]
         words = set(w.strip("`*,;:()") for w in cells[0].split(" "))
         rows.append((words, verdict))
     return rows
@@ -376,7 +399,7 @@ def main(argv):
                 cells.append("%s=%s" % (label, res))
                 if rev is not None:
                     hit = next((v for words, v in rev if tok and tok in words), "")
-                    rcells.append("%s=%s" % (label, shown(hit, 20) if hit else "no row"))
+                    rcells.append("%s=%s" % (label, shown(hit, 40) if hit else "no row"))
             cov = "absent" if covers is None else (", ".join(cells) if cells else "none")
             reviewer = "not read" if rev is None else (", ".join(rcells) if rcells else "none")
             out.append("matrix: %s | covers: %s | rules-applied: %s | reviewer: %s"
