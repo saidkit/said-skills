@@ -333,9 +333,23 @@ def feature_review_failed(root, workdir, fid):
         if not gate_record.sources_current(root, path):  # a moved source owes the read, not the FAIL's tasks
             return False
         return any(ln.startswith("feature-review: verdict | FAIL |") for ln in rec[1]) \
-            and not gate_record.fr_record_only(rec[1])  # a record-class FAIL opens no task
+            and not gate_record.fr_record_only(rec[1]) \
+            and not gate_record.fr_closed_count(rec[1])  # a record-class FAIL, or a read closed by the operator, opens no task
     except Exception:  # an unreadable record or an identity error is not a FAIL; the gates report it
         return False
+
+
+def feature_review_closed(root, workdir, fid):
+    """The number of build FAIL rows the operator closed on a current feature-review read, 0 when the read is not one."""
+    try:
+        import gate_record
+        path = os.path.join(workdir, "gate-%s.md" % fid)
+        rec = gate_record.load(path)
+        if rec is None or gate_record.check(root, path, ["feature-review"])[0]:
+            return 0
+        return gate_record.fr_closed_count(rec[1])
+    except Exception:  # an unreadable record holds no close the board can show; the gates report the error
+        return 0
 
 
 def feature_review_owed(root, workdir, fid):
@@ -698,6 +712,7 @@ def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, toda
             phase, sub = "Act", "feature review FAIL"  # a failed feature review: Inspect does not start
         gates = gate_ticks(workdir, reviewers, fid) if os.path.isdir(workdir) else {"qa": False, "ux": False, "accept": False, "debrief_started": False}
         gates["feature_review"] = feature_review_state(root, workdir, fid) if os.path.isdir(workdir) else "-"
+        gates["feature_review_closed"] = feature_review_closed(root, workdir, fid) if os.path.isdir(workdir) else 0
 
         started = t["dates"][0] if t["dates"] else None
         last_task = t["dates"][-1] if t["dates"] else None
@@ -956,7 +971,8 @@ def _feature_block(f, lane_label=None):
     out = (["lane: %s" % lane_label] if lane_label else []) + ["%s — %s" % (f["id"], cur), "", "  " + " -> ".join(pipe)]
     g = f["gates"]
     gline = ", ".join([
-        "review-feature " + FR_GLYPH.get(g.get("feature_review", "-"), GLYPH["pending"]),
+        "review-feature " + FR_GLYPH.get(g.get("feature_review", "-"), GLYPH["pending"])
+        + (" closed by the operator (%d rows)" % g["feature_review_closed"] if g.get("feature_review_closed") else ""),
         "review-qa " + (GLYPH["ok"] if g["qa"] else GLYPH["pending"]),
         "review-ux " + (GLYPH["ok"] if g["ux"] else GLYPH["pending"]),
         "accept " + (GLYPH["ok"] if g["accept"] else GLYPH["pending"]),

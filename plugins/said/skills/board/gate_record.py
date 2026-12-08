@@ -194,6 +194,19 @@ def fr_closed_pairs(rows):
     return out
 
 
+def fr_closed_count(rows):
+    """The number of closed rows when the read is FAIL, every build FAIL row has its `fr-closed:` row and no FAIL row
+    is of the record class; 0 otherwise."""
+    if not any(ln.startswith("feature-review: verdict | FAIL | ") for ln in rows):
+        return 0
+    mine = [ln for ln in rows if ln.startswith("feature-review: ")]
+    fails = [ln for ln in mine if " | FAIL | " in ln and not ln.startswith("feature-review: verdict")]
+    build = fr_build_pairs(mine)
+    if not build or fr_class_rows(fails) or not set(build) <= set(fr_closed_pairs(rows)):
+        return 0
+    return len(build)
+
+
 def fr_record_only(rows):
     """True when the feature-review rows hold a FAIL and every FAIL row is of the record class."""
     fails = [ln for ln in rows if ln.startswith("feature-review: ") and " | FAIL | " in ln
@@ -843,7 +856,7 @@ def debrief_seal(root, path):
     f = _window_fields(win[0])
     if f is None:
         raise Error("the record's debrief window row is malformed (left as it is)")
-    if not any(ln.startswith("feature-review: verdict | PASS") for ln in rows):
+    if not any(ln.startswith("feature-review: verdict | PASS") for ln in rows) and not fr_closed_count(rows):
         return 1, "Inspect owed: feature-review (no PASS read on the record)"
     if not _window_holds(root, path, f):
         return 1, "Inspect owed: feature-review (a source other than the spec and task log moved)"
@@ -1046,7 +1059,8 @@ def check(root, path, reads, ident=None):
             mine = [ln for ln in rows if ln.startswith("feature-review: ")]
             sound = feature_review_problem(mine, fr_doc_lane(root)) is None  # a hand-edited or inconsistent set is never current
             fresh = sources_current(root, path)  # a moved spec, log or rule owes the read again
-            ok = sound and fresh and mine[0].startswith("feature-review: verdict | PASS | ")  # a FAIL verdict is owed until its rows are fixed
+            ok = sound and fresh and (mine[0].startswith("feature-review: verdict | PASS | ")
+                                      or fr_closed_count(rows) > 0)  # a FAIL verdict is owed until its rows are fixed or closed
             if sound and fresh and not ok and not fr_record_only(mine):
                 r = "feature-review FAIL"  # its own owed line: the FAIL rows go to tasks, the reviewer is not rerun
         else:
@@ -1119,6 +1133,8 @@ def report(root, path):
         st = "owed: verdict FAIL, each FAIL row without `record:` goes to a new task"
     elif "feature-review" in named:
         st = "owed"
+    elif fr_closed_count(rows):
+        st = "current, verdict FAIL closed by the operator (%d rows)" % fr_closed_count(rows)
     else:
         st = "current, verdict PASS"
     rep["sections"].append(("feature-review", st, fr))
