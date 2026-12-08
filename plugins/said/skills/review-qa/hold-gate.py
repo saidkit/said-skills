@@ -12,9 +12,9 @@ This gate verifies the STRUCTURAL attribution predicate as DATA -- never a
 free-form prose judgement. For each marker it returns PASS iff:
   1. a `## Lifted holds` record for <id> exists (the last one wins -- append-only,
      a later record supersedes an earlier one);
-  2. its words, one line of at least 12 characters, sit in a turn the operator typed in the
-     named session of the lane's transcript store (`--root` names the lane; the gate record's
-     check of the operator's words, the one the operator's close uses);
+  2. its words, one line of at least 12 characters, sit in a turn that came in from outside the
+     agent in the named session, found by its id in any project folder of the transcript store
+     (the gate record's check of the principal's words, the one the close of a row uses);
   3. the lift date is a real calendar date and, on a Done task (state word in any letter case),
      not after the close (the task's own first `**Status:**` date, which must be a calendar
      date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier lift.

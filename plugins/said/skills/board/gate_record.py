@@ -67,12 +67,13 @@ carry: after a release commit, moves a record to the current store when the comm
 close: the operator's close of one build FAIL row of the current feature-review read, for a past process miss no task
   can repair: writes `fr-closed: <group> | <id> | <session> | <date> | <words>` beside the reviewer's row, which stays
   as written (`closed: <group> | <id> by the operator (session <session>)`, exit 0). Only an `Earned rules` row closes.
-  The words are the operator's, one line, as given; the session is the id of the session they were typed in, and the
-  words, whitespace folded, must sit in a turn the operator typed in <config>/projects/<slug>/<session>.jsonl, the
-  slug of the lane root or a folder above it up to its git toplevel ($CLAUDE_CONFIG_DIR, else ~/.claude); no other
-  record is read. Refused (exit 1, nothing written): no words or session, words holding a line break, a session that
-  is not an id (letters, digits, dashes), words shorter than 12 characters, words the operator did not type in that
-  session, a doc lane, a lane whose Inspect run holds the lock, a record not at the current store, no FAIL read or its
+  The words are the principal's, one line, as given; the session is the id of the session they came in, and the
+  words, whitespace folded, must sit in a turn that came in from outside the agent (a turn the operator typed, or a
+  message another session or thread sent, at a turn's end or mid-turn; never the agent's own subagent) in
+  <config>/projects/<folder>/<session>.jsonl, the session found by its id in any project folder ($CLAUDE_CONFIG_DIR,
+  else ~/.claude); no other record is read. Refused (exit 1, nothing written): no words or session, words holding a
+  line break, a session that is not an id (letters, digits, dashes), words shorter than 12 characters, words that did
+  not come in from outside the agent in that session, a doc lane, a lane whose Inspect run holds the lock, a record not at the current store, no FAIL read or its
   sources moved, another group, a row that is not a build FAIL row, a row already closed. `fr-closed:` rows go with the feature-review
   rows: dropped when the sources move and by a new filing, kept by carry. The date is --date, else today.
   An `fr-past-cap:` row, written by the feature-review writer with the read it lets through past the cap, goes the
@@ -709,20 +710,63 @@ def _citation_comments(rest):
     return out, after[len(CLOSE_CITE):]
 
 
+def _outside_text(rec):
+    """The words of one transcript record that came into the session from outside the agent doing the work, else
+    None: a turn the operator typed, a message another session sent (the host's copy of its body), or either one
+    delivered while a turn ran. A sidechain, a tool result, a notification and anything an assistant wrote never count."""
+    if not isinstance(rec, dict) or rec.get("isSidechain"):
+        return None
+    if rec.get("type") == "attachment":
+        att = rec.get("attachment")
+        if not isinstance(att, dict) or att.get("type") != "queued_command" or att.get("commandMode") != "prompt":
+            return None
+        origin = att.get("origin")
+        if isinstance(origin, dict) and origin.get("kind") == "peer":
+            return _peer_body(origin)
+        if origin is not None and (not isinstance(origin, dict) or origin.get("kind") != "human"):
+            return None
+        return _operator_text({"type": "user", "message": {"role": "user", "content": att.get("prompt")}})
+    origin = rec.get("origin")
+    if rec.get("type") == "user" and isinstance(origin, dict) and origin.get("kind") == "peer":
+        return None if rec.get("toolUseResult") is not None else _peer_body(origin)
+    return _operator_text(rec)
+
+
+def _peer_body(origin):
+    """The body of a message another session sent, as the host recorded it, assistant words quoted into it removed;
+    None for a message of the agent's own subagent (a hand-back or a background agent's message), which the host
+    marks with the task that sent it."""
+    body = origin.get("body")
+    pid = origin.get("verifiedPeerPid")
+    if not isinstance(body, str) or not isinstance(pid, int) or pid <= 0 or "senderTaskId" in origin or "handback" in origin:
+        return None
+    return _operator_text({"type": "user", "message": {"role": "user", "content": body}})
+
+
+def _session_files(root, session):
+    """The session's transcript files: the root's own store folders first, then every project folder of the store."""
+    import glob
+    import said_backlog
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    out = [os.path.join(base, "projects", said_backlog._slug(d), session + ".jsonl") for d in said_backlog._store_folders(root)]
+    out += sorted(glob.glob(os.path.join(glob.escape(os.path.join(base, "projects")), "*", glob.escape(session) + ".jsonl")))
+    seen = set()
+    return [f for f in out if not (f in seen or seen.add(f))]
+
+
 def _typed_in(root, words, session):
-    """True when `words`, whitespace folded, sit in a turn the operator typed in the session file of the root's
-    transcript store: <config>/projects/<slug>/<session>.jsonl, the slug of the root or a folder above it up to its git toplevel."""
+    """True when `words`, whitespace folded, sit in a turn that came in from outside the agent in the session's
+    transcript file, found by its id in the root's store folders or any project folder of the store."""
     import json
     import said_backlog  # the backlog engine's store and folding; lazy
     want = said_backlog._fold(words)
-    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    for d in said_backlog._store_folders(root):
+    for path in _session_files(root, session):
         try:
-            with open(os.path.join(base, "projects", said_backlog._slug(d), session + ".jsonl"), encoding="utf-8", errors="replace") as h:
+            with open(path, encoding="utf-8", errors="replace") as h:
                 for line in h:
                     try:
-                        text = _operator_text(json.loads(line))
-                    except (ValueError, RecursionError, AttributeError, TypeError):  # a record of another shape is not typed
+                        text = _outside_text(json.loads(line))
+                    except (ValueError, RecursionError, AttributeError, TypeError):  # a record of another shape does not count
                         continue
                     if text is not None and want in said_backlog._fold(text):
                         return True
@@ -732,17 +776,17 @@ def _typed_in(root, words, session):
 
 
 def operator_words(root, words, session):
-    """None when `words` (one line, at least the backlog engine's quote floor) sit in a turn the operator typed in
-    `session` of the root's transcript store, else (the option it fails on, the reason)."""
+    """None when `words` (one line, at least the backlog engine's quote floor) sit in a turn that came in from outside
+    the agent in `session` of the transcript store, else (the option it fails on, the reason)."""
     import said_backlog  # lazy: the backlog engine's quote floor and typed-turn reading
     if not (words or "").strip() or "\n" in words or "\r" in words:
-        return "--words", "the operator's words, one line, are needed"
+        return "--words", "the principal's words, one line, are needed"
     if not session or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", session, re.ASCII):
-        return "--session", "the session id of the operator's words (letters, digits, dashes) is needed"
+        return "--session", "the session id of the principal's words (letters, digits, dashes) is needed"
     if len(" ".join(words.split())) < said_backlog.ASK_MIN:
-        return "--words", "a quote of at least %d characters of the operator's words is needed" % said_backlog.ASK_MIN
+        return "--words", "a quote of at least %d characters of the principal's words is needed" % said_backlog.ASK_MIN
     if not _typed_in(os.path.realpath(os.path.abspath(root)), words, session):
-        return "--words", "not words the operator typed in session %s" % session
+        return "--words", "not words from outside the agent in session %s" % session
     return None
 
 
