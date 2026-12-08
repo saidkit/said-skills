@@ -130,7 +130,7 @@ def mutate(store, rows, history):
     if fr:
         global seen_class
         held = [l for l in rows if l.startswith("feature-review: ")]
-        kept = [l for l in rows if not l.startswith(("feature-review: ", "record-fail: "))]
+        kept = [l for l in rows if not l.startswith(("feature-review: ", "fr-closed: ", "record-fail: "))]
         if klass:  # the same rows again are a retried write, not a new read
             seen_class = gate_record.record_fails(rows) + (held != new_rows)
             kept.append("record-fail: %d" % seen_class)

@@ -9,6 +9,7 @@
   gate_record.py debrief-seal --root <lane-root> --record <record>
   gate_record.py debrief-window --root <lane-root> --record <record>
   gate_record.py carry    --root <lane-root> --record <record>
+  gate_record.py close    --root <lane-root> --record <record> --row '<group> | <id>' --ruling <WR-id> [--date <YYYY-MM-DD>]
 
 Line grammar, one kind per line, read by a line parser:
   store: tree <sha256> [dirty <sha256>] [sources <sha256>] | store: content <sha256>   first line; the store identity
@@ -16,6 +17,7 @@ Line grammar, one kind per line, read by a line parser:
   gate-recompute: <unit> exit=<n> <PASS|EXPECTED|FAIL> [ids]   rows of the current store (gate_recompute.sh)
   skill-doctor: <file> open-P1=<n> reviewer=<id> [base=<sha>]  rows of the current store (gate_record_row.py)
   feature-review: <row>                                         rows of the current store
+  fr-closed: <group> | <id> | <WR-id> | <date>                  the operator's close of one build FAIL row of the read
   record-fail: <n>                                              reads with a record-class FAIL row at this store
   build-fail: <n>                                               filed reads in a row with a build FAIL row, kept across stores; a PASS clears it
   fr-target: <sha> <sha1> <PASS|FAIL>                           the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores
@@ -57,6 +59,14 @@ carry: after a release commit, moves a record to the current store when the comm
   `## Lane` block must be unchanged and the tree clean. Then the record's store line and that store's round take the
   current store, every row kept: `carried: <sha>..HEAD ...` (exit 0). `current` (exit 0) when nothing moved;
   `refused: <why>` (exit 1, nothing written) otherwise.
+close: the operator's close of one build FAIL row of the current feature-review read, for a past process miss no task
+  can repair: writes `fr-closed: <group> | <id> | <WR-id> | <date>` beside the reviewer's row, which stays as written
+  (`closed: <group> | <id> by <WR-id>`, exit 0). Only an `Earned rules` row closes. The ruling is a pending or landed
+  line of the record folder's `rulings.md` that names the row id, whose ruling document has provenance typed or dialog
+  and names the ruling id in `Ruled by:`. Refused (exit 1, nothing written): a doc lane, a lane whose Inspect run holds
+  the lock, a record not at the current store, no FAIL read or its sources moved, another group, a row that is not a
+  build FAIL row, a row already closed, a ruling that fails a test above. `fr-closed:` rows go with the feature-review
+  rows: dropped when the sources move and by a new filing, kept by carry. The date is --date, else today.
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
 (`error: <why>`).
 """
@@ -69,7 +79,8 @@ import tempfile
 import unicodedata
 
 sys.dont_write_bytecode = True
-ROW_KINDS = ("gate-recompute: ", "skill-doctor: ", "feature-review: ", "record-fail: ", "debrief-window: ")
+CLOSED = "fr-closed: "  # the operator's close of one build FAIL row
+ROW_KINDS = ("gate-recompute: ", "skill-doctor: ", "feature-review: ", CLOSED, "record-fail: ", "debrief-window: ")
 FR_RECORD = "record: "  # the evidence prefix of a FAIL row whose cites sit in the feature's records only
 ROUND_KEYS = ("decisions", "leaks", "look", "operator-min", "rework-min", "elapsed-min", "tokens")
 READS = ("gate-recompute", "matrix", "feature-review")
@@ -77,7 +88,7 @@ STATUSES = ("PASS", "EXPECTED", "FAIL")
 
 
 FR_MARKERS = ("reviewer-gate:", "verdict:", "goal:", "feature-review:", "feature review owed", "gate owed",
-              "inspect owed", "store:", "gate-recompute:", "skill-doctor:", "round:", "matrix@", "operator-question-held")
+              "inspect owed", "store:", "fr-closed:", "gate-recompute:", "skill-doctor:", "round:", "matrix@", "operator-question-held")
 FR_LINE_CAP = 300  # the validator's longest row is under 200 characters
 
 
@@ -160,6 +171,27 @@ def fr_build_rows(rows):
     klass = set(fr_class_rows(fails))
     return [ln[len("feature-review: "):].split(" | ")[1] for ln in fails
             if len(ln[len("feature-review: "):].split(" | ")) == 4 and ln[len("feature-review: "):].split(" | ")[1] not in klass]
+
+
+def fr_build_pairs(rows):
+    """(group, id) of each build FAIL row among feature-review rows."""
+    ids = set(fr_build_rows(rows))
+    out = []
+    for ln in rows:
+        cells = ln[len("feature-review: "):].split(" | ") if ln.startswith("feature-review: ") else []
+        if len(cells) == 4 and cells[0] != "verdict" and cells[2] == "FAIL" and cells[1] in ids:
+            out.append((cells[0], cells[1]))
+    return out
+
+
+def fr_closed_pairs(rows):
+    """(group, id) of each `fr-closed:` row."""
+    out = []
+    for ln in rows:
+        cells = ln[len(CLOSED):].split(" | ") if ln.startswith(CLOSED) else []
+        if len(cells) == 4:
+            out.append((cells[0], cells[1]))
+    return out
 
 
 def fr_record_only(rows):
@@ -573,14 +605,100 @@ def closed(root, path):
 WINDOW = "debrief-window: "
 
 
-def _ruling_parser():
-    """The shipped ruling-line parser."""
+def _hold_gate():
+    """The shipped hold gate: its ruling-line parser and its ruling-document reader."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("said_hold_gate", os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "review-qa", "hold-gate.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.parse_ruling_line
+    return mod
+
+
+def _ruling_parser():
+    """The shipped ruling-line parser."""
+    return _hold_gate().parse_ruling_line
+
+
+def close_ruling_problem(root, path, rid, row_id):
+    """Why the ruling does not close the row, or None: one pending or landed line of the record folder's rulings.md
+    naming the row id, its ruling document of provenance typed or dialog, `Ruled by:` naming the ruling."""
+    hg = _hold_gate()
+    if not hg.ruling_id(rid):
+        return "%s is not a ruling id (WR-<seconds>)" % rid
+    lst = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(path)), "rulings.md"))
+    try:
+        with open(lst, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return "no rulings.md beside the record"
+    hits = [e for e in (hg.parse_ruling_line(ln.rstrip("\r")) for ln in text.split("\n"))
+            if isinstance(e, dict) and e["id"] == rid]
+    if len(hits) != 1:
+        return "ruling %s is not in the rulings list once (%d lines)" % (rid, len(hits))
+    e = hits[0]
+    if e["status"] not in ("pending", "landed"):
+        return "ruling %s is %s, not pending or landed" % (rid, e["status"])
+    if not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(row_id), e["text"]):
+        return "ruling %s does not name %s" % (rid, row_id)
+    link = next((k for k in e["links"] if hg.RULING_DOC_TAG in os.path.basename(k)), None)
+    doc = hg.open_evidence(root, lst, link) if link else None
+    if doc is None:
+        return "ruling %s has no ruling document that opens" % rid
+    d = hg.read_ruling_doc(doc)
+    if d["faults"]:
+        return "ruling document of %s is ambiguous: %s" % (rid, "; ".join(d["faults"]))
+    if d["provenance"] not in hg.LIFTING_PROVENANCE:
+        return "ruling %s has provenance %s, not typed or dialog" % (rid, d["provenance"])
+    if len(d["ruled_by"]) < 3 or d["ruled_by"][2] != rid:
+        return "ruling document of %s does not name it in Ruled by:" % rid
+    return None
+
+
+def close(root, path, row, rid, date=None):
+    """(exit, line): the operator's close of one build FAIL row of the current feature-review read."""
+    import datetime
+    phys = os.path.realpath(os.path.abspath(root))
+    group, sep, row_id = row.partition(" | ")
+    group, row_id = group.strip(), row_id.strip()
+    if not sep or not group or not row_id or " | " in row_id:
+        raise Refused("--row is not `<group> | <id>`")
+    if date is not None:
+        try:
+            ok = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", date, re.ASCII)) and bool(datetime.date.fromisoformat(date))
+        except ValueError:
+            ok = False
+        if not ok:
+            raise Refused("--date is not YYYY-MM-DD")
+    if fr_doc_lane(phys):
+        raise Refused("a doc lane: its verdict file is a Checker verdict that must read PASS")
+    import inspect_run  # the one-command run's lane lock; lazy: it imports this module
+    held = inspect_run.lock(phys)
+    if held is None:
+        raise Refused("an Inspect run holds the lane lock")
+    try:
+        rec = load(path)
+        store = identity(phys, path)
+        if rec is None or rec[0] != store:
+            raise Refused("gate owed: the record is not at the lane's current store")
+        rows = rec[1]
+        mine = [ln for ln in rows if ln.startswith("feature-review: ")]
+        if not mine or not mine[0].startswith("feature-review: verdict | FAIL") or not sources_current(phys, path):
+            raise Refused("no FAIL feature-review read is current on the record")
+        if group != "Earned rules":
+            raise Refused("only an Earned rules row closes; a %s row is build work" % group)
+        if (group, row_id) not in fr_build_pairs(mine):
+            raise Refused("%s | %s is not a build FAIL row of the current read" % (group, row_id))
+        if (group, row_id) in fr_closed_pairs(rows):
+            raise Refused("%s | %s is already closed" % (group, row_id))
+        why = close_ruling_problem(phys, path, rid, row_id)
+        if why:
+            raise Refused(why)
+        line = "%s%s | %s | %s | %s" % (CLOSED, group, row_id, rid, date or datetime.date.today().isoformat())
+        update(path, phys, lambda _store, rows_, history: (rows_ + [line], history), expect=store)
+    finally:
+        held.close()
+    return 0, "closed: %s | %s by %s" % (group, row_id, rid)
 
 
 def _ruling_lines(text):
@@ -863,7 +981,7 @@ def update(path, root, mutate, expect=None, sources=None):
             if sources_current(root, path):  # a closed feature or open debrief window keeps its part as recorded
                 src = (old, files)
             else:
-                rows = [ln for ln in rows if not ln.startswith("feature-review: ")]
+                rows = [ln for ln in rows if not ln.startswith(("feature-review: ", CLOSED))]
     rows, history = mutate(store, rows, history)
     if sources is not None:
         src = (sources_digest(root, list(sources)), list(sources))
@@ -1077,12 +1195,13 @@ def do_round(root, path, src, sets):
 
 def parse(argv):
     if not argv or argv[0] not in ("identity", "check", "round", "report",
-                                   "debrief-open", "debrief-seal", "debrief-window", "carry"):
+                                   "debrief-open", "debrief-seal", "debrief-window", "carry", "close"):
         raise Error("usage: " + __doc__.strip().splitlines()[2].strip() + " | check ... | round ...")
     cmd, opts, sets, i = argv[0], {}, [], 1
     while i < len(argv):
         k = argv[i]
-        if i + 1 >= len(argv) or k not in ("--root", "--record", "--reads", "--matrix-from", "--set"):
+        if i + 1 >= len(argv) or k not in ("--root", "--record", "--reads", "--matrix-from", "--set",
+                                                    "--row", "--ruling", "--date"):
             raise Error("usage: unknown or incomplete option %s" % k)
         if k == "--set":
             sets.append(argv[i + 1])
@@ -1091,7 +1210,8 @@ def parse(argv):
         i += 2
     need = {"identity": ("root",), "check": ("root", "record", "reads"), "round": ("root", "record", "matrix-from"),
             "report": ("root", "record"), "debrief-open": ("root", "record"), "debrief-seal": ("root", "record"),
-            "debrief-window": ("root", "record"), "carry": ("root", "record")}[cmd]
+            "debrief-window": ("root", "record"), "carry": ("root", "record"),
+            "close": ("root", "record", "row", "ruling")}[cmd]
     for k in need:
         if k not in opts:
             raise Error("usage: %s needs --%s" % (cmd, k))
@@ -1117,6 +1237,10 @@ def main(argv):
             rep = report(o["root"], o["record"])
             print("\n".join(report_text(rep, o["root"])))
             return 1 if rep["owed"] else 0
+        if cmd == "close":
+            code, text = close(o["root"], o["record"], o["row"], o["ruling"], o.get("date"))
+            print(text)
+            return code
         if cmd == "carry":
             code, text = carry(o["root"], o["record"])
             print(text)
