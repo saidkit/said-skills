@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Added:** `board/gate_record.py close`: the operator's close of a feature-review build FAIL row of the `Earned rules` group, for a past process miss no task can repair, bound to a ruling of the feature's `rulings.md` (provenance typed or dialog, the line naming the rule id). It writes an `fr-closed:` row beside the reviewer's row; a read whose build FAIL rows are all closed reads current to every reader, and each closed row must be named as a leak in the round, which debrief traces.
+
 ## [0.32.0] - 2026-12-06
 
 - **Changed:** `/said:review-qa` runs its mechanical part as one script, `review-qa/qa_checks.py`: per Done task the `### Fix` presence and `Rules applied:` checks, then every checklist row by its new last column `command`, slots filled per feature or per task. The rows it cannot run (no command, a slot not given, the command's own error) are read in session against their `applies-to`. Phase A no longer stops for a plan review, review-qa no longer hands reading to the gate reader, and the re-check of `### Fix` claims (test counts, greps, file presence) is gone. `board/inspect_run.py` prints the same rows. A checklist row with no `verify:` text still reads WARN, and each Done task's `Refs:` cites no checklist row names are read in session as WARN rows.

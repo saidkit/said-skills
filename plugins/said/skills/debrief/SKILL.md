@@ -117,6 +117,7 @@ Output: `<working>/debrief.md` with 7 sections (a reopen run rewrites them and k
    - **`check`** -- a read added to the lane's check map (its QA checklist); a proposal, `status: proposed`. A check whose home is `todo` (a todo line asking for the read) is owned, `status: approved`, so it never stops Phase A; Phase B queues it as it queues a proposal;
    - **`observable`** -- an account column debrief watches, the home naming the column; owned, `status: approved`. An observable whose column already stands in a `Watched:` line of another feature's account block (grep `Watched:` in the lane's `SAID.working:` folders) earns a `rule` row in this debrief, or is dropped here.
    No leak and no lesson stays as prose: run `python3 ${CLAUDE_SKILL_DIR}/debrief-rows.py traces <working>/debrief.md --record <SAID.working:>/gate-<id>.md` (no record: without `--record`) and add or fix a row for each `untraced:` line until it prints none (exit 0). This section runs on every debrief, a TINY one included (it has no §A.4 rows).
+   - **A row the operator closed** (an `fr-closed:` row of the gate record) is one of the record's leaks, its item naming the rule id: trace it as any leak; when the ruling that closed it answers it, the row's home is that ruling's section A.5 row.
 
 Include the main-owned Step 0 `pre-completion-checks.md` items in A.1 or A.2 as classified.
 
