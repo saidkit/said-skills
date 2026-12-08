@@ -66,9 +66,12 @@ carry: after a release commit, moves a record to the current store when the comm
 close: the operator's close of one build FAIL row of the current feature-review read, for a past process miss no task
   can repair: writes `fr-closed: <group> | <id> | <session> | <date> | <words>` beside the reviewer's row, which stays
   as written (`closed: <group> | <id> by the operator (session <session>)`, exit 0). Only an `Earned rules` row closes.
-  The words are the operator's, one line, as given; the session is the one they were given in; no other record is
-  read. Refused (exit 1, nothing written): no words or session, words holding a line break, a session holding a space
-  or ` | `, a doc lane, a lane whose Inspect run holds the lock, a record not at the current store, no FAIL read or its
+  The words are the operator's, one line, as given; the session is the id of the session they were typed in, and the
+  words, whitespace folded, must sit in a turn the operator typed in <config>/projects/<slug>/<session>.jsonl, the
+  slug of the lane root or a folder above it up to its git toplevel ($CLAUDE_CONFIG_DIR, else ~/.claude); no other
+  record is read. Refused (exit 1, nothing written): no words or session, words holding a line break, a session that
+  is not an id (letters, digits, dashes), words shorter than 12 characters, words the operator did not type in that
+  session, a doc lane, a lane whose Inspect run holds the lock, a record not at the current store, no FAIL read or its
   sources moved, another group, a row that is not a build FAIL row, a row already closed. `fr-closed:` rows go with the feature-review
   rows: dropped when the sources move and by a new filing, kept by carry. The date is --date, else today.
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
@@ -661,6 +664,28 @@ def _ruling_parser():
     return _hold_gate().parse_ruling_line
 
 
+def _typed_in(root, words, session):
+    """True when `words`, whitespace folded, sit in a turn the operator typed in the session file of the root's
+    transcript store: <config>/projects/<slug>/<session>.jsonl, the slug of the root or a folder above it up to its git toplevel."""
+    import json
+    import said_backlog  # the backlog engine's typed-turn reading; lazy
+    want = said_backlog._fold(words)
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    for d in said_backlog._store_folders(root):
+        try:
+            with open(os.path.join(base, "projects", said_backlog._slug(d), session + ".jsonl"), encoding="utf-8", errors="replace") as h:
+                for line in h:
+                    try:
+                        text = said_backlog._typed_text(json.loads(line))
+                    except ValueError:
+                        continue
+                    if text is not None and want in said_backlog._fold(text):
+                        return True
+        except OSError:
+            continue
+    return False
+
+
 def close(root, path, row, words, session, date=None):
     """(exit, line): the operator's close of one build FAIL row of the current feature-review read."""
     import datetime
@@ -671,8 +696,8 @@ def close(root, path, row, words, session, date=None):
         raise Refused("--row is not `<group> | <id>`")
     if not (words or "").strip() or "\n" in words or "\r" in words:
         raise Refused("--words: the operator's words, one line, are needed")
-    if not session or not re.fullmatch(r"\S+", session) or "|" in session:
-        raise Refused("--session: the session of the operator's words, one token, is needed")
+    if not session or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", session, re.ASCII):
+        raise Refused("--session: the session id of the operator's words (letters, digits, dashes) is needed")
     if date is not None:
         try:
             ok = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", date, re.ASCII)) and bool(datetime.date.fromisoformat(date))
@@ -682,6 +707,11 @@ def close(root, path, row, words, session, date=None):
             raise Refused("--date is not YYYY-MM-DD")
     if fr_doc_lane(phys):
         raise Refused("a doc lane: its verdict file is a Checker verdict that must read PASS")
+    import said_backlog  # lazy: the backlog engine's quote floor and typed-turn reading
+    if len(" ".join(words.split())) < said_backlog.ASK_MIN:
+        raise Refused("--words: a quote of at least %d characters of the operator's words is needed" % said_backlog.ASK_MIN)
+    if not _typed_in(phys, words, session):
+        raise Refused("--words: not words the operator typed in session %s" % session)
     import inspect_run  # the one-command run's lane lock; lazy: it imports this module
     held = inspect_run.lock(phys)
     if held is None:
