@@ -718,13 +718,28 @@ def _typed_in(root, words, session):
                 for line in h:
                     try:
                         text = _operator_text(json.loads(line))
-                    except (ValueError, RecursionError):
+                    except (ValueError, RecursionError, AttributeError, TypeError):  # a record of another shape is not typed
                         continue
                     if text is not None and want in said_backlog._fold(text):
                         return True
         except OSError:
             continue
     return False
+
+
+def operator_words(root, words, session):
+    """None when `words` (one line, at least the backlog engine's quote floor) sit in a turn the operator typed in
+    `session` of the root's transcript store, else (the option it fails on, the reason)."""
+    import said_backlog  # lazy: the backlog engine's quote floor and typed-turn reading
+    if not (words or "").strip() or "\n" in words or "\r" in words:
+        return "--words", "the operator's words, one line, are needed"
+    if not session or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", session, re.ASCII):
+        return "--session", "the session id of the operator's words (letters, digits, dashes) is needed"
+    if len(" ".join(words.split())) < said_backlog.ASK_MIN:
+        return "--words", "a quote of at least %d characters of the operator's words is needed" % said_backlog.ASK_MIN
+    if not _typed_in(os.path.realpath(os.path.abspath(root)), words, session):
+        return "--words", "not words the operator typed in session %s" % session
+    return None
 
 
 def close(root, path, row, words, session, date=None):
@@ -748,11 +763,9 @@ def close(root, path, row, words, session, date=None):
             raise Refused("--date is not YYYY-MM-DD")
     if fr_doc_lane(phys):
         raise Refused("a doc lane: its verdict file is a Checker verdict that must read PASS")
-    import said_backlog  # lazy: the backlog engine's quote floor and typed-turn reading
-    if len(" ".join(words.split())) < said_backlog.ASK_MIN:
-        raise Refused("--words: a quote of at least %d characters of the operator's words is needed" % said_backlog.ASK_MIN)
-    if not _typed_in(phys, words, session):
-        raise Refused("--words: not words the operator typed in session %s" % session)
+    bad = operator_words(phys, words, session)
+    if bad:
+        raise Refused("%s: %s" % bad)
     import inspect_run  # the one-command run's lane lock; lazy: it imports this module
     held = inspect_run.lock(phys)
     if held is None:

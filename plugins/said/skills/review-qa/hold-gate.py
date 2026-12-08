@@ -4,36 +4,25 @@
 A task may wait on an operator question by carrying a `**Blocked-on question:** <id>`
 marker (a peer of `**Status:**` / `**Priority:**`, authored write-once). While the
 question is open the task is held. The hold is lifted by an append-only record in the
-task log's `## Lifted holds` section:
+task log's `## Lifted holds` section that cites the operator's answer, the held id being the question:
 
-  - <id> lifted-by: user@WR-<seconds> -- "<verbatim quote>" -- <date> [supersedes: <prior>]
-
-A lift cites a RULING: the operator's answer as the `ruled` skill records it -- one line in
-the work's rulings list (`rulings.md`) and a ruling document that quotes the operator's
-message word for word. `WR-<seconds>` is that ruling's id (unix seconds, `-<n>` suffix allowed).
+  - <id> lifted-by: session <session id> -- "<the operator's words>" -- <date> [supersedes: <prior>]
 
 This gate verifies the STRUCTURAL attribution predicate as DATA -- never a
 free-form prose judgement. For each marker it returns PASS iff:
   1. a `## Lifted holds` record for <id> exists (the last one wins -- append-only,
      a later record supersedes an earlier one);
-  2. its `lifted-by:` actor is exactly the role word `user` (lower case) with an `@WR-<seconds>` ruling id --
-     an actor in the deny-list (grant, standing-autonomy, default, assistant, subagent,
-     arm) is exactly the blanket-grant self-default this gate exists to catch;
-  3. the ruling id is on exactly one line across the rulings lists given, and that line
-     is `pending` or `landed` (a `rejected` ruling lifts nothing; a `superseded` one is
-     replaced -- the lift cites its successor);
-  4. the line links a ruling document (its first evidence path, a `-ruling-` file) that
-     opens under the root or the list's folder;
-  5. the document's `Provenance:` is `typed` or `dialog` (a ruling `stated-outside` a
-     recorded session lifts nothing until the operator restates it in a session), and
-     its `Ruled by:` names the same id;
-  6. the lift's quote is non-empty and a literal substring of the document's block
-     quote under `## The operator's message`;
-  7. the lift date is a real calendar date, not more than one day before the ruling's
-     own date (the UTC `<time>` in `Ruled by:`; the lift date is local), and, on a Done
-     task (state word in any letter case), not after the close (the task's own first
-     `**Status:**` date, which must be a calendar date); a Todo task's date bounds
-     nothing, so a task reopened in place keeps its earlier lift.
+  2. its words, one line of at least 12 characters, sit in a turn the operator typed in the
+     named session of the lane's transcript store (`--root` names the lane; the gate record's
+     check of the operator's words, the one the operator's close uses);
+  3. the lift date is a real calendar date and, on a Done task (state word in any letter case),
+     not after the close (the task's own first `**Status:**` date, which must be a calendar
+     date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier lift.
+A record written before this form, `- <id> lifted-by: user@WR-<seconds> -- "<quote>" -- <date>`,
+is read as a recorded lift on its form: the fixed role word `user`, a ruling id, a non-empty quote
+and the date rule above; no rulings list is read. A record of neither form HOLDs, naming both;
+an actor in the deny-list (grant, standing-autonomy, default, assistant, subagent, arm) is exactly
+the blanket-grant self-default this gate exists to catch.
 Otherwise HOLD.
 
 THE GRAMMAR -- read by a line parser, never a regular expression. Each line is
@@ -44,35 +33,22 @@ classified on its own (a trailing CR is dropped):
     the line, then one id made of ASCII letters, digits, `_` and `-`; anything else
     after the label makes the marker malformed (HOLD, never unguarded);
   - the status date: a `**Status:**` line whose first `(` opens `YYYY-MM-DD)`;
-  - a record: `- `, the id, ` lifted-by: `, the actor, optionally `@` and a ruling id,
-    ` -- `, a double-quoted quote with no `"` inside, ` -- `, a `YYYY-MM-DD` date,
-    optionally ` [supersedes: <prior>]`. Runs of spaces between parts are allowed.
+  - a record: `- `, the id, ` lifted-by: `, then `session` and a session id, or an actor with
+    optionally `@` and a ruling id, ` -- `, a double-quoted quote with no `"` inside, ` -- `, a
+    `YYYY-MM-DD` date, optionally ` [supersedes: <prior>]`. Runs of spaces between parts are allowed.
 
-THE RULINGS LIST AND DOCUMENT -- read by a reader of this script's own (no import from
-the plugin that writes them). A list line is `- WR-<10 digits>[-<n>] - <who>, <status>: <text>`
-with an optional final ` [<path>, ...]` evidence bracket and, for `landed` / `superseded`,
-a ` -> <home or new id>` arrow; other lines are ignored. A list is a file named
-`rulings.md` whose first bullet line is an entry; an entry-like line (`-`, spaces, `WR` in
-any case) that breaks the grammar makes every lift citing that list HOLD. Paths resolve
-from `--root` (default: the current folder), then the list's folder, never outside both
-(a symlink is judged by the real path it points to).
-A document's header bullets `- Provenance: <word>` and `- Ruled by: <who>, <time>, <id>, ...`
-are read once each before its first `## ` heading (headings and fences take up to three
-leading spaces, as markdown renders them). The ruling id must be the third part of
-`Ruled by:`; its second part dates the ruling. `## The operator's message` is read once, as
-its `>` lines; every other part is ignored, whatever its name and whether or not it is present.
-A fenced block (three or more ` or ~, closed only by a run of the same character at least as
-long) is skipped whole: no header, heading or message inside it counts. The provenance word is
-read with trailing periods trimmed (`typed.` is `typed`).
-A bullet or the message section given twice makes the document ambiguous: HOLD.
+THE RULINGS LIST -- the gate reads none. Its line reader below (`parse_ruling_line`,
+`load_rulings`) is kept for the readers that load it from this file. A list line is
+`- WR-<10 digits>[-<n>] - <who>, <status>: <text>` with an optional final ` [<path>, ...]` evidence
+bracket and, for `landed` / `superseded`, a ` -> <home or new id>` arrow; an entry-like line (`-`,
+spaces, `WR` in any case) that breaks the grammar is reported as malformed.
 
 Exit 0 = every markered task PASS (an unmarkered task is unguarded, PASS). Exit 1 =
->=1 HOLD. Exit 2 = config error (nothing to check, a vacuous root, a markered task
-with no rulings list, a rulings list that does not open).
+>=1 HOLD. Exit 2 = config error (nothing to check, a vacuous root).
 
 Ships inside the said plugin beside the Inspect skill that runs it (review-qa),
 run natively -- never a vendored per-project copy. Feature-agnostic: pass task
-logs + the work's rulings list; it knows nothing about any one feature.
+logs and the lane root; it knows nothing about any one feature.
 """
 from __future__ import annotations
 
@@ -93,8 +69,7 @@ FIELD_NAME = "lifted-by:"
 ID_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 DIGITS = frozenset("0123456789")
 
-# An actor other than the role word `user`. `user` is the only PASS actor; the
-# deny-list names the failure set for a precise message (the grant-basis self-default).
+# The deny-list names the self-default actors for a precise message (the grant-basis self-default).
 DENY = ("grant", "standing-autonomy", "default", "assistant", "subagent", "arm")
 
 
@@ -313,7 +288,7 @@ def old_spellings(text):
 
 
 def parse_record(line):
-    """One record line -> dict(id, actor, turn, quote, date, sup), else None."""
+    """One record line -> dict(id, actor, turn, session, quote, date, sup), else None."""
     c = Cursor(line)
     if not c.word("-") or not c.spaces(1):
         return None
@@ -324,8 +299,14 @@ def parse_record(line):
     actor = c.token()
     if not actor:
         return None
-    turn = None
-    if c.word("@"):
+    turn = session = None
+    if actor == "session":  # the operator's words in a named session
+        if not c.spaces(1):
+            return None
+        session = c.token()
+        if not session or not session.strip("-"):
+            return None
+    elif c.word("@"):
         turn = c.token()
         if not turn:
             return None
@@ -348,7 +329,7 @@ def parse_record(line):
         c.spaces()
     if c.rest():
         return None
-    return {"id": rid, "actor": actor, "turn": turn, "quote": quote, "date": date, "sup": sup}
+    return {"id": rid, "actor": actor, "turn": turn, "session": session, "quote": quote, "date": date, "sup": sup}
 
 
 def parse_log(text):
@@ -385,8 +366,6 @@ def _read(path):
 
 
 RULING_STATUSES = ("pending", "landed", "rejected", "superseded")
-RULING_DOC_TAG = "-ruling-"
-LIFTING_PROVENANCE = ("typed", "dialog")
 
 
 def ruling_id(tok):
@@ -470,7 +449,7 @@ def load_rulings(paths):
     """{list_path: [(line_no, entry)]} plus {list_path: [malformed line numbers]} for every list.
     A list is a file named `rulings.md` whose first bullet line is an entry."""
     if not paths:
-        raise ConfigError("a markered task needs the work's rulings list: pass --rulings <rulings.md>")
+        raise ConfigError("no rulings list given")
     entries, broken = [], {}
     for p in paths:
         if not os.path.isfile(p):
@@ -495,85 +474,6 @@ def load_rulings(paths):
 def shown(text, cap=80):
     """List- or log-derived text as printed: printable ASCII only, capped (builder-authored input)."""
     return "".join(c if 0x20 <= ord(c) < 0x7f else "?" for c in str(text))[:cap]
-
-
-def _inside(base, full):
-    b = os.path.realpath(base)
-    return full == b or full.startswith(b.rstrip(os.sep) + os.sep)
-
-
-def open_evidence(root, list_path, link):
-    """The file a list link opens -- from the root, then the list's folder, never outside both."""
-    if os.path.isabs(link):
-        return None
-    own = os.path.dirname(os.path.abspath(list_path))
-    for base in (root, own):
-        try:
-            full = os.path.realpath(os.path.join(base, link))  # a symlink is judged by where it points
-            if (_inside(root, full) or _inside(own, full)) and os.path.isfile(full):
-                return full
-        except (ValueError, OSError):  # a path the OS cannot take (a NUL byte) does not open
-            continue
-    return None
-
-
-def doc_heading2(line):
-    """A level-2 heading as markdown renders it (up to three leading spaces, closing hashes), else None."""
-    pad = len(line) - len(line.lstrip(" "))
-    t = line[pad:]
-    if pad > 3 or not t.startswith("##") or t.startswith("###") or t[2:3] not in (" ", "\t"):
-        return None
-    return t[3:].strip().rstrip("#").strip()
-
-
-def fence_run(line):
-    """(char, width, rest) when the line opens or may close a fenced block (up to three leading
-    spaces, then three or more backticks or tildes), else None. A fence closes only on a run of the
-    same character at least as wide as the one that opened it, with nothing after it but spaces."""
-    lead = line.lstrip(" ")
-    if len(line) - len(lead) > 3 or lead[:1] not in ("`", "~"):
-        return None
-    width = len(lead) - len(lead.lstrip(lead[0]))
-    return (lead[0], width, lead[width:]) if width >= 3 else None
-
-
-def read_ruling_doc(path):
-    """dict(provenance, ruled_by, message, faults) from a ruling document. A header bullet given
-    twice, or the message section given twice, is a fault (the document is ambiguous)."""
-    prov, ruled_by, msg, faults, cur, in_head, seen = [], [], [], [], None, True, set()
-    fence = None
-    for raw in _read(path).split("\n"):
-        line = raw[:-1] if raw.endswith("\r") else raw
-        run = fence_run(line)
-        if run is not None:
-            char, width, rest = run
-            if fence is None:
-                fence = (char, width)
-                continue
-            if char == fence[0] and width >= fence[1] and not rest.strip():
-                fence = None
-                continue
-        if fence is not None:  # a fenced block is example text: no header, heading or message
-            continue
-        name = doc_heading2(line)
-        if name is not None:
-            if name in seen and name == "The operator's message":
-                faults.append("the operator's message section appears twice")
-            in_head, cur = False, name
-            seen.add(name)
-            continue
-        if in_head and line.startswith("- Provenance:"):
-            prov.append(line[len("- Provenance:"):].strip().rstrip(". ").strip())  # `typed.` is written too
-        elif in_head and line.startswith("- Ruled by:"):
-            ruled_by.append([x.strip() for x in line[len("- Ruled by:"):].split(",")])
-        elif cur == "The operator's message" and line.startswith(">"):
-            msg.append(line[2:] if line.startswith("> ") else line[1:])
-    if len(prov) > 1:
-        faults.append("`Provenance:` appears %d times" % len(prov))
-    if len(ruled_by) > 1:
-        faults.append("`Ruled by:` appears %d times" % len(ruled_by))
-    return {"provenance": prov[0] if prov else None, "ruled_by": ruled_by[0] if ruled_by else [],
-            "message": "\n".join(msg), "faults": faults}
 
 
 def resolve_task_files(roots):
@@ -607,77 +507,44 @@ class Verdict:
         return head + (f" (question {shown(self.qid, 40)}): {reason}" if self.qid else f": {reason}")
 
 
-def judge_marker(task_name, task_status, qid, records, rulings, root):
+FORMS = ('a lift is `- <id> lifted-by: session <session id> -- "<the operator\'s words>" -- <date>`; '
+         'a line written before it reads `user@WR-<seconds>` in place of the session')
+
+
+def _words_check():
+    """The gate record's check of the operator's words, loaded from the sibling board skill."""
+    import importlib.util
+    board = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board")
+    if board not in sys.path:
+        sys.path.insert(0, board)  # the gate record imports the backlog engine beside it
+    spec = importlib.util.spec_from_file_location("said_gate_record", os.path.join(board, "gate_record.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.operator_words
+
+
+def judge_marker(task_name, task_status, qid, records, root):
     """PASS/HOLD for one marker -- the structural predicate only."""
     recs = [r for r in records if r["id"] == qid]
     if not recs:
-        return Verdict("HOLD", task_name, qid, "no well-formed `## Lifted holds` record for it")
+        return Verdict("HOLD", task_name, qid, "no well-formed `## Lifted holds` record for it -- " + FORMS)
     r = recs[-1]  # append-only: the last record supersedes any earlier one
     actor = r["actor"]
-    if actor != "user":  # a fixed role word: exactly `user`, no other letter case
-        if actor.lower() in DENY:
-            return Verdict("HOLD", task_name, qid,
-                           f"lifted-by actor '{actor}' is a self-default basis, not the operator -- only the "
-                           "operator's ruling lifts a hold")
+    if r["session"]:
+        form = "the operator's words in session %s" % shown(r["session"], 60)
+    elif actor == "user" and r["turn"] and ruling_id(r["turn"]):  # an old line: a recorded lift on its form
+        if (task_status[0] or "").casefold() != "done":  # the gate runs before the close: an open task needs the session form
+            return Verdict("HOLD", task_name, qid, "a line of the old form lifts only a task closed before it; "
+                           "lift an open task with the operator's words -- " + FORMS)
+        form = "a recorded lift on its old form (ruling %s)" % r["turn"]
+    elif actor.lower() in DENY:
         return Verdict("HOLD", task_name, qid,
-                       f"lifted-by actor '{shown(actor, 40)}' -- write `user`, the fixed role word; the "
-                       "person's name belongs to the ruling")
-    if not r["turn"]:
-        return Verdict("HOLD", task_name, qid, "the lift cites no ruling -- write `user@WR-<seconds>`, the ruling's id")
-    rid = r["turn"]
-    if not ruling_id(rid):
-        return Verdict("HOLD", task_name, qid,
-                       f"'{rid}' is not a ruling id -- a lift cites the operator's ruling as `user@WR-<seconds>`")
-    entries, broken = rulings
-    hits = [(lp, n, e) for lp, n, e in entries if e["id"] == rid]
-    if not hits:
-        return Verdict("HOLD", task_name, qid,
-                       f"ruling {rid} is not in the rulings list -- record the operator's answer with the "
-                       "`ruled` skill, then cite its id")
-    lists = sorted({lp for lp, _n, _e in hits})
-    if len(lists) > 1:
-        return Verdict("HOLD", task_name, qid,
-                       f"ruling {rid} is in {len(lists)} rulings lists -- pass only the work's own list")
-    if len(hits) > 1:
-        return Verdict("HOLD", task_name, qid, f"ruling {rid} is on {len(hits)} lines of {shown(lists[0])} -- one line per ruling")
-    lp, n, e = hits[0]
-    if broken.get(lp):
-        return Verdict("HOLD", task_name, qid,
-                       f"the rulings list {shown(lp)} has a malformed entry line (line {broken[lp][0]}) -- fix the list")
-    if e["status"] == "rejected":
-        return Verdict("HOLD", task_name, qid, f"ruling {rid} is rejected -- it cannot lift a hold")
-    if e["status"] == "superseded":
-        succ = shown(e["arrow"], 40) if e["arrow"] else "its successor"
-        return Verdict("HOLD", task_name, qid, f"ruling {rid} is superseded -- cite {succ} instead")
-    doc_link = e["links"][0] if e["links"] else None
-    if not doc_link or RULING_DOC_TAG not in os.path.basename(doc_link):
-        return Verdict("HOLD", task_name, qid,
-                       f"ruling {rid} has no ruling document -- a lift cites a ruling recorded with its document")
-    doc = open_evidence(root, lp, doc_link)
-    if doc is None:
-        return Verdict("HOLD", task_name, qid, f"ruling document {shown(doc_link)} does not open")
-    try:
-        d = read_ruling_doc(doc)
-    except ConfigError as err:
-        return Verdict("HOLD", task_name, qid, f"ruling document {shown(doc_link)}: {err}")
-    if d["faults"]:
-        return Verdict("HOLD", task_name, qid,
-                       f"ruling document {shown(doc_link)} is ambiguous: {'; '.join(d['faults'])}")
-    if d["provenance"] == "stated-outside":
-        return Verdict("HOLD", task_name, qid,
-                       f"ruling {rid} was stated outside a recorded session -- the operator restates it in a "
-                       "session, then the lift cites that ruling")
-    if d["provenance"] not in LIFTING_PROVENANCE:
-        return Verdict("HOLD", task_name, qid,
-                       f"ruling document {shown(doc_link)} has provenance '{shown(d['provenance'], 30)}', not typed or dialog")
-    if len(d["ruled_by"]) < 3 or d["ruled_by"][2] != rid:
-        return Verdict("HOLD", task_name, qid, f"ruling document {shown(doc_link)}: `Ruled by:` does not name {rid} "
-                       "as its third part (`<who>, <time>, <id>, ...`)")
+                       f"lifted-by actor '{actor}' is a self-default basis, not the operator -- {FORMS}")
+    else:
+        return Verdict("HOLD", task_name, qid, f"lifted-by '{shown(actor, 40)}"
+                       + (f"@{shown(r['turn'], 40)}" if r["turn"] else "") + f"' is of neither form -- {FORMS}")
     if not r["quote"].strip():
         return Verdict("HOLD", task_name, qid, "the lift carries an empty quote (no verbatim evidence)")
-    if not d["message"].strip() or r["quote"] not in d["message"]:
-        return Verdict("HOLD", task_name, qid,
-                       f"the quoted text is not a literal substring of the operator's message in {shown(doc_link)}")
     state, status_day = task_status
     done = (state or "").casefold() == "done"
     if done and not calendar_date(status_day or ""):
@@ -685,22 +552,18 @@ def judge_marker(task_name, task_status, qid, records, rulings, root):
                        "the Done task's `**Status:**` line carries no calendar date to bound the lift against")
     if not calendar_date(r["date"]):
         return Verdict("HOLD", task_name, qid, f"the lift date {r['date']} is not a calendar date")
-    ruled_day = d["ruled_by"][1][:10] if len(d["ruled_by"]) > 1 else ""
-    if not calendar_date(ruled_day):
-        return Verdict("HOLD", task_name, qid,
-                       f"ruling document {shown(doc_link)}: `Ruled by:` carries no `<time>` to date the ruling")
-    try:
-        earliest = (datetime.date.fromisoformat(ruled_day) - datetime.timedelta(days=1)).isoformat()
-    except (ValueError, OverflowError):
-        return Verdict("HOLD", task_name, qid,
-                       f"the `Ruled by:` time {ruled_day} is out of range in ruling document {shown(doc_link)}")
-    if r["date"] < earliest:  # one day of slack: the ruling time is UTC, the lift date is local
-        return Verdict("HOLD", task_name, qid, f"the lift ({r['date']}) predates its ruling ({ruled_day})")
     if done and r["date"] > status_day:
         return Verdict("HOLD", task_name, qid,
                        f"the lift ({r['date']}) is dated after the task closed ({status_day}) -- put the task "
                        "back to Todo, keep the lift, and close it again with a new date")
-    return Verdict("PASS", task_name, qid, f"operator-attributed (ruling {rid}, {d['provenance']}, verbatim, {r['date']})")
+    if r["session"]:
+        try:
+            bad = _words_check()(root, r["quote"], r["session"])
+        except Exception as e:  # a check that cannot run is a configuration error, never a verdict
+            raise ConfigError("the check of the operator's words could not run: %s" % shown(repr(e), 120))
+        if bad:
+            return Verdict("HOLD", task_name, qid, "the lift's words: " + bad[1])
+    return Verdict("PASS", task_name, qid, f"operator-attributed ({form}, {r['date']})")
 
 
 def markers_of(lines):
@@ -724,7 +587,7 @@ def task_status_of(lines):
     return None, None
 
 
-def judge_file(path, rulings, root):
+def judge_file(path, root):
     """Every markered task in a log -> a Verdict; an unmarkered log yields one 'no marker' PASS.
     A retired spelling anywhere in the log HOLDs (no exemption by status or date)."""
     text = _read(path)
@@ -747,15 +610,10 @@ def judge_file(path, rulings, root):
                 verdicts.append(Verdict("HOLD", f"{path}:{name}", rest or "(empty)",
                                         "malformed `Blocked-on question` marker -- expected a bare `<id>`"))
                 continue
-            verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, rulings, root))
+            verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, root))
     if not verdicts:
         verdicts.append(Verdict("PASS", path, None, "no `Blocked-on question` marker -- unguarded"))
     return verdicts
-
-
-def has_marker(path):
-    """True when any line of the file -- preamble, task or record section -- is a marker line."""
-    return any(marker_rest(ln[:-1] if ln.endswith("\r") else ln) is not None for ln in _read(path).split("\n"))
 
 
 # --- driver -------------------------------------------------------------------
@@ -771,19 +629,14 @@ def cmd_check(args):
         raise ConfigError("a --tasks root matched zero files (a gate that scans nothing must not PASS): "
                           + ", ".join(empty))
 
-    # A markered task needs the work's rulings list to verify attribution. Peek first so a
-    # missing list fails closed (config), never a silent PASS.
-    rulings, root = [], os.path.abspath(args.root or os.getcwd())
-    if any(has_marker(p) for p in task_files) or args.rulings:
-        rulings = load_rulings(args.rulings)  # raises ConfigError if absent/unreadable
-
+    root = os.path.abspath(args.root or os.getcwd())
     verdicts = []
     for p in task_files:
-        verdicts.extend(judge_file(p, rulings, root))
+        verdicts.extend(judge_file(p, root))
 
     holds = [v for v in verdicts if v.state == "HOLD"]
     print(BANNER)
-    print(f"scope: {len(task_files)} task file(s), rulings list(s): {', '.join(args.rulings) or 'none'}")
+    print(f"scope: {len(task_files)} task file(s), lane root: {shown(root, 160)}")
     print("-" * 60)
     for v in verdicts:
         print(v)
@@ -798,8 +651,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check", help="check task logs against their `## Lifted holds` records")
     c.add_argument("--tasks", nargs="*", default=[], help="task-log files/dirs/globs")
-    c.add_argument("--rulings", nargs="*", default=[], help="the work's rulings list (rulings.md)")
-    c.add_argument("--root", default=None, help="where ruling document paths resolve from (default: cwd)")
+    c.add_argument("--root", default=None, help="the lane root, whose transcript store holds the sessions (default: cwd)")
     c.set_defaults(fn=cmd_check)
     args = ap.parse_args(argv)
     try:

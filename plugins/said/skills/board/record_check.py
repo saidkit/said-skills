@@ -8,7 +8,7 @@ Runs, over the feature the lane's `SAID.feature-spec:`, `SAID.task-log:` and `SA
           `stale-cite: FAIL` line, a backticked or otherwise malformed id included;
   table   `debrief/debrief-rows.py table` over the spec and the task log: each `stale:`, `extra:` or `missing:` line;
   hold    `review-qa/hold-gate.py check` over the task log, only when it holds a `**Blocked-on question:**` marker:
-          each held marker (a lift with no ruling it can verify, a lane with no rulings list included);
+          each held marker (a lift whose words the operator did not type in the named session included);
   main    the lane repo's local default branch behind its remote: a note, never a finding.
 With --task, only the findings that name that task id are kept (impl's close report on the task's own lines).
 Prints one `record check: <check>: <line>` per finding, `record check: note: <line>` per note, then
@@ -65,17 +65,12 @@ def table(spec, log):
     return [ln for ln in out.split("\n") if ln.startswith(("stale: ", "extra: ", "missing: "))]
 
 
-def hold(root, log, working):
+def hold(root, log):
     with open(log, encoding="utf-8", errors="replace") as fh:
         if not MARKER.search(fh.read()):
             return []
-    rulings = os.path.join(working, "rulings.md")
-    if not os.path.isfile(rulings):  # a marker with no rulings list: no lift can be verified
-        return ["a **Blocked-on question:** marker and no rulings list at %s" % os.path.relpath(rulings, root)]
-    top = subprocess.run(["git", "-C", os.path.dirname(rulings), "rev-parse", "--show-toplevel"], capture_output=True,
-                         text=True).stdout.strip() or root  # a ruling's paths resolve from the list's own repo
-    code, out = run(HOLD, ["check", "--tasks", log, "--root", top, "--rulings", rulings])
-    if code not in (0, 1):
+    code, out = run(HOLD, ["check", "--tasks", log, "--root", root])
+    if code not in (0, 1) or (code == 1 and not any(ln.startswith("HOLD, ") for ln in out.split("\n"))):
         raise Error("hold-gate: %s" % out.strip().split("\n")[-1])
     return [ln.strip()[len("[HOLD] "):] for ln in out.split("\n") if ln.strip().startswith("[HOLD] ")]
 
@@ -100,7 +95,7 @@ def check(fid, root):
         raise Error("the feature has no spec or no task log (%s)" % os.path.relpath(spec, root))
     found = [("covers", x) for x in covers(root, log, working)]
     found += [("table", x) for x in table(spec, log)]
-    found += [("hold", x) for x in hold(root, log, working)]
+    found += [("hold", x) for x in hold(root, log)]
     return found, main_behind(root)
 
 

@@ -582,19 +582,12 @@ def _shown_id(text):
     return "".join(c if 0x20 <= ord(c) < 0x7f else "?" for c in text).strip()[:40] or "(empty)"
 
 
-def waiting_on_question(tasks_paths, rulings_path=None, root=None):
+def waiting_on_question(tasks_paths, root=None):
     """Derive 'waiting on question <id>' from durable STRUCTURED state (derive, never store). Every
-    `**Blocked-on question:** <id>` marker is judged by the hold gate's own `judge_marker` against the
-    work's rulings list, so status and the gate share one rule: a marker the gate would HOLD waits
-    (a Done task too: closed without a lift), and so does a malformed or old-spelled marker. With no
-    rulings list a lift cannot be checked, so it shows as unverified. Returns a short reason or None."""
+    `**Blocked-on question:** <id>` marker is judged by the hold gate's own `judge_marker` against its
+    lift line, so status and the gate share one rule: a marker the gate would HOLD waits (a Done task
+    too: closed without a lift), and so does a malformed or old-spelled marker. Returns a short reason or None."""
     gate = _hold_gate()
-    rulings, list_err = None, None
-    if gate is not None and rulings_path and os.path.isfile(rulings_path):
-        try:
-            rulings = gate.load_rulings([rulings_path])
-        except gate.ConfigError as err:
-            list_err = str(err)
     for path in sorted(tasks_paths or []):
         try:
             txt = open(path, encoding="utf-8", errors="replace").read()
@@ -622,11 +615,8 @@ def waiting_on_question(tasks_paths, rulings_path=None, root=None):
                 if not any(r["id"] == rest for r in records):
                     done = (status[0] or "").casefold() == "done"
                     return "question " + qid + (" (closed without a lift)" if done else "")
-                if rulings is None:
-                    why = _shown_id(list_err) if list_err else "no rulings list"
-                    return "question %s (lift unverified: %s)" % (qid, why)
-                try:  # one bad document shows that lift unverified; it never takes the board down
-                    verdict = gate.judge_marker(name, status, rest, records, rulings, root or os.getcwd())
+                try:  # one unreadable store shows that lift unverified; it never takes the board down
+                    verdict = gate.judge_marker(name, status, rest, records, root or os.getcwd())
                 except Exception as err:
                     return "question %s (lift unverified: %s)" % (qid, type(err).__name__)
                 if verdict.state != "PASS":
@@ -749,7 +739,7 @@ def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, toda
                                 and feature_review_owed(root, workdir, fid)),
             "integrity": t["integrity"],
             "fast_track_open": [r for r in parse_runs(tasks) if r["open"]],
-            "waiting": (waiting_reason(workdir) if os.path.isdir(workdir) else None) or waiting_on_question(tasks, os.path.join(workdir, "rulings.md"), root),
+            "waiting": (waiting_reason(workdir) if os.path.isdir(workdir) else None) or waiting_on_question(tasks, root),
             "completeness_note": (completeness_note(workdir) if os.path.isdir(workdir) else None),
             # `paths` stay absolute — they are read from. `paths_rel` is the display form.
             "paths": {"spec": os.path.normpath(specs[0]) if specs else None,
