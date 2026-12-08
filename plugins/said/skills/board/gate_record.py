@@ -49,8 +49,9 @@ round: writes this store's round row and the snapshot from the `matrix: ` lines 
   each closed row's id in an item `<class>/<id>/<finder>` (debrief's leak grammar), else it is refused.
 report: the Inspect report, derived from the record and the lane's store, never written: the store, the check line
   over every read, each owed line, then each read and the skill-doctor rows with a status and their rows. A read the
-  check names, a run that left a unit out, a FAIL row, an open P1 or a moved store reads owed, never current. Exit 0
-  nothing owed, 1 something owed.
+  check names, a run that left a unit out, a FAIL row, an open P1 or a moved store reads owed, never current; a
+  feature-review read whose build FAIL rows are all closed by the operator reads `current, verdict FAIL closed by the
+  operator (<n> rows)`, as check reads it. Exit 0 nothing owed, 1 something owed.
 debrief-open: before debrief's first edit, on a current feature-review read, opens a window row. debrief-seal: after its
   last edit, moves the sources part to the spec and task log as they now stand and closes the window; a change to any
   other source refuses (exit 1, nothing written), except a pending ruling marked landed with its home.
