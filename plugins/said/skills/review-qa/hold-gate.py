@@ -525,7 +525,7 @@ def cmd_check(args):
         raise ConfigError("a --tasks root matched zero files (a gate that scans nothing must not PASS): "
                           + ", ".join(empty))
 
-    root = os.path.abspath(args.root or os.getcwd())
+    root = os.path.realpath(os.path.abspath(args.root or os.getcwd()))
     verdicts = []
     for p in task_files:
         verdicts.extend(judge_file(p, root))
