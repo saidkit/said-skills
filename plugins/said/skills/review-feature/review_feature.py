@@ -110,11 +110,12 @@ def size(path):
 
 def sources(root, fid, records):
     """The files the read is briefed with, lane-relative: the spec, the task log, the lane's CLAUDE.md, the working
-    dir's rulings.md and scope.md (named even when absent, so one appearing moves the digest) and the other decision
-    records; the sources part of the store is a digest over them."""
+    dir's scope.md (named even when absent, so one appearing moves the digest) and the other decision records; the
+    sources part of the store is a digest over them. The rulings list is none of them: its decisions reach the read
+    through the spec."""
     working = lane_path(root, "working", fid)
     files = [lane_path(root, "feature-spec", fid), lane_path(root, "task-log", fid), os.path.join(root, "CLAUDE.md"),
-             os.path.join(working, "rulings.md"), os.path.join(working, "scope.md")]
+             os.path.join(working, "scope.md")]
     return [os.path.relpath(p, root) for p in files + [r for r in records if r not in files]]
 
 

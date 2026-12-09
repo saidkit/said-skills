@@ -5,19 +5,18 @@ except `set`, which writes one row's status cell.
   debrief-rows.py stop <debrief.md>
   debrief-rows.py account --record <gate record>
   debrief-rows.py traces <debrief.md> [--record <gate record>]
-  debrief-rows.py arrows <debrief.md> --rulings <rulings.md> [--rulings <rulings.md> ...] --root <lane root>
   debrief-rows.py sweep <todo.md> --root <lane root> --logs <task-log dir> [--stale <n>]
   debrief-rows.py table <feature spec> <tasks log>
   debrief-rows.py set <debrief.md> <line> <status words>
 
 Rows. A row is a line inside a section whose heading text starts A.1 to A.7 (a section mark may come first; A.10 is
 none) and whose last `|` cell starts `status:`; a deeper heading stays inside the section; fenced lines are never
-read. A row in an A.5 section is a ruling. A proposal is a row whose action cell is `promote-to-existing` or
+read. A proposal is a row whose action cell is `promote-to-existing` or
 `create-new`, or an A.7 row whose kind cell is `rule`, or `check` with a home cell other than `todo` (a check whose
-home is a todo line is owned). Every other row is owned (debrief writes its home).
+home is a todo line is owned). Every other row is owned (debrief writes its home), an A.5 row included.
 
-stop: prints, in file order, `open: <line> proposal|ruling <first cell> (<status>)` for a proposal or ruling still
-  proposed or revise, `warn: line <n> owned row is <status>; ...` for an owned row left open, then `own: <n>` and
+stop: prints, in file order, `open: <line> proposal <first cell> (<status>)` for a proposal still proposed or
+  revise, `warn: line <n> owned row is <status>; ...` for an owned row left open, then `own: <n>` and
   `stop: <k>` or `stop: none`.
 account: one markdown table, a row per round row of the record and a sum row, then `leaks by class:`,
   `leaks by source:`, `leaks by finder:` and one `leak: <round>.<i> <class>/<source>/<finder>` line per leak. A
@@ -27,8 +26,6 @@ account: one markdown table, a row per round row of the record and a sum row, th
 traces: every leak of the record (none without --record) and every A.4 row not skipped needs an A.7 row whose first cell is its id (the
   leak's `<round>.<i>`, the lesson row's first cell) and whose kind cell is rule, check or observable. Prints
   `trace: <id> <kind>`, `untraced: <id> (<why>)`, `traces: <k> of <n>`; exit 1 when one is untraced.
-arrows: for each A.5 row applied whose ruling the list shows landed, its home (the arrow, without `#...` or `:<line>`,
-  placed as lane_place says) must hold `ruling: <id>`. Prints `arrow: <id> -> <home>` or `missing: <id> <home> (<why>)`; exit 1 when one misses.
 sweep: for each open todo line whose text names `target <path>`: `close: <line> <id> target <path>` when the target
   exists (see lane_place) and holds the line's id, else `keep: <line> <id> (<why>)`; any open line not closing
   whose date is older than <n> debriefed features (task logs with a `## Debrief close` footer dated after it, default
@@ -71,14 +68,6 @@ def bare(word):
 
 class Fail(Exception):
     pass
-
-
-def _module(name, path):
-    sys.dont_write_bytecode = True  # read-only: no bytecode cache beside the shipped scripts
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _board(name):
@@ -177,9 +166,7 @@ def rows_of(path):
             if not row:
                 continue
             status = bare((row[-1][len("status:"):].split() or ["?"])[0]).lower()
-            if section == "5":
-                kind = "ruling"
-            elif section == "7":
+            if section == "7":
                 kind = "proposal" if row[1] == "rule" or (row[1] == "check" and not TODO_HOME.match(row[2])) else "own"
             else:
                 kind = "proposal" if row[1] in PROPOSAL else "own"
@@ -316,44 +303,13 @@ def cmd_traces(path, record):
     return 0 if ok == len(wanted) else 1
 
 
-# --- arrows ----------------------------------------------------------------------------------------------------------
+# --- sweep -----------------------------------------------------------------------------------------------------------
 def home_path(arrow):
     p = arrow.split("#", 1)[0].strip()
     head, sep, tail = p.rpartition(":")
     return head if sep and tail.isdigit() else p
 
 
-def cmd_arrows(path, lists, root):
-    gate = _module("said_debrief_hold_gate", os.path.join(HERE, "..", "review-qa", "hold-gate.py"))
-    try:
-        entries, _broken = gate.load_rulings([os.path.abspath(p) for p in lists])
-    except gate.ConfigError as e:
-        raise Fail(str(e))
-    landed = {e["id"]: e for _p, _n, e in entries if e["status"] == "landed"}
-    top = physical(root)
-    seen, ok, missed = set(), 0, 0
-    for n, sec, row, status, _k in rows_of(path):
-        if sec != "5" or status != "applied":
-            continue
-        rid = next((bare(w) for w in row[0].split() if bare(w).startswith("WR-")), None)
-        if rid is None or rid in seen or rid not in landed or not landed[rid]["arrow"]:
-            continue
-        seen.add(rid)
-        home = home_path(landed[rid]["arrow"])
-        target, why = lane_place(top, home)
-        if why is None and not cites(read_text(target), "ruling: " + rid):
-            why = "no 'ruling: %s'" % rid
-        if why:
-            missed += 1
-            print("missing: %s %s (%s)" % (shown(rid), shown(home), why))
-        else:
-            ok += 1
-            print("arrow: %s -> %s" % (shown(rid), shown(home)))
-    print("arrows: %d of %d" % (ok, ok + missed))
-    return 1 if missed else 0
-
-
-# --- sweep -----------------------------------------------------------------------------------------------------------
 def target_of(text):
     words = text.split()
     for i, w in enumerate(words[:-1]):
@@ -544,7 +500,6 @@ def diff_rows(table, tasks, where):
 
 # --- arguments -------------------------------------------------------------------------------------------------------
 USAGE = ("usage: debrief-rows.py stop <debrief.md> | account --record <rec> | traces <debrief.md> [--record <rec>] | "
-         "arrows <debrief.md> --rulings <list> [--rulings <list>] --root <lane> | "
          "sweep <todo.md> --root <lane> --logs <dir> [--stale <n>] | table <spec> <tasks log> | set <debrief.md> <line> <status>")
 
 
@@ -599,12 +554,6 @@ def main(argv):
             if len(pos) != 1:
                 raise Fail(USAGE)
             return cmd_traces(pos[0], o.get("--record"))
-        if cmd == "arrows":
-            pos, o = parse(rest, ("--rulings", "--root"), repeat=("--rulings",))
-            need(o, "--rulings", "--root")
-            if len(pos) != 1:
-                raise Fail(USAGE)
-            return cmd_arrows(pos[0], o["--rulings"], o["--root"])
         if cmd == "sweep":
             pos, o = parse(rest, ("--root", "--logs", "--stale"))
             need(o, "--root", "--logs")

@@ -43,15 +43,16 @@ class ReadError(Exception):
     pass
 
 
-def _gate():
-    spec = importlib.util.spec_from_file_location("said_hold_gate", os.path.join(HERE, "hold-gate.py"))
+def _rulings():
+    spec = importlib.util.spec_from_file_location(
+        "said_rulings_read", os.path.join(HERE, "..", "debrief", "rulings-read.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-GATE = _gate()
-shown = GATE.shown
+RULINGS = _rulings()  # the one reader of a rulings list's lines
+shown = RULINGS.shown
 
 
 def _board():
@@ -193,8 +194,8 @@ class Stores(object):
         if not os.path.isfile(path):
             return None
         try:
-            entries, _broken = GATE.load_rulings([path])
-        except GATE.ConfigError as e:
+            entries, _broken = RULINGS.load_rulings([path])
+        except RULINGS.ConfigError as e:
             raise ReadError(str(e))
         return {e["id"]: e for _p, _n, e in entries}
 
@@ -278,7 +279,7 @@ def resolve(tok, st):
     why = malformed(tok)
     if why:
         return "malformed", why
-    if GATE.ruling_id(tok):
+    if RULINGS.ruling_id(tok):
         if st.rulings is None:
             return "unchecked", "no --rulings"
         e = st.rulings.get(tok)
@@ -405,7 +406,7 @@ def main(argv):
                        % (shown(task, 40), cov, shown(rules, 200) if rules else "none", reviewer))
         out.append("summary: %d tasks, %d ids, %d live, %d stale, %d unchecked"
                    % (len(found), n_ids, n_live, n_stale, n_unchecked))
-    except (ReadError, GATE.ConfigError) as e:
+    except (ReadError, RULINGS.ConfigError) as e:
         print("error: %s" % shown(e, 300))
         return 2
     print("\n".join(out))

@@ -1974,7 +1974,7 @@ def _fr_decision_ids(paths):
         name = os.path.basename(p)
         try:
             if name == "rulings.md":
-                entries, broken = cr.GATE.load_rulings([p])
+                entries, broken = cr.RULINGS.load_rulings([p])
                 if broken:
                     raise ValueError("%s has a malformed ruling line (line %s)" % (_fr_clean(p, 120), broken[p][0]))
                 new = [e["id"] for _p, _n, e in entries if e["status"] in cr.LIVE_RULING]
@@ -2004,7 +2004,7 @@ def _fr_decision_ids(paths):
                         new.append(w)
                     elif item:
                         item[1] += " " + ln
-        except (cr.ReadError, cr.GATE.ConfigError, OSError, UnicodeError) as e:
+        except (cr.ReadError, cr.RULINGS.ConfigError, OSError, UnicodeError) as e:
             raise ValueError("cannot read %s: %s" % (_fr_clean(p, 120), e))
         ids += [i for i in new if i not in ids]
     return ids

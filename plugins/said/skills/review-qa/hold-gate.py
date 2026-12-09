@@ -37,12 +37,6 @@ classified on its own (a trailing CR is dropped):
     optionally `@` and a ruling id, ` -- `, a double-quoted quote with no `"` inside, ` -- `, a
     `YYYY-MM-DD` date, optionally ` [supersedes: <prior>]`. Runs of spaces between parts are allowed.
 
-THE RULINGS LIST -- the gate reads none. Its line reader below (`parse_ruling_line`,
-`load_rulings`) is kept for the readers that load it from this file. A list line is
-`- WR-<10 digits>[-<n>] - <who>, <status>: <text>` with an optional final ` [<path>, ...]` evidence
-bracket and, for `landed` / `superseded`, a ` -> <home or new id>` arrow; an entry-like line (`-`,
-spaces, `WR` in any case) that breaks the grammar is reported as malformed.
-
 Exit 0 = every markered task PASS (an unmarkered task is unguarded, PASS). Exit 1 =
 >=1 HOLD. Exit 2 = config error (nothing to check, a vacuous root).
 
@@ -365,9 +359,6 @@ def _read(path):
         raise ConfigError(f"cannot read {shown(path)}: {e.strerror or e}")
 
 
-RULING_STATUSES = ("pending", "landed", "rejected", "superseded")
-
-
 def ruling_id(tok):
     """True for `WR-<10 ASCII digits>` with an optional `-<digits>` suffix."""
     if not tok.startswith("WR-") or len(tok) < 13 or not all(c in DIGITS for c in tok[3:13]):
@@ -376,103 +367,8 @@ def ruling_id(tok):
     return rest == "" or (rest[:1] == "-" and len(rest) > 1 and all(c in DIGITS for c in rest[1:]))
 
 
-def _evidence_path(item):
-    """The path an evidence item names (backticks, a `:line` suffix and an `#anchor` dropped), else None."""
-    item = item.strip()
-    if item.startswith("`"):
-        k = item.find("`", 1)
-        if k <= 1:
-            return None
-        item = item[1:k]
-    elif "`" in item:
-        return None
-    k = item.rfind(":")
-    if k > 0 and all(part and all(c in DIGITS for c in part) for part in item[k + 1:].split("-", 1)):
-        item = item[:k]
-    item = item.split("#", 1)[0].strip()
-    return item if item.strip("./") and not item.startswith("-") else None
-
-
-def parse_ruling_line(line):
-    """A rulings-list line -> dict(id, who, status, text, links, arrow); None for a non-entry line;
-    "MALFORMED" for a line that starts like an entry but breaks the grammar (an entry-like line --
-    `-`, spaces, then `WR` in any case -- that is not exactly `- WR-...`)."""
-    if not line.startswith("- WR-"):
-        return "MALFORMED" if line.startswith("-") and line[1:].lstrip(" \t")[:2].upper() == "WR" else None
-    body = line[2:].rstrip()
-    k = 0
-    while k < len(body) and body[k] not in " \t":
-        k += 1
-    rid, rest = body[:k], body[k:]
-    if not ruling_id(rid) or not rest.startswith(" - "):
-        return "MALFORMED"
-    rest = rest[3:]
-    cut = None
-    for st in RULING_STATUSES:
-        j = rest.find(", " + st + ": ")
-        if j > 0 and (cut is None or j < cut[0]):
-            cut = (j, st)
-    if cut is None:
-        return "MALFORMED"
-    who, status = rest[:cut[0]].strip(), cut[1]
-    text = rest[cut[0] + len(status) + 4:]
-    arrow = None
-    if status in ("landed", "superseded"):
-        j = text.rfind(" -> ")
-        if j >= 0:
-            arrow, text = text[j + 4:].strip(), text[:j]
-        elif "->" in text or "=>" in text or "\u2192" in text:
-            return "MALFORMED"
-    links, t = [], text.rstrip()
-    if t.endswith("]"):
-        depth, j = 0, len(t) - 1
-        while j >= 0:
-            depth += {"]": 1, "[": -1}.get(t[j], 0)
-            if depth == 0:
-                break
-            j -= 1
-        inner = t[j + 1:-1] if j >= 0 else None
-        if inner is None or "[" in inner or "]" in inner:
-            return "MALFORMED"
-        for item in inner.replace(";", ",").split(","):
-            path = _evidence_path(item)
-            if path is None:
-                return "MALFORMED"
-            links.append(path)
-        t = t[:j].rstrip()
-    if not who or not t.strip():
-        return "MALFORMED"
-    return {"id": rid, "who": who, "status": status, "text": t.strip(), "links": links, "arrow": arrow}
-
-
-def load_rulings(paths):
-    """{list_path: [(line_no, entry)]} plus {list_path: [malformed line numbers]} for every list.
-    A list is a file named `rulings.md` whose first bullet line is an entry."""
-    if not paths:
-        raise ConfigError("no rulings list given")
-    entries, broken = [], {}
-    for p in paths:
-        if not os.path.isfile(p):
-            raise ConfigError(f"rulings list not found: {shown(p)}")
-        if os.path.basename(p) != "rulings.md":
-            raise ConfigError(f"not a rulings list (the file is named rulings.md): {shown(p)}")
-        first_bullet = True
-        for n, raw in enumerate(_read(p).split("\n"), 1):
-            line = raw[:-1] if raw.endswith("\r") else raw
-            e = parse_ruling_line(line)
-            if first_bullet and line.startswith("-"):
-                if e is None:
-                    raise ConfigError(f"not a rulings list (its first bullet is not a ruling line): {shown(p)}")
-                first_bullet = False
-            if e == "MALFORMED":
-                broken.setdefault(p, []).append(n)
-            elif e is not None:
-                entries.append((p, n, e))
-    return entries, broken
-
-
 def shown(text, cap=80):
-    """List- or log-derived text as printed: printable ASCII only, capped (builder-authored input)."""
+    """Log-derived text as printed: printable ASCII only, capped (builder-authored input)."""
     return "".join(c if 0x20 <= ord(c) < 0x7f else "?" for c in str(text))[:cap]
 
 

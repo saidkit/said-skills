@@ -55,7 +55,7 @@ report: the Inspect report, derived from the record and the lane's store, never 
   operator (<n> rows)`, as check reads it. Exit 0 nothing owed, 1 something owed.
 debrief-open: before debrief's first edit, on a current feature-review read, opens a window row. debrief-seal: after its
   last edit, moves the sources part to the spec and task log as they now stand and closes the window; a change to any
-  other source refuses (exit 1, nothing written), except a pending ruling marked landed with its home.
+  other source refuses (exit 1, nothing written).
   debrief-window: prints whether the record holds an open window (a read; a refused seal leaves one).
 carry: after a release commit, moves a record to the current store when the commits since the record's store hold only
   version fields and CHANGELOG.md headings. It finds, among the last 20 commits, the one whose store is the record's;
@@ -654,21 +654,6 @@ def closed(root, path):
 WINDOW = "debrief-window: "
 
 
-def _hold_gate():
-    """The shipped hold gate: its ruling-line parser."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("said_hold_gate", os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "review-qa", "hold-gate.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def _ruling_parser():
-    """The shipped ruling-line parser."""
-    return _hold_gate().parse_ruling_line
-
-
 HOST_FIELDS = ("turnOrigin", "entrypoint")  # a turn counts whatever host it came through
 OPEN_CITE, CLOSE_CITE = "<assistant_citations>", "</assistant_citations>"
 
@@ -841,45 +826,12 @@ def close(root, path, row, words, session, date=None):
     return 0, "closed: %s | %s by the operator (session %s)" % (group, row_id, session)
 
 
-def _ruling_lines(text):
-    """Each line of a rulings list: its parsed entry, or the line itself when it is not a well-formed entry."""
-    parse = _ruling_parser()
-    return [(lambda e: e if isinstance(e, dict) else ln)(parse(ln)) for ln in text.split("\n")]
-
-
-def _ruling_hash(items):
+def _list_hash(items):
     return hashlib.sha256(repr(items).encode("utf-8", "surrogateescape")).hexdigest()
 
 
-def _ruling_parts(lines, pending):
-    """(hash without each status and home, hash of the status and home of every entry on a line not in pending)."""
-    body = [ln if isinstance(ln, str) else (ln["id"], ln["who"], ln["text"], tuple(ln["links"])) for ln in lines]
-    held = [(k, e["id"], e["status"], e["arrow"]) for k, e in enumerate(lines)
-            if isinstance(e, dict) and k not in pending]
-    return _ruling_hash(body), _ruling_hash(held)
-
-
-def rulings_shape(text):
-    """What a later rulings_marks_only compares: {rulings, held, pending}, pending being line indexes."""
-    lines = _ruling_lines(text)
-    pending = [k for k, e in enumerate(lines) if isinstance(e, dict) and e["status"] == "pending"]
-    body, held = _ruling_parts(lines, set(pending))
-    return {"rulings": body, "held": held, "pending": pending}
-
-
-def rulings_marks_only(shape, text):
-    """True when text differs from the shaped list only by pending rulings marked landed with a home."""
-    lines = _ruling_lines(text)
-    pending = set(shape["pending"])
-    if _ruling_parts(lines, pending) != (shape["rulings"], shape["held"]):
-        return False
-    return all(isinstance(lines[k], dict) and (lines[k]["status"] == "pending" and not lines[k]["arrow"]
-                                               or lines[k]["status"] == "landed" and bool(lines[k]["arrow"]))
-               for k in pending)
-
-
 def _window_parts(root, path, files):
-    """(digest of every source but this feature's spec, task log and rulings list, that rulings list's text)."""
+    """The digest of every source but this feature's spec, task log and rulings list (an older record lists it)."""
     phys = os.path.realpath(os.path.abspath(root))
     name = re.fullmatch(r"gate-(.+)\.md", os.path.basename(path))
     own = set()
@@ -890,14 +842,7 @@ def _window_parts(root, path, files):
     mine = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(path)), "rulings.md"))
     rulings = [f for f in files if os.path.realpath(os.path.join(phys, f)) == mine]
     rest = [f for f in files if f not in rulings and os.path.normpath(f) not in own]
-    text = ""
-    for f in rulings:
-        try:
-            with open(os.path.join(phys, f), encoding="utf-8-sig", errors="surrogateescape") as fh:
-                text += fh.read()
-        except OSError:
-            text += "\0missing %s\n" % f
-    return sources_digest(root, rest), text
+    return sources_digest(root, rest)
 
 
 def _task_ids(root, path):
@@ -919,16 +864,16 @@ def _task_ids(root, path):
                         ids.append(m.group(1))
     except (OSError, UnicodeDecodeError):
         ids = ["unreadable"]
-    return _ruling_hash(sorted(ids))
+    return _list_hash(sorted(ids))
 
 
 def _window_fields(row):
-    """{sources, tasks, others, rulings, held, pending} of a window row, or None for a row not of that form."""
+    """{sources, tasks, others} of a window row, or None for a row not of that form (an older row's rulings, held and
+    pending fields are read past)."""
     try:
         f = dict(p.split("=", 1) for p in row[len(WINDOW):].split())
-        f["pending"] = [] if f["pending"] == "-" else [int(k) for k in f["pending"].split(",")]
-        return f if all(f.get(k) for k in ("sources", "tasks", "others", "rulings", "held")) else None
-    except (ValueError, KeyError):
+        return f if all(f.get(k) for k in ("sources", "tasks", "others")) else None
+    except ValueError:
         return None
 
 
@@ -937,8 +882,7 @@ def _window_holds(root, path, f):
     src, files = load_sources(path)
     if not src or f["sources"] != src or f["tasks"] != _task_ids(root, path):
         return False
-    others, rulings = _window_parts(root, path, files)
-    return others == f["others"] and rulings_marks_only(f, rulings)
+    return _window_parts(root, path, files) == f["others"]
 
 
 def _open_window(path):
@@ -956,11 +900,7 @@ def debrief_open(root, path):
     if code:
         return 1, text
     src, files = load_sources(path)
-    others, rulings = _window_parts(root, path, files)
-    s = rulings_shape(rulings)
-    row = "%ssources=%s tasks=%s others=%s rulings=%s held=%s pending=%s" % (
-        WINDOW, src, _task_ids(root, path), others, s["rulings"], s["held"],
-        ",".join(str(k) for k in s["pending"]) or "-")
+    row = "%ssources=%s tasks=%s others=%s" % (WINDOW, src, _task_ids(root, path), _window_parts(root, path, files))
     update(path, root, lambda _store, rows, history: (
         [ln for ln in rows if not ln.startswith(WINDOW)] + [row], history))
     return 0, "debrief-open: open"
