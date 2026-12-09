@@ -38,7 +38,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <
 - `review-feature: FAIL recorded (not read again)` -> end with `review-feature: FAIL`.
 - `review-feature: owed (no read: <why>)` -> end with `review-feature: owed: no read: <why>`.
 - `error: <why>` (exit 2) -> end with `review-feature: error: <why>`.
-- `review-feature: ready` -> report its `estimate:` and `read set:` lines to the caller, then Step 2.
+- `review-feature: ready` -> report its `estimate:`, `read set:` and `record check:` lines to the caller (the record check is report only), then Step 2.
 
 ## Step 2 - Spawn the reader
 

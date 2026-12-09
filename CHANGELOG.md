@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Fixed:** `board/record_check.py` also runs the hold gate over a log holding only a retired marker spelling, and a bad usage prints `error: usage: ...`; `impl/close_check.py` names a dirty file whose name starts with two dots.
+- **Changed:** `/said:review-feature` reports the `record check:` lines of a ready `prepare`, and `/said:impl`'s code review takes Phase B's diff from each work tree's start head, a linked docs repo included.
 ## [0.33.0] - 2026-12-09
 
 - **Added:** `board/record_check.py`, a read-only check of a feature's records before a paid read: Covers ids that do not resolve, a Feature Tasks table out of step with the log, a held task with no lift in the principal's words, and a note when local main is behind its remote. `--task <id>` keeps only the findings that name that task. A reader that crashes is an error, never no finding. `/said:review-feature`'s `prepare` prints its lines before the brief, and `/said:impl` Phase C reports its `--task` lines at the close; both report only.

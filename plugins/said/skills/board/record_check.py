@@ -7,7 +7,7 @@ Runs, over the feature the lane's `SAID.feature-spec:`, `SAID.task-log:` and `SA
   covers  `review-qa/covers-read.py` over the task log (with the working dir's `rulings.md` when it exists): each
           `stale-cite: FAIL` line, a backticked or otherwise malformed id included;
   table   `debrief/debrief-rows.py table` over the spec and the task log: each `stale:`, `extra:` or `missing:` line;
-  hold    `review-qa/hold-gate.py check` over the task log, only when it holds a `**Blocked-on question:**` marker:
+  hold    `review-qa/hold-gate.py check` over the task log, only when it holds a hold marker or a retired spelling:
           each held marker (a lift whose words did not come in from outside the agent in the named session included);
   main    the lane repo's local default branch behind its remote: a note, never a finding.
 With --task, only the findings that name that task id are kept (impl's close report on the task's own lines).
@@ -28,7 +28,7 @@ import gate_record  # noqa: E402
 COVERS = os.path.join(SKILLS, "review-qa", "covers-read.py")
 TABLE = os.path.join(SKILLS, "debrief", "debrief-rows.py")
 HOLD = os.path.join(SKILLS, "review-qa", "hold-gate.py")
-MARKER = re.compile(r"(?im)^\*\*blocked-on question:\*\*")
+MARKER = re.compile(r"(?i)\*\*blocked-on (question|decision):\*\*|resolved-by:")  # the retired spellings too
 
 
 class Error(Exception):
@@ -111,7 +111,7 @@ def of_task(found, tid):
 def main(argv):
     opts = dict(zip(argv[1::2], argv[2::2]))
     if len(argv) not in (3, 5) or "--root" not in opts or set(opts) - {"--root", "--task"}:
-        print("usage: record_check.py <feature-id> --root <lane-root> [--task <task-id>]")
+        print("error: usage: record_check.py <feature-id> --root <lane-root> [--task <task-id>]")
         return 2
     try:
         found, notes = check(argv[0], opts["--root"])

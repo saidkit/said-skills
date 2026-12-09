@@ -72,7 +72,7 @@ def dirty(label, path):
         p = parts[i]
         if len(p) > 3:
             rel = os.path.relpath(os.path.join(top, p[3:]), os.path.realpath(path))
-            if not rel.startswith(".."):
+            if rel != ".." and not rel.startswith(".." + os.sep):
                 out.append(rel if label == "." else os.path.join(label, rel))
             if p[0] in "RC":  # a rename carries its old path as the next field
                 i += 1
