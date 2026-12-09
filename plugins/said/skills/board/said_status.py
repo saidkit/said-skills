@@ -1953,10 +1953,9 @@ FR_DEFERRED = "defer to the architect step"  # scope-grill's marker of a deferre
 
 
 def _fr_decision_ids(paths):
-    """The decision ids of the records the brief named: the live rulings of a `rulings.md`, the `Q-<n>` first words
-    of the `## \u00a7D` section of a `scope.md`, the `DL-`/`CL-` first words of any other file (a ledger); fenced lines are
-    skipped and trailing punctuation is not part of an id. Raises ValueError naming a file that is not there, cannot
-    be read, or is a rulings list with a malformed line."""
+    """The decision ids of the records the brief named: the `Q-<n>` first words of the `## \u00a7D` section of a
+    `scope.md`, the `DL-`/`CL-` first words of any other file (a ledger); fenced lines are skipped and trailing
+    punctuation is not part of an id. Raises ValueError naming a file that is not there or cannot be read."""
     if not paths:
         return []
     import importlib.util
@@ -1964,7 +1963,7 @@ def _fr_decision_ids(paths):
         spec = importlib.util.spec_from_file_location(
             "said_covers_read", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "review-qa", "covers-read.py"))
         cr = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cr)  # the review-qa readers of rulings and first words, not a second grammar
+        spec.loader.exec_module(cr)  # the review-qa reader of first words, not a second grammar
     except Exception as e:  # a missing or broken sibling script is an error line, never a traceback
         raise ValueError("cannot load the review-qa record readers: %s" % e)
     ids = []
@@ -1973,38 +1972,32 @@ def _fr_decision_ids(paths):
             raise ValueError("--decisions names no file: %s" % _fr_clean(p, 120))
         name = os.path.basename(p)
         try:
-            if name == "rulings.md":
-                entries, broken = cr.RULINGS.load_rulings([p])
-                if broken:
-                    raise ValueError("%s has a malformed ruling line (line %s)" % (_fr_clean(p, 120), broken[p][0]))
-                new = [e["id"] for _p, _n, e in entries if e["status"] in cr.LIVE_RULING]
-            else:
-                scope, inside, new, fences = name == "scope.md", name != "scope.md", [], cr.Fences()
-                item = None  # [id, text] of the section D item being read: a deferred one is no decision
-                pat = r"Q-[0-9]+" if scope else r"(DL|CL)-[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*"
-                for ln in cr.read_lines(p) + [None]:  # None ends the last item, even inside an unclosed fence
-                    if ln is None:
-                        if item and FR_DEFERRED not in " ".join(item[1].split()).lower():
-                            new.append(item[0])
-                        break
-                    if fences.skip(ln):
-                        continue
-                    head = scope and ln.startswith("## ")
-                    w = cr.first_word(ln).rstrip(".,;:)") if inside and not head else ""
-                    is_id = bool(w) and re.fullmatch(pat, w) is not None
-                    if item and (head or is_id):
-                        if FR_DEFERRED not in " ".join(item[1].split()).lower():
-                            new.append(item[0])
-                        item = None
-                    if head:
-                        inside = bool(FR_SECTION_D.match(ln))
-                    elif is_id and scope:
-                        item = [w, ln]
-                    elif is_id:
-                        new.append(w)
-                    elif item:
-                        item[1] += " " + ln
-        except (cr.ReadError, cr.RULINGS.ConfigError, OSError, UnicodeError) as e:
+            scope, inside, new, fences = name == "scope.md", name != "scope.md", [], cr.Fences()
+            item = None  # [id, text] of the section D item being read: a deferred one is no decision
+            pat = r"Q-[0-9]+" if scope else r"(DL|CL)-[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*"
+            for ln in cr.read_lines(p) + [None]:  # None ends the last item, even inside an unclosed fence
+                if ln is None:
+                    if item and FR_DEFERRED not in " ".join(item[1].split()).lower():
+                        new.append(item[0])
+                    break
+                if fences.skip(ln):
+                    continue
+                head = scope and ln.startswith("## ")
+                w = cr.first_word(ln).rstrip(".,;:)") if inside and not head else ""
+                is_id = bool(w) and re.fullmatch(pat, w) is not None
+                if item and (head or is_id):
+                    if FR_DEFERRED not in " ".join(item[1].split()).lower():
+                        new.append(item[0])
+                    item = None
+                if head:
+                    inside = bool(FR_SECTION_D.match(ln))
+                elif is_id and scope:
+                    item = [w, ln]
+                elif is_id:
+                    new.append(w)
+                elif item:
+                    item[1] += " " + ln
+        except (cr.ReadError, OSError, UnicodeError) as e:
             raise ValueError("cannot read %s: %s" % (_fr_clean(p, 120), e))
         ids += [i for i in new if i not in ids]
     return ids

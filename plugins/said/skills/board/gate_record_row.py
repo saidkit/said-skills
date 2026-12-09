@@ -19,9 +19,8 @@ runs the validator itself (said_status.feature_review_output, the code behind `s
 <workdir>/review-feature-<id>.md (on a doc lane review-doc-editorial-<id>.md) and writes only the `feature-review: ` rows it produced, replacing every earlier
 feature-review row of the record; it takes no rows from a file or stdin, so a row is never typed. With --decisions
 (the decision records the reviewer was briefed with), each decision id of those records needs a row in Covers or
-Uncovered decisions: the live rulings of a `rulings.md`, the `Q-<n>` ids of a `scope.md` section D, the `DL-`/`CL-`
-first words of any other file (a ledger), fenced lines skipped; a missing one is owed, a named file that is not
-there, cannot be read or holds a malformed ruling line an error. It prints the rows
+Uncovered decisions: the `Q-<n>` ids of a `scope.md` section D, the `DL-`/`CL-` first words of any other file (a
+ledger), fenced lines skipped; a missing one is owed, a named file that is not there or cannot be read an error. It prints the rows
 it wrote. Exit 0 written, 1 refused (the validator's owed lines are printed, nothing written), 2 missing arguments or
 a record, lane or validator error (`error: <why>`, nothing written). --sources (the lane-relative files the read was
 briefed with, given by review_feature.py) sets the store's sources part. --past-cap-session and --past-cap-words

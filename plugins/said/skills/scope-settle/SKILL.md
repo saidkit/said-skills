@@ -31,7 +31,7 @@ description: >
 - `section=<heading>`: the heading's text (`#` marks optional, quoted when it holds spaces) whose `- ` lines, up to the next heading of any level, are the questions; an indented line belongs to the item above it; default the one heading that contains `Open questions`; none or several -> end with `scope-settle: stopped: name the section=`. An item is known by its text, the line without its `- `; its number is its position in the round's bulk.
 - `budget=<usd>`: the most the round may spend on paid experiments; absent means none.
 - `grant=<words>`: the caller's autonomy grant, word for word; present means the confirm group is accepted without a wait.
-- `reply=<line> message-id=<id>`: the operator's one-line reply to the last bulk and the id of that message (a ruling id when the caller has one, else the reply's date and time).
+- `reply=<line> message-id=<id>`: the operator's one-line reply to the last bulk and the id of that message (the reply's date and time).
 
 `$SETTLE` stands for the words `python3 -I -B "${CLAUDE_SKILL_DIR}/settle.py"`: write them out in every command, never as a shell variable.
 
