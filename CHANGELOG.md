@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-09
+
 - **Added:** `board/record_check.py`, a read-only check of a feature's records before a paid read: Covers ids that do not resolve, a Feature Tasks table out of step with the log, a held task with no lift in the principal's words, and a note when local main is behind its remote. `--task <id>` keeps only the findings that name that task. A reader that crashes is an error, never no finding. `/said:review-feature`'s `prepare` prints its lines before the brief, and `/said:impl` Phase C reports its `--task` lines at the close; both report only.
 - **Changed:** `/said:impl`'s close check (`impl/close_check.py`) reads a linked docs repo (a `docs/` link into another git repo) as a second work tree, and its start record keeps each tree's HEAD; an older start record still reads.
 - **Changed:** `/said:review-feature`: a recorded FAIL prints a `why:` line, the build FAIL rows going to `/said:add-task` and a fix commit then giving a narrow re-read. The narrow re-read now fires where the docs lie in another repo (ancestry read in the lane repo) and after another writer drops a moved store's rows (the `fr-target:` line keeps the verdict); an older line reads as before.
