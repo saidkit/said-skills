@@ -26,7 +26,7 @@ a record, lane or validator error (`error: <why>`, nothing written). --sources (
 briefed with, given by review_feature.py) sets the store's sources part. --past-cap-session and --past-cap-words
 (together, feature-review only) write `fr-past-cap: <session> | <date> | <words>` beside the rows, the date today:
 the principal's words that let this read through past the cap. The words are checked as `gate_record.py close` checks
-them; words the operator did not type in that session are refused (exit 1, nothing written). The row goes with the
+them; words that did not come in from outside the agent in that session are refused (exit 1, nothing written). The row goes with the
 feature-review rows: a new filing replaces it.
 """
 import argparse, os, re, subprocess, sys

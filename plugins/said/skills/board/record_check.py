@@ -8,7 +8,7 @@ Runs, over the feature the lane's `SAID.feature-spec:`, `SAID.task-log:` and `SA
           `stale-cite: FAIL` line, a backticked or otherwise malformed id included;
   table   `debrief/debrief-rows.py table` over the spec and the task log: each `stale:`, `extra:` or `missing:` line;
   hold    `review-qa/hold-gate.py check` over the task log, only when it holds a `**Blocked-on question:**` marker:
-          each held marker (a lift whose words the operator did not type in the named session included);
+          each held marker (a lift whose words did not come in from outside the agent in the named session included);
   main    the lane repo's local default branch behind its remote: a note, never a finding.
 With --task, only the findings that name that task id are kept (impl's close report on the task's own lines).
 Prints one `record check: <check>: <line>` per finding, `record check: note: <line>` per note, then

@@ -63,7 +63,7 @@ The last line of every run is one of:
 
 - `review-feature: current` or `review-feature: PASS, not-read=<N>`: the caller goes on to `/said:review-qa <id>` and reports `not-read=<N>`.
 - `review-feature: FAIL` or `review-feature: FAIL, not-read=<N>`: Inspect does not start; the caller sends each build FAIL row of the gate record to `/said:add-task <id>`.
-- `review-feature: FAIL` with a build FAIL row of the `Earned rules` group for a past process miss no task can repair: on the operator's own words naming the rule, never on a grant, run `python3 ${CLAUDE_SKILL_DIR}/../board/gate_record.py close --root <lane-root> --record <SAID.working:>/gate-<id>.md --row 'Earned rules | <rule id>' --words '<the operator's words>' --session <session id>` in place of a task. `closed: ...` -> the row is a leak the round names; `refused: <why>` -> the row goes to `/said:add-task <id>`.
+- `review-feature: FAIL` with a build FAIL row of the `Earned rules` group for a past process miss no task can repair: on the principal's own words naming the rule, never on a grant, run `python3 ${CLAUDE_SKILL_DIR}/../board/gate_record.py close --root <lane-root> --record <SAID.working:>/gate-<id>.md --row 'Earned rules | <rule id>' --words '<the principal's words>' --session <session id>` in place of a task. `closed: ...` -> the row is a leak the round names; `refused: <why>` -> the row goes to `/said:add-task <id>`.
 - `review-feature: owed: <why>` or `review-feature: error: <why>`: the caller stops. On `owed: record-class:` or `owed: no read: a record-class FAIL` it reports the rows and opens no task: the read runs again after the record is repaired, and at `FAIL reads on this store: 2` the rows go to the operator.
 
 ## Headless form

@@ -4,9 +4,9 @@
 A task may wait on an operator question by carrying a `**Blocked-on question:** <id>`
 marker (a peer of `**Status:**` / `**Priority:**`, authored write-once). While the
 question is open the task is held. The hold is lifted by an append-only record in the
-task log's `## Lifted holds` section that cites the operator's answer, the held id being the question:
+task log's `## Lifted holds` section that cites the principal's answer, the held id being the question:
 
-  - <id> lifted-by: session <session id> -- "<the operator's words>" -- <date> [supersedes: <prior>]
+  - <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]
 
 This gate verifies the STRUCTURAL attribution predicate as DATA -- never a
 free-form prose judgement. For each marker it returns PASS iff:
@@ -403,7 +403,7 @@ class Verdict:
         return head + (f" (question {shown(self.qid, 40)}): {reason}" if self.qid else f": {reason}")
 
 
-FORMS = ('a lift is `- <id> lifted-by: session <session id> -- "<the operator\'s words>" -- <date>`; '
+FORMS = ('a lift is `- <id> lifted-by: session <session id> -- "<the principal\'s words>" -- <date>`; '
          'a line written before it reads `user@WR-<seconds>` in place of the session')
 
 
