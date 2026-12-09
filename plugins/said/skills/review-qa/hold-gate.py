@@ -15,6 +15,8 @@ free-form prose judgement. For each marker it returns PASS iff:
   2. its words, one line of at least 12 characters, sit in a turn that came in from outside the
      agent in the named session, found by its id in any project folder of the transcript store
      (the gate record's check of the principal's words, the one the close of a row uses);
+     a Done task closed on or before the log's latest `## Debrief close (<date>)` footer, whose
+     session is no longer in the store, has its lift read on its form, a round having read it;
   3. the lift date is a real calendar date and, on a Done task (state word in any letter case),
      not after the close (the task's own first `**Status:**` date, which must be a calendar
      date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier lift.
@@ -407,8 +409,8 @@ FORMS = ('a lift is `- <id> lifted-by: session <session id> -- "<the principal\'
          'a line written before it reads `user@WR-<seconds>` in place of the session')
 
 
-def _words_check():
-    """The gate record's check of the operator's words, loaded from the sibling board skill."""
+def _gate_record():
+    """The gate record module of the sibling board skill."""
     import importlib.util
     board = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board")
     if board not in sys.path:
@@ -416,11 +418,52 @@ def _words_check():
     spec = importlib.util.spec_from_file_location("said_gate_record", os.path.join(board, "gate_record.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.operator_words
+    return mod
 
 
-def judge_marker(task_name, task_status, qid, records, root):
-    """PASS/HOLD for one marker -- the structural predicate only."""
+def _words_check():
+    """The gate record's check of the operator's words."""
+    return _gate_record().operator_words
+
+
+def _session_gone(root, session):
+    """True when the transcript store exists and no path of the session is in it (a link or a folder counts as present)."""
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    if not os.path.isdir(os.path.join(base, "projects")):
+        return False
+    files = _gate_record()._session_files(os.path.realpath(os.path.abspath(root)), session)
+    return not any(os.path.exists(f) or os.path.islink(f) for f in files)
+
+
+def _first_date(text):
+    """The first calendar `YYYY-MM-DD` in `text` with no digit on either side, else None."""
+    for i in range(len(text) - 9):
+        tok = text[i:i + 10]
+        if calendar_date(tok) and not text[i - 1:i].isdigit() and not text[i + 10:i + 11].isdigit():
+            return tok
+    return None
+
+
+def debrief_closed(text):
+    """The latest date of the task log's `## Debrief close` footers (the first date in each heading), or None.
+    Lines are split as the log reader splits them; a fenced block is skipped."""
+    last, fence = None, False
+    for line in text.split("\n"):
+        line = line[:-1] if line.endswith("\r") else line
+        mark = line.lstrip()[:3]
+        if mark in ("```", "~~~") and (not fence or fence == mark):
+            fence = False if fence else mark
+            continue
+        head = None if fence else heading2(line)
+        if head is not None and head.casefold().startswith("debrief close"):
+            day = _first_date(head[len("debrief close"):])
+            if day:
+                last = max(last or day, day)
+    return last
+
+
+def judge_marker(task_name, task_status, qid, records, root, closed=None):
+    """PASS/HOLD for one marker -- the structural predicate only. `closed`: the date of the log's latest debrief close."""
     recs = [r for r in records if r["id"] == qid]
     if not recs:
         return Verdict("HOLD", task_name, qid, "no well-formed `## Lifted holds` record for it -- " + FORMS)
@@ -455,8 +498,13 @@ def judge_marker(task_name, task_status, qid, records, root):
     if r["session"]:
         try:
             bad = _words_check()(root, r["quote"], r["session"])
+            gone = bool(bad and done and closed and status_day <= closed and bad[1].startswith("not words from outside")
+                        and _session_gone(root, r["session"]))
         except Exception as e:  # a check that cannot run is a configuration error, never a verdict
             raise ConfigError("the check of the operator's words could not run: %s" % shown(repr(e), 120))
+        if gone:
+            return Verdict("PASS", task_name, qid, f"a lift the round read before the debrief close ({form}, "
+                           f"{r['date']}; the session has left the transcript store)")
         if bad:
             return Verdict("HOLD", task_name, qid, "the lift's words: " + bad[1])
     return Verdict("PASS", task_name, qid, f"operator-attributed ({form}, {r['date']})")
@@ -488,6 +536,7 @@ def judge_file(path, root):
     A retired spelling anywhere in the log HOLDs (no exemption by status or date)."""
     text = _read(path)
     tasks, records = parse_log(text)
+    closed = debrief_closed(text)
     verdicts = [Verdict("HOLD", f"{path}:{n}", None, f"{kind} `{shown(detail, 40)}`: {RENAME}")
                 for n, kind, detail in old_spellings(text)]
     for n, kind, line in stray_markers(text):
@@ -506,7 +555,7 @@ def judge_file(path, root):
                 verdicts.append(Verdict("HOLD", f"{path}:{name}", rest or "(empty)",
                                         "malformed `Blocked-on question` marker -- expected a bare `<id>`"))
                 continue
-            verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, root))
+            verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, root, closed))
     if not verdicts:
         verdicts.append(Verdict("PASS", path, None, "no `Blocked-on question` marker -- unguarded"))
     return verdicts

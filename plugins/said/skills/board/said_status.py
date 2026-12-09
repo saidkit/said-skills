@@ -605,6 +605,7 @@ def waiting_on_question(tasks_paths, root=None):
         if stray:
             return "question ? (malformed marker: %s)" % _shown_id(stray[0][2].strip())
         tasks, records = gate.parse_log(txt)
+        closed = gate.debrief_closed(txt)
         for name, lines in tasks:
             found, _date = gate.markers_of(lines)
             status = gate.task_status_of(lines)
@@ -616,7 +617,7 @@ def waiting_on_question(tasks_paths, root=None):
                     done = (status[0] or "").casefold() == "done"
                     return "question " + qid + (" (closed without a lift)" if done else "")
                 try:  # one unreadable store shows that lift unverified; it never takes the board down
-                    verdict = gate.judge_marker(name, status, rest, records, root or os.getcwd())
+                    verdict = gate.judge_marker(name, status, rest, records, root or os.getcwd(), closed)
                 except Exception as err:
                     return "question %s (lift unverified: %s)" % (qid, type(err).__name__)
                 if verdict.state != "PASS":
