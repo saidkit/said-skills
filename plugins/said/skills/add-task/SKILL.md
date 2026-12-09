@@ -22,6 +22,13 @@ description: >
 
 # Feature Add Task — Act, the Architect step: Append a Task
 
+## Contract
+
+1. **Append-only, one writer.** Append a task entry, a fast-track block or its `closed:` line to an existing tasks log; never modify, reorder or gap-fill an existing task. Run in the main context only; a task found in a subagent or an arm returns as an owed item.
+2. **The template is the section list.** Only the sections of `docs/features/template-tasks.md`; no step-lists in Approach; `Refs:` holds only the ADR, UX-spec or spec paths the task creates or edits.
+3. **Classify, never write the spec.** Step 3 flags a Gap or a Contradicts and stops with the `/said:architect` redirect; this skill writes the tasks log only.
+4. **Never implement.** The run ends at the append; `/said:impl` is the operator's separate call.
+
 This skill appends a new task entry to an existing `<feature>.tasks.md` file. It exists because tasks routinely surface mid-implementation — bugs caught at runtime, scope-creep additions, follow-ups from close-of-task leak scans — and the discipline for authoring them deserves enforcement (template-tasks.md authoring rules, no step-lists in Approach, code samples only when load-bearing, condensed Refs discipline). Manual append-only editing technically works, but loses the enforcement.
 
 This skill is the **add** half of Act's task lifecycle. The **execute** half (implementing a task per the impl step's close-of-task review discipline) is `/said:impl` — invoked separately by the operator once the task is in the backlog.

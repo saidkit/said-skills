@@ -13,6 +13,14 @@ description: >
 
 # Feature Architect — Act, the Architect step: Spec + Tasks Authoring
 
+## Contract
+
+1. **Initial authoring only.** Writes a feature spec and its tasks log from a `scope.md`, as two files; adding a task to an existing feature is `/said:add-task`, propagating new info is a surgical edit (When this fires).
+2. **Scope must be settled.** Section D empty, or resolved with an operator-attributed record (Step 0 #2, cite-and-verify); otherwise BLOCK.
+3. **The spec is a recreation contract.** It says WHAT, in the sections of `docs/features/template.md`, in order; the recreation-contract self-test gates the write; HOW goes to the tasks log.
+4. **The operator owns the clarifying answers.** AC form, story type and granularity are never resolved silently.
+5. **Never implement.** The run ends at spec + tasks; `/said:impl` is the operator's separate call.
+
 This skill turns Scope's refined `scope.md` into the two artifacts the rest of Act (`/said:impl`) consumes: a feature spec at `docs/features/<feature>.md` and an append-only tasks log at `docs/features/<feature>.tasks.md`. Scope is the input boundary (read `said:scope-grill` / `said:scope-refine` outputs); the impl step is the output boundary (`/said:impl` consumes what this skill writes).
 
 The skill itself is the orchestrator — there is NO separate agent. You — the main agent — drive three sequential passes (**gather** -> **author** -> **plan**) within ONE invocation.
