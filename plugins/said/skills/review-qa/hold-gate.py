@@ -19,8 +19,8 @@ free-form prose judgement. For each marker it returns PASS iff:
      not after the close (the task's own first `**Status:**` date, which must be a calendar
      date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier lift.
 A record written before this form, `- <id> lifted-by: user@WR-<seconds> -- "<quote>" -- <date>`,
-is read as a recorded lift on its form: the fixed role word `user`, a ruling id, a non-empty quote
-and the date rule above; no rulings list is read. A record of neither form HOLDs, naming both;
+is read as a recorded lift on its form: the fixed role word `user`, an old record id, a non-empty quote
+and the date rule above. A record of neither form HOLDs, naming both;
 an actor in the deny-list (grant, standing-autonomy, default, assistant, subagent, arm) is exactly
 the blanket-grant self-default this gate exists to catch.
 Otherwise HOLD.
@@ -34,7 +34,7 @@ classified on its own (a trailing CR is dropped):
     after the label makes the marker malformed (HOLD, never unguarded);
   - the status date: a `**Status:**` line whose first `(` opens `YYYY-MM-DD)`;
   - a record: `- `, the id, ` lifted-by: `, then `session` and a session id, or an actor with
-    optionally `@` and a ruling id, ` -- `, a double-quoted quote with no `"` inside, ` -- `, a
+    optionally `@` and an old record id (`WR-<10 ASCII digits>`), ` -- `, a double-quoted quote with no `"` inside, ` -- `, a
     `YYYY-MM-DD` date, optionally ` [supersedes: <prior>]`. Runs of spaces between parts are allowed.
 
 Exit 0 = every markered task PASS (an unmarkered task is unguarded, PASS). Exit 1 =
@@ -359,7 +359,7 @@ def _read(path):
         raise ConfigError(f"cannot read {shown(path)}: {e.strerror or e}")
 
 
-def ruling_id(tok):
+def old_record_id(tok):
     """True for `WR-<10 ASCII digits>` with an optional `-<digits>` suffix."""
     if not tok.startswith("WR-") or len(tok) < 13 or not all(c in DIGITS for c in tok[3:13]):
         return False
@@ -428,11 +428,11 @@ def judge_marker(task_name, task_status, qid, records, root):
     actor = r["actor"]
     if r["session"]:
         form = "the operator's words in session %s" % shown(r["session"], 60)
-    elif actor == "user" and r["turn"] and ruling_id(r["turn"]):  # an old line: a recorded lift on its form
+    elif actor == "user" and r["turn"] and old_record_id(r["turn"]):  # an old line: a recorded lift on its form
         if (task_status[0] or "").casefold() != "done":  # the gate runs before the close: an open task needs the session form
             return Verdict("HOLD", task_name, qid, "a line of the old form lifts only a task closed before it; "
                            "lift an open task with the operator's words -- " + FORMS)
-        form = "a recorded lift on its old form (ruling %s)" % r["turn"]
+        form = "a recorded lift on its old form (record %s)" % r["turn"]
     elif actor.lower() in DENY:
         return Verdict("HOLD", task_name, qid,
                        f"lifted-by actor '{actor}' is a self-default basis, not the operator -- {FORMS}")

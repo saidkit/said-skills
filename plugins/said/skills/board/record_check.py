@@ -49,9 +49,9 @@ def run(script, args):
 
 def covers(root, log, working):
     args = ["--task-file", log, "--root", root, "--working", working]
-    rulings = os.path.join(working, "rulings.md")
-    if os.path.isfile(rulings):
-        args += ["--rulings", rulings]
+    record = os.path.join(working, "rulings.md")
+    if os.path.isfile(record):
+        args += ["--rulings", record]
     code, out = run(COVERS, args)
     if code == 2:
         raise Error("covers-read: %s" % out.strip().split("\n")[-1])

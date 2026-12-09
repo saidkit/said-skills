@@ -216,7 +216,7 @@ Insert a `---` separator before the new task block (matching the calibration tar
 
 ## Fast-track runs
 
-A fast-track run defers a named set of tasks' per-task gates (review-ux, the code review, review-qa, accept) to one close over the set. Its switch is a recorded, operator-confirmed skip of per-task gates, the same class `debrief` records as a Gate-skip line: the block records the operator's words; there is no transcript check and no ruling lookup. Both forms run in the main context only, like every write to the log. Of the preflight, the fast-track forms run Step 0 items 1-3 and 5 (feature id, tasks file, companion spec, and item 5's read of the log in full, without its task-id computation); they parse no other flag and read no lane registry. Task ids given to the open form are normalized to UPPERCASE, as the feature id is.
+A fast-track run defers a named set of tasks' per-task gates (review-ux, the code review, review-qa, accept) to one close over the set. Its switch is a recorded, operator-confirmed skip of per-task gates, the same class `debrief` records as a Gate-skip line: the block records the operator's words; there is no transcript check. Both forms run in the main context only, like every write to the log. Of the preflight, the fast-track forms run Step 0 items 1-3 and 5 (feature id, tasks file, companion spec, and item 5's read of the log in full, without its task-id computation); they parse no other flag and read no lane registry. Task ids given to the open form are normalized to UPPERCASE, as the feature id is.
 
 **Open: `fast-track "<task ids>"`.** Skip Steps 1-3 (no task entry is authored). Append, after a `---` separator:
 
@@ -224,12 +224,12 @@ A fast-track run defers a named set of tasks' per-task gates (review-ux, the cod
 ## Fast-track F01
 feature: PROJ-01
 opened: 2026-01-15, HEAD 1a2b3c4
-operator: "fast-track 03 and 04, one close for both" (2026-01-15; ruling WR-1790160000)
+operator: "fast-track 03 and 04, one close for both" (2026-01-15)
 tasks: PROJ-01-03, PROJ-01-04
 closed:
 ```
 
-- The fields are `feature:`, `opened:`, `operator:`, `tasks:` and `closed:`, in that order. `opened:` is the date and the HEAD the run opened on (`<date>, HEAD <sha>`, read with `git rev-parse --short HEAD`; the sha is the base the run's code review diffs from). There is no `dirty` at open: work already uncommitted at open falls inside the run's diff and is reviewed with it. When HEAD cannot be read (not a git tree, no commit yet), refuse the open and write nothing. `operator:` is the operator's words quoted with their date, typed in any session and relayed verbatim; append `; ruling <id>` only when a ruling id exists. `closed:` is empty at open.
+- The fields are `feature:`, `opened:`, `operator:`, `tasks:` and `closed:`, in that order. `opened:` is the date and the HEAD the run opened on (`<date>, HEAD <sha>`, read with `git rev-parse --short HEAD`; the sha is the base the run's code review diffs from). There is no `dirty` at open: work already uncommitted at open falls inside the run's diff and is reviewed with it. When HEAD cannot be read (not a git tree, no commit yet), refuse the open and write nothing. `operator:` is the operator's words quoted with their date, typed in any session and relayed verbatim. `closed:` is empty at open.
 - Run ids are `F01`, `F02` per feature: next = the highest `## Fast-track F<NN>` in the log + 1, two digits, never gap-filled.
 - Refuse, write nothing and name the reason when: a run of the feature is already open (a block with an empty `closed:`); an id is already listed in a run (its `tasks:` line or a task's `**Fast-track:**` field); an id has no `## <id>:` heading in the log; an id is already at `Status: Done`. An id listed in a closed run is never listed again: work on it after its close is a new task.
 - Only the operator's words open a run. A worker or subagent proposes a run in one line and opens nothing. Off is never implied by a count or by every task being Done: a run ends only with its close.

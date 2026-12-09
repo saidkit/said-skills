@@ -831,7 +831,7 @@ def _list_hash(items):
 
 
 def _window_parts(root, path, files):
-    """The digest of every source but this feature's spec, task log and rulings list (an older record lists it)."""
+    """The digest of every source but this feature's spec, task log and the `rulings.md` an older record lists."""
     phys = os.path.realpath(os.path.abspath(root))
     name = re.fullmatch(r"gate-(.+)\.md", os.path.basename(path))
     own = set()
@@ -840,8 +840,8 @@ def _window_parts(root, path, files):
         if name and shape:
             own.add(os.path.normpath(shape.replace("<id>", name.group(1))))
     mine = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(path)), "rulings.md"))
-    rulings = [f for f in files if os.path.realpath(os.path.join(phys, f)) == mine]
-    rest = [f for f in files if f not in rulings and os.path.normpath(f) not in own]
+    older = [f for f in files if os.path.realpath(os.path.join(phys, f)) == mine]
+    rest = [f for f in files if f not in older and os.path.normpath(f) not in own]
     return sources_digest(root, rest)
 
 
@@ -868,8 +868,8 @@ def _task_ids(root, path):
 
 
 def _window_fields(row):
-    """{sources, tasks, others} of a window row, or None for a row not of that form (an older row's rulings, held and
-    pending fields are read past)."""
+    """{sources, tasks, others} of a window row, or None for a row not of that form (the extra fields of an older row
+    are read past)."""
     try:
         f = dict(p.split("=", 1) for p in row[len(WINDOW):].split())
         return f if all(f.get(k) for k in ("sources", "tasks", "others")) else None
