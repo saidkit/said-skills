@@ -42,8 +42,8 @@ def lane_path(root, key, fid):
     return os.path.normpath(os.path.join(root, value.replace("<id>", fid)))
 
 
-def run(script, args):
-    r = subprocess.run([sys.executable, "-I", script] + args, capture_output=True, text=True)
+def run(script, args, cwd=None):
+    r = subprocess.run([sys.executable, "-I", script] + args, capture_output=True, text=True, cwd=cwd)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -53,23 +53,26 @@ def covers(root, log, working):
     if os.path.isfile(record):
         args += ["--rulings", record]
     code, out = run(COVERS, args)
-    if code == 2:
+    got = [ln[len("stale-cite: FAIL "):] for ln in out.split("\n") if ln.startswith("stale-cite: FAIL ")]
+    if code not in (0, 1) or (code == 1 and not got):  # a crash exits 1 too
         raise Error("covers-read: %s" % out.strip().split("\n")[-1])
-    return [ln[len("stale-cite: FAIL "):] for ln in out.split("\n") if ln.startswith("stale-cite: FAIL ")]
+    return got
 
 
 def table(spec, log):
     code, out = run(TABLE, ["table", spec, log])
-    if code == 2:
+    got = [ln for ln in out.split("\n") if ln.startswith(("stale: ", "extra: ", "missing: "))]
+    if code not in (0, 1) or (code == 1 and not got):  # a crash exits 1 too
         raise Error("debrief-rows table: %s" % out.strip().split("\n")[-1])
-    return [ln for ln in out.split("\n") if ln.startswith(("stale: ", "extra: ", "missing: "))]
+    return got
 
 
 def hold(root, log):
     with open(log, encoding="utf-8", errors="replace") as fh:
         if not MARKER.search(fh.read()):
             return []
-    code, out = run(HOLD, ["check", "--tasks", log, "--root", root])
+    # a log path relative to the root keeps the task id inside the gate's 160-character label
+    code, out = run(HOLD, ["check", "--tasks", os.path.relpath(log, root), "--root", root], cwd=root)
     if code not in (0, 1) or (code == 1 and not any(ln.startswith("HOLD, ") for ln in out.split("\n"))):
         raise Error("hold-gate: %s" % out.strip().split("\n")[-1])
     return [ln.strip()[len("[HOLD] "):] for ln in out.split("\n") if ln.strip().startswith("[HOLD] ")]
