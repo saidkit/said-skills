@@ -19,10 +19,12 @@ free-form prose judgement. For each marker it returns PASS iff:
      session is no longer in the store, has its lift read on its form, a round having read it;
   3. the lift date is a real calendar date and, on a Done task (state word in any letter case),
      not after the close (the task's own first `**Status:**` date, which must be a calendar
-     date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier lift.
+     date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier
+     lift of the session form.
 A record written before this form, `- <id> lifted-by: user@WR-<seconds> -- "<quote>" -- <date>`,
-is read as a recorded lift on its form: the fixed role word `user`, an old record id, a non-empty quote
-and the date rule above. A record of neither form HOLDs, naming both;
+is read as a recorded lift on its form on a Done task only: the fixed role word `user`, an old
+record id, a non-empty quote and the date rule above; on an open task it HOLDs, the gate running
+before the close. A record of neither form HOLDs, naming both;
 an actor in the deny-list (grant, standing-autonomy, default, assistant, subagent, arm) is exactly
 the blanket-grant self-default this gate exists to catch.
 Otherwise HOLD.
