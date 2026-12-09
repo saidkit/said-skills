@@ -66,7 +66,8 @@ carry: after a release commit, moves a record to the current store when the comm
   `refused: <why>` (exit 1, nothing written) otherwise.
 close: the operator's close of one build FAIL row of the current feature-review read, for a past process miss no task
   can repair: writes `fr-closed: <group> | <id> | <session> | <date> | <words>` beside the reviewer's row, which stays
-  as written (`closed: <group> | <id> by the operator (session <session>)`, exit 0). Only an `Earned rules` row closes.
+  as written (`closed: <group> | <id> by the operator (session <session>)`, exit 0). Only an `Earned rules` row closes, a build FAIL row or one of the record
+  class.
   The words are the principal's, one line, as given; the session is the id of the session they came in, and the
   words, whitespace folded, must sit in a turn that came in from outside the agent (a turn the operator typed, or a
   message another session or thread sent, at a turn's end or mid-turn; never the agent's own subagent) in
@@ -74,7 +75,7 @@ close: the operator's close of one build FAIL row of the current feature-review 
   else ~/.claude); no other record is read. Refused (exit 1, nothing written): no words or session, words holding a
   line break, a session that is not an id (letters, digits, dashes), words shorter than 12 characters, words that did
   not come in from outside the agent in that session, a doc lane, a lane whose Inspect run holds the lock, a record not at the current store, no FAIL read or its
-  sources moved, another group, a row that is not a build FAIL row, a row already closed. `fr-closed:` rows go with the feature-review
+  sources moved, another group, a row that is neither a build FAIL row nor of the record class, a row already closed. `fr-closed:` rows go with the feature-review
   rows: dropped when the sources move and by a new filing, kept by carry. The date is --date, else today.
   An `fr-past-cap:` row, written by the feature-review writer with the read it lets through past the cap, goes the
   same way.
@@ -196,6 +197,17 @@ def fr_build_pairs(rows):
     return out
 
 
+def fr_rule_record_pairs(rows):
+    """(group, id) of each Earned rules FAIL row of the record class: a past process miss the close also takes."""
+    ids = set(fr_class_rows(rows))
+    out = []
+    for ln in rows:
+        cells = ln[len("feature-review: "):].split(" | ") if ln.startswith("feature-review: ") else []
+        if len(cells) == 4 and cells[0] == "Earned rules" and cells[2] == "FAIL" and cells[1] in ids:
+            out.append((cells[0], cells[1]))
+    return out
+
+
 def fr_closed_pairs(rows):
     """(group, id) of each `fr-closed:` row."""
     out = []
@@ -208,13 +220,13 @@ def fr_closed_pairs(rows):
 
 def fr_closed_count(rows):
     """The number of closed rows when the read is FAIL, every build FAIL row has its `fr-closed:` row and no FAIL row
-    is of the record class; 0 otherwise."""
+    is of the record class outside Earned rules; 0 otherwise."""
     if not any(ln.startswith("feature-review: verdict | FAIL | ") for ln in rows):
         return 0
     mine = [ln for ln in rows if ln.startswith("feature-review: ")]
     fails = [ln for ln in mine if " | FAIL | " in ln and not ln.startswith("feature-review: verdict")]
-    build = fr_build_pairs(mine)
-    if not build or fr_class_rows(fails) or not set(build) <= set(fr_closed_pairs(rows)):
+    build = fr_build_pairs(mine) + fr_rule_record_pairs(mine)
+    if not build or len(fr_class_rows(fails)) != len(fr_rule_record_pairs(mine)) or not set(build) <= set(fr_closed_pairs(rows)):
         return 0
     return len(build)
 
@@ -814,7 +826,7 @@ def close(root, path, row, words, session, date=None):
             raise Refused("no FAIL feature-review read is current on the record")
         if group != "Earned rules":
             raise Refused("only an Earned rules row closes; a %s row is build work" % group)
-        if (group, row_id) not in fr_build_pairs(mine):
+        if (group, row_id) not in fr_build_pairs(mine) + fr_rule_record_pairs(mine):
             raise Refused("%s | %s is not a build FAIL row of the current read" % (group, row_id))
         if (group, row_id) in fr_closed_pairs(rows):
             raise Refused("%s | %s is already closed" % (group, row_id))
