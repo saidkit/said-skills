@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-10
+
 - **Fixed:** `board/record_check.py` also runs the hold gate over a log holding only a retired marker spelling, and a bad usage prints `error: usage: ...`; `impl/close_check.py` names a dirty file whose name starts with two dots.
 - **Changed:** `/said:review-feature` reports the `record check:` lines of a ready `prepare`, and `/said:impl`'s code review takes Phase B's diff from each work tree's start head, a linked docs repo included, with the untracked files the task added, and `git diff HEAD` when no start record is kept.
 
