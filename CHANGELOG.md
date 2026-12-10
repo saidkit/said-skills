@@ -5,6 +5,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 ## [Unreleased]
 
 - **Fixed:** `debrief/debrief-rows.py table` reads a task whose block carries a level-1 line (such as the task template's `# project-canonical shape ...` line) before its Status, so the task is no longer reported as missing from the log; only a level-2 heading ends a task.
+- **Changed:** `/said:add-task`'s task template carries no `# project-canonical shape ...` line under the task heading; markdown read it as a level-1 heading in every task log it was copied into.
 
 ## [0.33.1] - 2026-12-10
 
