@@ -455,8 +455,10 @@ def log_statuses(log):
     md = _board("md_blocks")
     out, cur = {}, None
     for b in md.walk(md.parse(read_text(log).splitlines())):
-        if b.kind == "heading" and b.level <= 2:
-            head = b.text.split(":", 1)[0] if b.level == 2 and ":" in b.text else ""
+        if b.kind == "heading" and b.level == 1:
+            continue  # a level-1 line inside a task does not end it
+        if b.kind == "heading" and b.level == 2:
+            head = b.text.split(":", 1)[0] if ":" in b.text else ""
             cur = head if head and " " not in head else None
             continue
         if cur and b.kind == "para":

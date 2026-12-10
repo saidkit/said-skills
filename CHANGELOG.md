@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Fixed:** `debrief/debrief-rows.py table` reads a task whose block carries a level-1 line (such as the task template's `# project-canonical shape ...` line) before its Status, so the task is no longer reported as missing from the log; only a level-2 heading ends a task.
+
 ## [0.33.1] - 2026-12-10
 
 - **Fixed:** `board/record_check.py` also runs the hold gate over a log holding only a retired marker spelling, and a bad usage prints `error: usage: ...`; `impl/close_check.py` names a dirty file whose name starts with two dots.
