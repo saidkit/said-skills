@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Changed:** `/said:review-feature` reads a docs root that is a git repo of its own: `prepare` takes `--docs-base <rev>` (else derives the docs base from the first docs commit that adds the feature's spec or working dir), puts the docs diff in the brief, the estimate and the `read set:` line, owes the read on an uncommitted docs change outside the working root and the task log, and counts the docs diff in the feature-review store; `file` takes the same option.
+
 ## [0.33.2] - 2026-12-11
 
 - **Fixed:** `debrief/debrief-rows.py table` reads a task whose block carries a level-1 line (such as the task template's `# project-canonical shape ...` line) before its Status, so the task is no longer reported as missing from the log; only a level-2 heading ends a task.

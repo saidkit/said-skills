@@ -602,6 +602,55 @@ def lane_leave(scope):
     return lambda rel: any(rel == x or rel.startswith(x + os.sep) for x in scope)
 
 
+DOCS_TOKEN = "docs-diff:"
+DOCS_DIFF = ("-c", "diff.renames=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "diff",
+             "--no-ext-diff", "--no-textconv", "--no-color")  # the same bytes under any git config
+
+
+def docs_repo(phys):
+    """The physical docs root when the lane's SAID.docs-root: is a git repo other than the lane repo, else None."""
+    phys = os.path.realpath(os.path.abspath(phys))
+    value = (lane_key(phys, "docs-root") or "").strip().strip("`'\"")
+    if not value:
+        return None
+    path = os.path.realpath(os.path.join(phys, value))
+    if not os.path.isdir(path):
+        return None
+    top = git_top(path)
+    return path if top and top != git_top(phys) else None
+
+
+def docs_rel(phys, docs, key, fid):
+    """The docs-relative path of a lane path key (`<id>` filled, the working key cut at its `<`), or None outside docs."""
+    value = (lane_key(phys, key) or "").strip().strip("`'\"")
+    if not value:
+        return None
+    value = value.split("<", 1)[0] if key == "working" else value.replace("<id>", fid)
+    full = os.path.realpath(os.path.join(phys, value))
+    return os.path.relpath(full, docs) if inside(full, docs) and full != docs else None
+
+
+def docs_pathspec(phys, docs, fid):
+    """The docs diff's pathspec: the docs root minus the SAID.working: root and the feature's own task log."""
+    out = ["."]
+    for key in ("working", "task-log"):
+        rel = docs_rel(phys, docs, key, fid)
+        if rel:
+            out.append(":(exclude,literal)%s" % rel.rstrip(os.sep))
+    return out
+
+
+def docs_digest(phys, token):
+    """sha256 of the docs diff a `docs-diff:<base>:<feature id>` source names, at the docs repo's HEAD."""
+    base, _, fid = token[len(DOCS_TOKEN):].partition(":")
+    docs = docs_repo(phys)
+    if not docs or not base or not fid:
+        return "missing"
+    r = subprocess.run(["git", "-C", docs, *DOCS_DIFF, "%s..HEAD" % base, "--relative", "--"] + docs_pathspec(phys, docs, fid),
+                       capture_output=True)
+    return hashlib.sha256(r.stdout).hexdigest() if r.returncode == 0 else "missing"
+
+
 def sources_digest(root, files):
     """sha256 over each source file's lane-relative path and bytes: a feature spec or task log without debrief's
     sections, the lane CLAUDE.md by its `## Lane` and `## Earned rules` sections; an unreadable file counts as missing."""
@@ -609,6 +658,9 @@ def sources_digest(root, files):
     is_feature = feature_file(phys)
     entries = []
     for f in files:
+        if f.startswith(DOCS_TOKEN):
+            entries.append("%s\0%s\n" % (f, docs_digest(phys, f)))
+            continue
         try:
             with open(os.path.join(phys, f), "rb") as fh:
                 data = fh.read()
@@ -853,7 +905,8 @@ def _window_parts(root, path, files):
             own.add(os.path.normpath(shape.replace("<id>", name.group(1))))
     mine = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(path)), "rulings.md"))
     older = [f for f in files if os.path.realpath(os.path.join(phys, f)) == mine]
-    rest = [f for f in files if f not in older and os.path.normpath(f) not in own]
+    rest = [f for f in files if f not in older and os.path.normpath(f) not in own
+            and not f.startswith(DOCS_TOKEN)]  # debrief edits the docs
     return sources_digest(root, rest)
 
 

@@ -5,7 +5,7 @@ description: >
   round, at the Act->Inspect boundary and before `review-qa`. Checks that the gate record reads the read owed, builds
   the brief, spawns the `said:feature-reviewer` agent cold, files its verdict and writes its rows into the feature's
   gate record through the bundled scripts. Triggered ONLY by the explicit command
-  "/said:review-feature <feature-id> --base <rev> [--mount-base <mount>=<rev>]... --capture-ref <file|none> [--ledger <file>]... [--root <lane-root>]",
+  "/said:review-feature <feature-id> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--ledger <file>]... [--root <lane-root>]",
   issued by `said` and `flow` at Inspect or by the operator. NOT for a task close (that is `/said:review-qa`), NOT
   for reading a gate record (`review-qa` and `accept` read it), NOT for a run outside the session (that is
   `board/inspect_run.py`, this skill's headless form).
@@ -22,9 +22,10 @@ description: >
 
 ## When this fires
 
-- `/said:review-feature <feature-id> --base <rev> [--mount-base <mount>=<rev>]... --capture-ref <file|none> [--past-cap --words '<the principal's words>' --session <session id>] [--ledger <file>]... [--root <lane-root>]`
+- `/said:review-feature <feature-id> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--past-cap --words '<the principal's words>' --session <session id>] [--ledger <file>]... [--root <lane-root>]`
   - `--base`: the feature's base commit.
   - `--mount-base`: the base of a declared mount that is its own git repo, one per such mount; without it `--base` is used when that commit is in the mount repo, else the read is owed. A `--base` found only in a mount repo reads no lane diff, and the brief says so with a `lane diff: none` line.
+  - `--docs-base`: on a lane whose docs root is a git repo of its own, the docs repo's base commit; without it the base is the parent of the first docs commit that adds the feature's spec or working dir, and with no such commit the read is owed. The brief then carries the docs diff, cited as `docs/<path>`; `--mount-base docs=` stays refused.
   - `--capture-ref`: a non-empty capture file in the feature's `SAID.working:` dir, named relative to it, never the gate record; on a feature with no capture, the literal `none` (the reader then writes its Captures group as `none`).
   - `--ledger`: one per ledger file the spec cites under `## Context to load`; the script adds the working dir's `scope.md` itself when it exists.
   - `--past-cap`: after the third filed build-FAIL read, `prepare` holds the next read for the principal (the one the work is done for, or the one it handed the decision to); to read again pass `--past-cap` with `--words`, the principal's own words, one line of at least 12 characters, and `--session`, the session they came in; never your own words, never on a grant. `file` takes the same and records the words as one `fr-past-cap:` row beside the read.
@@ -32,7 +33,7 @@ description: >
 
 ## Step 1 - Prepare
 
-Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <lane-root> --base <rev> [--mount-base <mount>=<rev>]... --capture-ref <file|none> [--past-cap --words '<the principal's words>' --session <session id>] [--ledger <file>]...`. Route on its first line:
+Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <lane-root> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--past-cap --words '<the principal's words>' --session <session id>] [--ledger <file>]...`. Route on its first line:
 
 - `review-feature: current` -> end with `review-feature: current`.
 - `review-feature: FAIL recorded (not read again)` -> end with `review-feature: FAIL`.
@@ -48,7 +49,7 @@ With the brief in hand, spawn `said:feature-reviewer` cold (the Agent tool, suba
 
 File first, then fix: from `prepare` to `file` change nothing in the lane outside the working dir and commit nothing, or `file` refuses the reply and the read is lost; fix the FAIL rows only after the verdict is filed.
 
-Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lane-root> --reply <that file> [--ledger <file>]... [--past-cap --words '<the principal's words>' --session <session id>]` with the `--ledger` files and the `--past-cap` options of Step 1. It runs `gate_record_row.py --kind feature-review` over the reply, which validates the verdict and writes only the rows it produced, and files the reply only when the writer accepts it, at the `out:` path `prepare` printed, `<SAID.working:>/review-feature-<id>.md`, on a `doc` lane `<SAID.working:>/review-doc-editorial-<id>.md` (the name the reviewer gate reads), never both. A refused reply is not filed: it stays in the scratchpad file.
+Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lane-root> --reply <that file> [--ledger <file>]... [--docs-base <rev>] [--past-cap --words '<the principal's words>' --session <session id>]` with the `--ledger` files, the `--docs-base` and the `--past-cap` options of Step 1. It runs `gate_record_row.py --kind feature-review` over the reply, which validates the verdict and writes only the rows it produced, and files the reply only when the writer accepts it, at the `out:` path `prepare` printed, `<SAID.working:>/review-feature-<id>.md`, on a `doc` lane `<SAID.working:>/review-doc-editorial-<id>.md` (the name the reviewer gate reads), never both. A refused reply is not filed: it stays in the scratchpad file.
 
 - **Exit 0:** the rows are written; its verdict line reads `feature-review: verdict | <PASS or FAIL> | not-read=<N>`. End with `review-feature: PASS, not-read=<N>` or `review-feature: FAIL, not-read=<N>`.
 - **Exit 0 with a `record-class:` line:** the rows it names cite a task record, not the build. Report them and open no task for them. When no other FAIL row stands, end with `review-feature: owed: <that line>`; otherwise end as the Exit 0 line above.
