@@ -80,7 +80,7 @@ def round_verdict(root, working, fid):
 def parse(argv):
     if not argv or argv[0].startswith("-"):
         raise Halt("usage: inspect_run.py <feature-id> --root <lane-root> [--base <rev>] [--mount-base <mount>=<rev>]..."
-                   " [--capture-ref <file|none>] [--ledger <file>]... [--yes <token>] [%s]" % review_feature.CAP_ASK)
+                   " [--docs-base <rev>] [--capture-ref <file|none>] [--ledger <file>]... [--yes <token>] [%s]" % review_feature.CAP_ASK)
     fid, opts, ledgers, i = review_feature.feature_id(argv[0]), {"mount-base": []}, [], 1
     while i < len(argv):
         k = argv[i]
@@ -88,7 +88,7 @@ def parse(argv):
             opts["past-cap"] = True
             i += 1
             continue
-        if i + 1 >= len(argv) or k not in ("--root", "--base", "--mount-base", "--capture-ref", "--ledger", "--words", "--session", "--yes"):
+        if i + 1 >= len(argv) or k not in ("--root", "--base", "--mount-base", "--docs-base", "--capture-ref", "--ledger", "--words", "--session", "--yes"):
             raise Halt("unknown or incomplete option %s" % k)
         if k == "--ledger":
             ledgers.append(argv[i + 1])
@@ -133,12 +133,18 @@ STORE_SIDE = re.compile(r"feature review owed: (\d+ uncommitted file|no readable
 def feature_review(fid, opts, root):
     """Run the read when it is owed and the yes matches; print what was done. Never raises on a reader failure."""
     p = review_feature.prepare(fid, root, opts.get("base"), opts.get("capture-ref"), opts["ledgers"], opts["mount-base"],
-                               opts.get("past-cap"))
+                               opts.get("past-cap"), opts.get("docs-base"))
     if p["state"] != "ready":
         print("feature-review: %s" % (p["why"] if p["state"] != "owed" else "owed (%s)" % p["why"]))
         return
     dirty = hashlib.sha256((git(root, "status", "--porcelain", "-z") or "").encode("utf-8")).hexdigest()
-    token = hashlib.sha256(("%s|%s|%s|%s|%d" % (root, p["head"], p["base"] + p["mounts"], dirty, p["tokens"])).encode("utf-8")).hexdigest()[:10]
+    seed = "%s|%s|%s|%s|%d" % (root, p["head"], p["base"] + p["mounts"], dirty, p["tokens"])
+    d = p.get("docs")
+    if d:  # the docs repo's base, head and status: a docs change asks the yes again
+        st = git(d["path"], "status", "--porcelain", "-z", "--untracked-files=no", "--", *d["pathspec"])
+        seed += "|%s|%s|%s" % (d["base"], d["head"], "git-failed" if st is None else  # the run's own working-dir writes stay out
+                               hashlib.sha256(st.encode("utf-8")).hexdigest())
+    token = hashlib.sha256(seed.encode("utf-8")).hexdigest()[:10]
     print("estimate: at least %d input tokens (%d characters read once, divided by 4); every reader turn re-sends"
           " what it has read, so the spend is several times that; a refused reply is read once more" % (p["tokens"], p["chars"]))
     print(review_feature.read_set_line(p["read_set"]))
@@ -159,7 +165,7 @@ def feature_review(fid, opts, root):
         except (OSError, subprocess.TimeoutExpired) as e:
             reply = ""
             print("feature-review: the read did not run (%s)" % e.__class__.__name__)
-        code, lines = review_feature.file_reply(fid, root, reply, opts["ledgers"], opts["past-cap"])
+        code, lines = review_feature.file_reply(fid, root, reply, opts["ledgers"], opts["past-cap"], opts.get("docs-base"))
         print("feature-review: %s" % (lines[1] if len(lines) > 1 else lines[0]))  # the writer's first line, else why not filed
         for ln in lines:
             if ln.startswith("record-class: "):

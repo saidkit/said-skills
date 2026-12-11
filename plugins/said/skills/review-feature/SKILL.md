@@ -69,7 +69,7 @@ The last line of every run is one of:
 
 ## Headless form
 
-`python3 ${CLAUDE_SKILL_DIR}/../board/inspect_run.py <id> --root <lane-root> --base <rev> [--mount-base <mount>=<rev>]... --capture-ref <file|none> [--past-cap --words '<the principal's words>' --session <session id>] --ledger <file>... [--yes <token>]` runs the same `prepare` and `file` code with the reader headless, then the gate recompute over every unit, the Covers read and the round. It runs the read only with `--yes <token>`, the token of the estimate it prints, passed on the operator's yes to that estimate, never on a grant; it refuses (exit 3) while another run holds the lane.
+`python3 ${CLAUDE_SKILL_DIR}/../board/inspect_run.py <id> --root <lane-root> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--past-cap --words '<the principal's words>' --session <session id>] --ledger <file>... [--yes <token>]` runs the same `prepare` and `file` code with the reader headless, then the gate recompute over every unit, the Covers read and the round. It runs the read only with `--yes <token>`, the token of the estimate it prints, passed on the operator's yes to that estimate, never on a grant; it refuses (exit 3) while another run holds the lane.
 
 ## Anti-patterns
 
