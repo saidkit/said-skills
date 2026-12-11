@@ -41,7 +41,7 @@ paths, and the capture reference to copy into your header. Read every one in
 full before you write a row:
 
 - The lane diff paths the brief names: the diff its `lane diff paths:` line gives, run as written,
-  and every file it touches as it stands at the target; each mount diff the brief carries, read the same way; on a `lane diff: none` line, no lane diff.
+  and every file it touches as it stands at the target; each mount diff and the docs diff (`docs diff paths:`) the brief carries, read the same way, a docs file cited as the brief says; on a `lane diff: none` line, no lane diff.
 - On `narrow re-read:`, read `delta diff:`, not the lane diff; copy each `carried row` as the brief says; its cites need no opening.
 - The feature spec.
 - The decision records your brief names, each in full: each decision-ledger
@@ -95,13 +95,14 @@ Before you write a row, re-open each line it cites and confirm its quoted words 
    of the upstream set that states something the build must carry, that no
    task's `**Covers:**` line names: where the build carries it.
 4. **Earned rules.** One row per rule id of the `## Earned rules` section.
-   Compare each verdict with the task `Rules applied:` lines, which are the
-   builder's claim and not evidence, and say where they differ. A row judges the
-   build at the target commit and the records as they now stand, not how an
-   earlier task was done: a miss is PASS only with its repair opened at the
-   target and cited, and a breach left unrepaired is FAIL. An amended line under
-   a `Rules applied:` line is part of its claim. A rule that cannot apply to
-   this feature gets N/A with a one-line reason in place of the verdict.
+   Compare each verdict with the `Rules applied:` lines (the builder's claim,
+   not evidence) and say where they differ. A row judges the build at the
+   target and the records as they now stand, not how an earlier task was
+   done: a miss is PASS only with its repair opened at the target and cited; a
+   breach left unrepaired is FAIL. An amended line under a `Rules applied:`
+   line is part of its claim. A rule that cannot apply gets N/A with a one-line
+   reason; on an empty lane diff, only if the docs diff gives it nothing to
+   judge.
 5. **Captures.** One row per uxtoc capture: where the build carries it. One row
    per reference image: a design compare, with the operator's confirmation
    optional. A lane with no captures writes the group with the single line
