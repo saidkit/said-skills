@@ -839,6 +839,14 @@ def operator_words(root, words, session):
     return None
 
 
+def _has_lane_block(root):
+    try:
+        with open(os.path.join(root, "CLAUDE.md"), encoding="utf-8-sig") as fh:
+            return any(ln.startswith("## Lane") for ln in fh.read().split("\n"))
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def close(root, path, row, words, session, date=None):
     """(exit, line): the operator's close of one build FAIL row of the current feature-review read."""
     import datetime
@@ -871,7 +879,8 @@ def close(root, path, row, words, session, date=None):
         rec = load(path)
         store = identity(phys, path)
         if rec is None or rec[0] != store:
-            raise Refused("gate owed: the record is not at the lane's current store")
+            raise Refused("gate owed: the record is not at the lane's current store (root read: %s%s)"
+                          % (phys, "" if _has_lane_block(phys) else ", not a lane root: its CLAUDE.md holds no ## Lane block"))
         rows = rec[1]
         mine = [ln for ln in rows if ln.startswith("feature-review: ")]
         if not mine or not mine[0].startswith("feature-review: verdict | FAIL") or not sources_current(phys, path):
