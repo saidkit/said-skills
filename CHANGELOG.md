@@ -4,6 +4,10 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-13
+
+- **Changed:** `gate_record.py close`, refusing a record that is not at the lane's current store, names the root it read, and says when that root's `CLAUDE.md` holds no `## Lane` block.
+
 ## [0.34.0] - 2026-12-11
 
 - **Changed:** `/said:review-feature` reads a docs root that is a git repo of its own: `prepare` takes `--docs-base <rev>` (else derives the docs base from the first docs commit that adds the feature's spec or working dir), puts the docs diff in the brief, the estimate and the `read set:` line, owes the read on an uncommitted docs change outside the working root and the task log, and counts the docs diff in the feature-review store; `file` takes the same option.
