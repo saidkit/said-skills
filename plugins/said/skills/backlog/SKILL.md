@@ -72,7 +72,7 @@ failure of the run.
 The operator types the text right after `add`, then each note, split by `;` (`add <text>; <note>`); the section, topic and subtopic come after the notes or from asking. Relay the text and notes as typed; a command quoting them as `--text "..."` is refused.
 The engine appends one open entry, stamped today, at the end of the named section, topic or subtopic (a
 section that holds topics needs `--topic`, a topic that holds subtopics needs `--subtopic`), with at most two
-notes as its sub-bullets, `after:`, `wait:` and `done:` notes not counted. It creates no section, topic or subtopic. `<section>`, `<topic>` and `<subtopic>`
+notes as its sub-bullets, `after:` and `wait:` notes not counted. It creates no section, topic or subtopic. `<section>`, `<topic>` and `<subtopic>`
 are titles as `--json` prints them (`backlog.sections`); ask for them when the operator did not name them.
 A `#word` in `--text` becomes a tag. `--text` and each `--note` are one line of at most
 300 characters, with no middle dot, stamp, priority token or id; words an entry already has are refused. The engine

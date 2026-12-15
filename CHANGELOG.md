@@ -4,9 +4,9 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
-- **Added:** the backlog and todo reader reads three additions to the `todo-md/2` format: the note of a heading (a `>` block directly under it), the note kinds `after:`, `wait:` and `done:`, and item ids (turned on by `item-id: first-word` in the file's front matter). New findings: `item-id-duplicate` (error), `done-on-open` and `after-unknown` (warnings). A file that uses none of them reads as before, except that an existing `done:` note on an open entry now gets the warning.
-- **Added:** the backlog and todo boards show a heading's note, and the todo board edits the three new note kinds as sub-items.
-- **Changed:** the limit of two notes on a backlog entry does not count its `after:`, `wait:` and `done:` notes, in the reader, in `/said:backlog add` and on the board.
+- **Added:** the backlog and todo reader reads three additions to the `todo-md/2` format: the note of a heading (a `>` block directly under it), the note kinds `after:`, `wait:` and `done:`, and item ids (turned on by `item-id: first-word` in the file's front matter). New findings: `item-id-duplicate` (error), `done-on-open` (warning, on an entry that is not `[X]`) and `after-unknown` (warning, only with item ids on). A file with none of these notes or keys reads as before. In a file that already has such notes, a `done:` note on an entry that is not `[X]` now gets the warning, and a backlog note `done: [YYYY-MM-DD] ...` no longer gets `stamp-in-sub-bullet`.
+- **Added:** the backlog board (in its outline view) and the todo board show a heading's note, and the todo board edits the three new note kinds as sub-items.
+- **Changed:** the limit of two notes on a backlog entry does not count its `after:`, `wait:` and `done:` notes, in the reader and on the board; `/said:backlog add` takes `after:` and `wait:` notes past the two.
 - **Fixed:** `/said:backlog add` to a topic that has a note and no entries puts the entry after the note, not between the heading and the note.
 
 ## [0.34.1] - 2026-12-13

@@ -21,7 +21,7 @@
       .catch(function(){put('<div class="empty-state">The todo files could not be loaded.</div>');L.failed();});
   }
   var ed=L.editor({board:'todo',route:'/todo/edit',pane:pane,extra:function(){return {lane:lane(pane())};},reload:function(){var p=pane();if(p)load(p,true);},
-    label:'Reload line',notes:'Sub-items',noun:'Sub-item',ops:{add:'sub-add',del:'sub-del',restore:'restore-sub'},depth:false,tags:false,hint:'new sub-item: in PROJ-01, adr: ..., or ref: path'});
+    label:'Reload line',notes:'Sub-items',noun:'Sub-item',ops:{add:'sub-add',del:'sub-del',restore:'restore-sub'},depth:false,tags:false,hint:'new sub-item: in PROJ-01, or adr:, ref:, after:, wait:, done: ...'});
   document.addEventListener('click',function(e){
     var b=e.target.closest&&e.target.closest('#drawer-content [data-set-state]');if(!b||b.disabled||B.board()!=='todo'||!pane())return;
     ed.act('/todo/state',{lane:lane(pane()),line:+b.getAttribute('data-line'),expected:b.getAttribute('data-raw'),state:b.getAttribute('data-set-state')},b.closest('.lb-side').querySelector('.d-next'));});
