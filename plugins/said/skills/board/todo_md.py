@@ -27,7 +27,9 @@ FORMER_KEYS = ("owner", "owners")  # frontmatter keys the grammar rejects: the t
 FORMER_STAGES = ("entry", "idea", "owed reply", "scoped", "bugfix", "wip only", "promoted", "resolved", "done")
 MIDDOT = "\u00b7"
 BIDI = {0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x2028, 0x2029}
-NOTE_KINDS = ("in", "adr", "ref")
+COLON_KINDS = ("after", "wait", "done")  # a kind only with its colon: `after the review` stays a plain note
+NOTE_KINDS = ("in", "adr", "ref") + COLON_KINDS
+ITEM_ID_LINE = "item-id: first-word"
 
 
 def clean(s, cap=TEXT_CAP):
@@ -456,8 +458,9 @@ def is_day(s):
 
 
 def sub_item_ok(words):
-    """A todo sub-item: `in <feature id>` (then end or one of ` ,;:` and anything), `adr: <word...>` or `ref: <word...>`."""
-    for lead in ("adr: ", "ref: "):
+    """A todo sub-item: `in <feature id>` (then end or one of ` ,;:` and anything), or one of the other kinds,
+    its colon, a space and a word (`adr: <word...>`)."""
+    for lead in [k + ": " for k in NOTE_KINDS if k != "in"]:
         if words.startswith(lead):
             return len(words) > len(lead) and words[len(lead)] not in " \t\n\r\f\v"
     if words.startswith("in "):
@@ -495,7 +498,36 @@ def lead_word(text):
 
 def note_kind(text):
     w = lead_word(text)
+    if w in COLON_KINDS and text[len(w):len(w) + 1] != ":":
+        return "note"
     return w if w in NOTE_KINDS else "note"
+
+
+def plain_count(texts):
+    """How many of an entry's first-depth notes the limit of two counts: all but the `after:`, `wait:` and `done:` ones."""
+    return sum(1 for t in texts if note_kind(t) not in COLON_KINDS)
+
+
+def undated(text):
+    """A note's text without the one stamp a `done:` note opens with, the day its entry closed."""
+    if note_kind(text) == "done" and text[:6] == "done: ":
+        end = stamp_end(text, 6)
+        if end:
+            return "done:" + text[end:]
+    return text
+
+
+def after_ids(text):
+    """The item ids an `after:` note names, up to its first semicolon."""
+    return [w.strip() for w in text[len("after:"):].split(";")[0].split(",") if w.strip()]
+
+
+def item_id_of(text):
+    """The item id an entry's text opens with, else '': its first word, bold marks and an ending `:`, `.` or `,` aside,
+    when it starts with a letter, holds letters, digits and hyphens only, and has a hyphen inside."""
+    w = text.lstrip("*").split(" ")[0].rstrip("*:.,")
+    ok = "-" in w and _alnum(w[0]) and not w[0].isdigit() and w[-1] != "-" and all(_alnum(c) or c == "-" for c in w)
+    return w if ok else ""
 
 
 def bold_line(s, label):
@@ -770,6 +802,46 @@ class _Read(object):
             self.claimed.add(n)
             self.out.add(n, "stray-line", "a line that is neither a heading, an entry nor a sub-bullet")
 
+    def heading_note(self, b, host):
+        """Give the `>` block `b` to the heading `host` as its note when it is the first thing under it (the rule
+        line and blank lines aside); True when it was. A line that goes on without its `>` is a stray line."""
+        if b.kind != "quote" or host is None or "note" in host:
+            return False
+        own = [n for n, _r in b.lines]
+        if any(self.lines[n - 1].strip() and not self.rule_ok(n) for n in range(host["line"] + 1, own[0])):
+            return False
+        host["note"] = {"line": own[0], "last": own[-1], "lines": [clean(self.lines[n - 1]) for n in own]}
+        self.claimed.update(own)
+        inner = list(b.children)
+        while inner:
+            c = inner.pop(0)
+            for n, _r in getattr(c, "lines", None) or []:
+                if n not in self.claimed:
+                    self.stray(n)
+            inner = list(getattr(c, "children", None) or getattr(c, "items", None) or []) + inner
+        return True
+
+    def extension_findings(self, entries):
+        """The item ids (the front matter line `item-id: first-word` turns them on) and the typed notes, over the whole file."""
+        on = self.front is not None and any(r.strip() == ITEM_ID_LINE for _n, r in self.front.lines)
+        seen = {}
+        for e in entries:
+            e["item_id"] = item_id_of(e["text"]) if on else ""
+            if e["item_id"] in seen:
+                self.out.at(e["line"])
+                self.out.add(e["line"], "item-id-duplicate", "the item id `%s` is also on line %d" % (clean(e["item_id"], 60), seen[e["item_id"]]))
+            elif e["item_id"]:
+                seen[e["item_id"]] = e["line"]
+        for e in entries:
+            for b in e["sub_bullets"]:
+                kind = note_kind(b["text"])
+                self.out.at(b["line"])
+                if kind == "done" and e["state"] != "done":
+                    self.out.add(b["line"], "done-on-open", "a `done:` note on an entry that is not `[X]`", "warn")
+                for i in after_ids(b["text"]) if kind == "after" and on else ():
+                    if i not in seen:
+                        self.out.add(b["line"], "after-unknown", "no entry of this file has the item id `%s`" % clean(i, 60), "warn")
+
     def rule_ok(self, n):
         """True when line `n` is the rule line of the heading just read (a rule line stands nowhere else)."""
         return n == self.rule_at and rule_line(self.lines[n - 1])
@@ -845,10 +917,11 @@ def read_backlog(lines, ctx):
             out.add(b.open[0], "fence", "a fenced block has no place in the backlog grammar")
         elif k == "item":
             _backlog_item(rd, b, level, st, state, entries, need_section)
-        elif k != "front":
+        elif k != "front" and not rd.heading_note(b, st.box()):
             for n in _plain_lines(b):
                 if lines[n - 1].strip() and not rd.rule_ok(n):
                     rd.stray(n)
+    rd.extension_findings(entries)
     rd.end_findings(fmt, fmt_line)
     for f in rd.fences:
         if rd.unclosed(f):
@@ -917,7 +990,7 @@ def _backlog_item(rd, it, level, st, state, entries, need_section):
     depth = max(0, level - state["last_level"] - 1)
     if plain == ln and first != last["indent"] + 2 * (depth + 1):
         out.add(n, "child-indent", "a sub-bullet sits two columns deeper than its parent, %d spaces here" % (last["indent"] + 2 * (depth + 1)))
-    if has_stamp_or_token(sub_text, ("stamp", "former")):
+    if has_stamp_or_token(undated(sub_text), ("stamp", "former")):
         out.add(n, "stamp-in-sub-bullet", "a stamp in a sub-bullet; the stamp belongs on the entry line")
     links = [ctx.classify(a, b) for a, b in links_in(sub_text)]
     for lk in links:
@@ -932,7 +1005,7 @@ def _backlog_item(rd, it, level, st, state, entries, need_section):
             out.add(n, "link-target-missing", "the link target `%s` does not exist" % lk["href"])
     last["sub_bullets"].append({"line": n, "depth": depth, "text": clean(sub_text), "links": links, "raw": ln})
     last["links"].extend(links)
-    if depth == 0 and sum(1 for sb in last["sub_bullets"] if sb["depth"] == 0) == 3:
+    if depth == 0 and plain_count([sub_text]) and plain_count(sb["text"] for sb in last["sub_bullets"] if sb["depth"] == 0) == 3:
         out.add(last["line"], "sub-bullets-over-two", "an entry carries more than two sub-bullets")
 
 
@@ -1013,9 +1086,10 @@ def read_lane(lines, ctx):
                 cur["stack"] = []
         elif k == "item":
             _todo_item(rd, b, cur, entries, other_line)
-        else:
+        elif not rd.heading_note(b, cur["subsection"] or cur["section"]):
             for n in _plain_lines(b):
                 other_line(n)
+    rd.extension_findings(entries)
     rd.end_findings(fmt, fmt_line)
     for c in rd.comments:
         if rd.unclosed(c):

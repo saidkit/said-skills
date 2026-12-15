@@ -10,6 +10,7 @@ import datetime
 
 from serve import esc  # the shell's helper
 from said_backlog import TODO_STATES, strip_id, todo_filter
+from todo_md import NOTE_KINDS
 from boards import lists as L
 
 STATE_CHOICES = ("all",) + TODO_STATES
@@ -39,7 +40,7 @@ def _rest(b):
 def _sub(b, serves):
     """A sub-item row: its kind in mono, its words; the feature id a line serves is a link to the Features board."""
     rest = _rest(b)
-    ed = b["kind"] in ("in", "adr", "ref") and "](" not in b["text"] and L.editable(b["raw"])
+    ed = b["kind"] in NOTE_KINDS and "](" not in b["text"] and L.editable(b["raw"])
     words = L.inline(rest)
     if b["kind"] == "in" and serves and rest.startswith(serves):
         words = ('<a class="flink" href="/#%s" title="open %s on the Features board">%s</a>%s' % (esc(serves), esc(serves), esc(serves), L.inline(rest[len(serves):])))
@@ -98,8 +99,16 @@ def _card(r, cid, tab, rows, today, matched):
                _sheet(r, tab, rows, today)))
 
 
-def _outline(items, tab, today):
+def _outline(items, tab, today, whole=True):
+    """The headings in file order; with `whole` (no filter) a heading that holds a note and no line shows too."""
+    notes = {(n["section"], n["subsection"]): n["lines"] for n in tab["notes"]}
     secs = {}
+    for o in tab["outline"] if whole else ():
+        if any(s == o["title"] for s, _u in notes) or any(r["section"] == o["title"] for r, _m in items):
+            s = secs.setdefault(o["title"], {"direct": [], "groups": {}})
+            for u in o["subsections"]:
+                if (o["title"], u) in notes or any((r["section"], r["subsection"]) == (o["title"], u) for r, _m in items):
+                    s["groups"].setdefault(u, [])
     for r, m in items:
         s = secs.setdefault(r["section"], {"direct": [], "groups": {}})
         (s["groups"].setdefault(r["subsection"], []) if r["subsection"] else s["direct"]).append((r, m))
@@ -108,12 +117,13 @@ def _outline(items, tab, today):
         n = len(s["direct"]) + sum(len(g) for g in s["groups"].values())
         label = name or "(no section)"
         ck = "tsec:%s|%s" % (tab["lane"], name)
-        out.append('<div class="grp">%s' % L.heading("h2", ck, label, L.count(n)))
+        out.append('<div class="grp">%s%s' % (L.heading("h2", ck, label, L.count(n)), L.heading_note(notes.get((name, "")))))
         if s["direct"]:
             out.append('<ul class="entries">%s</ul>' % "".join(_card(r, name + "|", tab, tab["rows"], today, m) for r, m in s["direct"]))
         for g, grows in s["groups"].items():
-            out.append('<div class="topic">%s<ul class="entries">%s</ul></div>'
+            out.append('<div class="topic">%s%s<ul class="entries">%s</ul></div>'
                        % (L.heading("h3", "tgrp:%s|%s|%s" % (tab["lane"], name, g), g, '<small data-of="%d">%d</small>' % (len(grows), len(grows))),
+                          L.heading_note(notes.get((name, g))),
                           "".join(_card(r, "%s|%s" % (name, g), tab, tab["rows"], today, m) for r, m in grows)))
         out.append("</div>")
     return "".join(out)
@@ -148,7 +158,8 @@ def render_todo_board(view, lane=None, state="all", priority="all", today=None):
     status = "todo %s: %d lines, %d open, %d in progress" % (tab["lane"], tc["entries"], tc["open"], tc["wip"])
     note = ('<div class="lb-note">Process notes of %s, <code>%s</code>, as recorded, not as plan: %d open, %d in progress of %d.</div>'
             % (esc(tab["lane"]), esc(tab["path"]), tc["open"], tc["wip"], tc["entries"]))
-    body = _outline(items, tab, today) if items else '<p class="empty-state">No line matches the filters.</p>'
+    whole = state == priority == "all"
+    body = _outline(items, tab, today, whole) if items or (whole and tab["notes"]) else '<p class="empty-state">No line matches the filters.</p>'
     return ('<div class="lb bb td" data-board="todo">%s%s%s<div class="bl-groups blist td-list" data-by="outline" data-lane="%s" data-state="%s" data-priority="%s" '
             'data-shown="%d" data-total="%d">%s</div><p class="bb-empty empty-state" hidden>Nothing matches the filters.</p>'
             '<div class="foot bb-foot" data-entries="%d" data-status="%s">%s, <span class="bb-n">%d</span> of %d lines shown</div></div>'

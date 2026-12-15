@@ -190,7 +190,7 @@ def _add_control(label, section, topic, subtopic=None):
             % (esc(section), esc(topic), (' data-qu="%s"' % esc(subtopic)) if subtopic is not None else "", esc(label), esc(label)))
 
 
-def _outline(rows, outline, path, today, targets):
+def _outline(rows, outline, path, today, targets, notes=()):
     """The headings come from the file's own sections, so a topic with no entry still shows its heading and add control."""
     tree = {}
     for r in rows:
@@ -200,12 +200,13 @@ def _outline(rows, outline, path, today, targets):
         else:
             tp = sec["topics"].setdefault(r["group"], {"direct": [], "subs": {}})
             (tp["subs"].setdefault(r["subgroup"], []) if r["subgroup"] else tp["direct"]).append(r)
+    said = {(n["section"], n["group"], n["subgroup"]): L.heading_note(n["lines"]) for n in notes}
     shape = {o["title"]: {t["title"]: t["subtopics"] for t in o["topics"]} for o in outline}
     out = []
     for name in dict.fromkeys([o["title"] for o in outline] + list(tree)):
         sec = tree.get(name, {"direct": [], "topics": {}})
         n = len(sec["direct"]) + sum(len(t["direct"]) + sum(len(u) for u in t["subs"].values()) for t in sec["topics"].values())
-        out.append('<div class="grp%s">%s' % (" tgt" if name in targets else "", L.heading("h2", "sec:" + name, name, L.count(n))))
+        out.append('<div class="grp%s">%s' % (" tgt" if name in targets else "", L.heading("h2", "sec:" + name, name, L.count(n)) + said.get((name, "", ""), "")))
         if sec["direct"]:
             out.append(_entries(sec["direct"], name + "|", path, today))
         for g in dict.fromkeys(list(shape.get(name, {})) + list(sec["topics"])):
@@ -216,10 +217,10 @@ def _outline(rows, outline, path, today, targets):
             for sg in subs:
                 urows = tp["subs"].get(sg, [])
                 body += '<div class="topic sub2">%s%s</div>' % (
-                    L.heading("h4", "sub:%s|%s|%s" % (name, g, sg), sg, '<small data-of="%d">%d</small>' % (len(urows), len(urows)), tail=_add_control(sg, name, g, sg)),
+                    L.heading("h4", "sub:%s|%s|%s" % (name, g, sg), sg, '<small data-of="%d">%d</small>' % (len(urows), len(urows)), tail=_add_control(sg, name, g, sg)) + said.get((name, g, sg), ""),
                     _entries(urows, "%s|%s|%s" % (name, g, sg), path, today) if urows else "")
             out.append('<div class="topic">%s%s</div>' % (L.heading("h3", "grp:%s|%s" % (name, g), g, '<small data-of="%d">%d</small>' % (m, m),
-                                                                    tail="" if subs else _add_control(g, name, g)), body))
+                                                                    tail="" if subs else _add_control(g, name, g)) + said.get((name, g, ""), ""), body))
         out.append("</div>")
     return "".join(out)
 
@@ -277,7 +278,7 @@ def render_backlog_board(view, by="outline", today=None):
         return ('<div class="lb bb" data-board="backlog"><div class="bb-foot" data-entries="0" data-status="%s"></div>'
                 '<div class="empty-state">No backlog file.</div></div>' % esc(status))
     rows = sorted((r for g in view["by_stage"] for r in g["rows"]), key=lambda r: r["line"])
-    body = _outline(rows, view["outline"], view["path"], today, view["targets"]) if by == "outline" else _by(rows, by, view["path"], today)
+    body = _outline(rows, view["outline"], view["path"], today, view["targets"], view["notes"]) if by == "outline" else _by(rows, by, view["path"], today)
     foot = ('<div class="foot bb-foot" data-entries="%d" data-status="%s">%s, <span class="bb-n">%d</span> of %d entries shown, %d grammar findings%s</div>'
             % (c["entries"], esc(status), esc(view["path"]), c["entries"], c["entries"], c["findings"],
                ' (<code>/said:backlog lint</code>)' if c["findings"] else ""))

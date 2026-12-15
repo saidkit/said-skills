@@ -58,6 +58,11 @@ def heading(tag, ck, label, count, extra_cls="", tail=""):
     return ('<%s class="hd%s" data-ck="%s">%s%s %s%s</%s>' % (tag, (" " + extra_cls) if extra_cls else "", esc(ck), CARET, esc(label), count, tail, tag))
 
 
+def heading_note(lines):
+    """The note under a heading, a line each; '' when the heading has none."""
+    return '<div class="hnote">%s</div>' % "<br>".join(inline(ln) for ln in lines) if lines else ""
+
+
 def steps(names, at, acts=None):
     """The stage chain; with `acts` (one attribute string per step, or None) each step is a button, the current one disabled."""
     def one(i, n):

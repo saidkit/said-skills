@@ -12,8 +12,8 @@ The backlog grammar (stated in the file's own frontmatter): the top level is a s
 `targets:`; below it two topic levels, `##` then `###`; an entry is one line `- [<state>] [YYYY-MM-DD] <text>`
 at column 0, state ` ` open, `+` in progress, `X` done; a priority token `[#A]`, `[#B]` or `[#C]` (or
 `[#High]`, `[#Medium]`, `[#Low]`, the same values) follows the stamp; `#word` tokens in the text are tags;
-sub-items are `- ` lines two spaces deeper, nested further by indent, at most two at the first depth, one
-of them the record link `[<slug>](backlog/<slug>/idea.md)` or, once promoted, the feature link
+sub-items are `- ` lines two spaces deeper, nested further by indent, at most two at the first depth (`after:`, `wait:`
+and `done:` notes not counted), one of them the record link `[<slug>](backlog/<slug>/idea.md)` or, once promoted, the feature link
 `[<FEAT-NN>](<path to the feature spec>)`. The entry stages are Entry, Record, Promoted.
 
 The todo grammar (stated in the file's header comment): `# <section>` over an `=` rule, an optional
@@ -394,7 +394,9 @@ def board_view(data):
     by_priority = [{"priority": p, "rows": [r for r in rows if (r["priority"] or "none") == p]} for p in PRIORITY_ORDER]
     by_priority = [g for g in by_priority if g["rows"]]
     outline = [{"title": sec["title"], "topics": [{"title": t["title"], "subtopics": [u["title"] for u in t["subtopics"]]} for t in sec["topics"]]} for sec in bl["sections"]]
-    return {"board": "backlog", "path": bl["path"], "exists": bl["exists"], "targets": bl["targets"], "outline": outline,
+    notes = [{"section": s["title"], "group": t["title"] if t else "", "subgroup": u["title"] if u else "", "lines": heading_note(u or t or s)}
+             for s in bl["sections"] for t in [None] + s["topics"] for u in [None] + (t["subtopics"] if t else []) if heading_note(u or t or s)]
+    return {"board": "backlog", "path": bl["path"], "exists": bl["exists"], "targets": bl["targets"], "outline": outline, "notes": notes,
             "by_stage": by_stage, "by_priority": by_priority,
             "counts": {"entries": len(rows),
                        "by_stage": {g["stage"]: len(g["rows"]) for g in by_stage},
@@ -439,6 +441,15 @@ def todo_row(e, depth, parent_line):
             "sub_bullets": [{"kind": b["kind"], "text": b["text"], "line": b["line"], "raw": b["raw"]} for b in e["sub_bullets"]]}
 
 
+def heading_note(box):
+    """The lines of a heading's note without their `>`, [] for a heading with none."""
+    out = []
+    for ln in (box.get("note") or {}).get("lines") or []:
+        ln = ln.lstrip()[1:]
+        out.append(ln[1:] if ln[:1] == " " else ln)
+    return out
+
+
 def todo_tab(t):
     rows, stack, sect = [], [], None  # stack: (indent, line) of the open boxes; depth and parent by indent, never by key
     for e in t["entries"]:
@@ -454,7 +465,10 @@ def todo_tab(t):
         counts[s] = sum(1 for r in rows if r["state"] == s)
     for p in PRIORITY_ORDER:
         counts[p] = sum(1 for r in rows if (r["priority"] or "none") == p)
-    return {"lane": t["lane"], "root": t.get("root") or "", "path": t["path"], "rows": rows, "counts": counts}
+    notes = [{"section": s["title"], "subsection": u["title"] if u else "", "lines": heading_note(u or s)}
+             for s in t["sections"] for u in [None] + s["subsections"] if heading_note(u or s)]
+    return {"lane": t["lane"], "root": t.get("root") or "", "path": t["path"], "rows": rows, "counts": counts, "notes": notes,
+            "outline": [{"title": s["title"], "subsections": [u["title"] for u in s["subsections"]]} for s in t["sections"]]}
 
 
 def todo_view(data):
@@ -1204,7 +1218,7 @@ def _entry_line(today, words, tokens=()):
 
 
 def add(root, section, topic, subtopic, text, today, notes=None, author=AGENT):
-    """Append one open, stamped entry, with at most two note sub-bullets, at the end of a section, a topic
+    """Append one open, stamped entry, with at most two note sub-bullets (typed ones not counted), at the end of a section, a topic
     or a subtopic that exists. (ok, message, written): the message names the new entry's key and line, `written` is {key, line} (None on a refusal)."""
     try:
         root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
@@ -1216,8 +1230,8 @@ def add(root, section, topic, subtopic, text, today, notes=None, author=AGENT):
         words = _words(text, "the words")
         _room(words, author)
         notes = [_words(nt, "the note") for nt in (notes or [])]
-        if len(notes) > 2:
-            raise Refused("%d notes; an entry carries at most two sub-bullets" % len(notes))
+        if todo_md.plain_count(notes) > 2:
+            raise Refused("%d notes; an entry carries at most two sub-bullets besides `after:`, `wait:` and `done:`" % todo_md.plain_count(notes))
         stamp = _stamp_of(today)
         bl = read_backlog(root, docs_root_of(root), Findings())  # a backlog write reads no todo file
         if not bl["exists"]:
@@ -1254,7 +1268,7 @@ def add(root, section, topic, subtopic, text, today, notes=None, author=AGENT):
             _verify_raw(lines, "backlog", last["key"], last["line"])
             after = _block_last(bl["entries"], [e for e in bl["entries"] if e.get("parent") is None], last, lines)
         else:
-            after = box["line"]
+            after = (box.get("note") or {}).get("last") or box["line"]
             while after < len(lines) and todo_md.rule_line(lines[after].rstrip("\r")):
                 after += 1
             if after < len(lines) - 1 and not lines[after].strip():
@@ -1402,8 +1416,9 @@ def edit(root, op, line, expected, text=None, depth=None, author=AGENT):
                 depth = (len(m[0]) - 2) // 2 if m else -1
                 if new != text or not m or (len(m[0]) - 2) % 2 or not 0 <= depth <= deepest + 1:
                     raise Refused("the line to restore is not a note that fits under line %d" % line)
-            if depth == 0 and sum(1 for b in anchor["sub_bullets"] if b["depth"] == 0) >= 2:
-                raise Refused("an entry carries at most two sub-bullets")
+            added = todo_md.plain_count([todo_md.sub_split(new)[1]])
+            if depth == 0 and added and todo_md.plain_count(b["text"] for b in anchor["sub_bullets"] if b["depth"] == 0) >= 2:
+                raise Refused("an entry carries at most two sub-bullets besides `after:`, `wait:` and `done:`")
             out = [was, new]
             at = line + 1
         before = _findings_of(root, bl["path"], lines)
@@ -1481,9 +1496,10 @@ def todo_state(root, lane, line, expected, state, author=AGENT):
 
 
 def _sub_words(text):
-    words = _words(text, "the sub-item")
+    words = text.strip() if isinstance(text, str) else text
+    _words(todo_md.undated(words) if isinstance(words, str) else words, "the sub-item")  # the date of a `done:` note is the writer's own word
     if not todo_md.sub_item_ok(words):
-        raise Refused("a sub-item is `in <feature id>`, `adr: ...` or `ref: ...`")
+        raise Refused("a sub-item is `in <feature id>`, `adr: ...`, `ref: ...`, `after: ...`, `wait: ...` or `done: ...`")
     return words
 
 
@@ -1511,8 +1527,8 @@ def todo_edit(root, lane, op, line, expected, text=None, author=AGENT):
                 raise Refused("the words carry an id token; the board writes those")
             lines[line - 1] = _compose(was[:bx[4]], lead + words + [_author_word(author), ident]) + cr
         elif op in ("sub", "sub-del"):
-            if sub is None or sub[1]["kind"] not in ("in", "adr", "ref"):
-                raise Refused("line %d is not an `in`, `adr:` or `ref:` sub-item" % line)
+            if sub is None or sub[1]["kind"] not in todo_md.NOTE_KINDS:
+                raise Refused("line %d is not an `in`, `adr:`, `ref:`, `after:`, `wait:` or `done:` sub-item" % line)
             if op == "sub":
                 lines[line - 1] = todo_md.sub_split(was)[0] + "- " + _sub_words(text) + cr
             else:
@@ -2250,7 +2266,7 @@ def _main(argv=None):
     ad.add_argument("--subtopic", help="the `###` subtopic's title, when the topic holds subtopics")
     ad.add_argument("--text", required=True, help="the entry's words, one line")
     ad.add_argument("--today", required=True, help="the day, YYYY-MM-DD (the stamp)")
-    ad.add_argument("--note", action="append", default=[], help="a note sub-bullet, one line; at most two")
+    ad.add_argument("--note", action="append", default=[], help="a note sub-bullet, one line; at most two, `after:`, `wait:` and `done:` notes not counted")
     ad.add_argument("--asked", help=ASKED)
     ss = sub.add_parser("supersede", help="replace an entry's line with one that names what it supersedes")
     ss.add_argument("--key", required=True, help="the entry's stable key (from --json)")
