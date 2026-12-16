@@ -310,33 +310,12 @@ def resolve(tok, st):
     return "malformed", "unknown id class"
 
 
-def closed_rows(path):
-    """{(group, id)} of the `fr-closed:` rows of the gate record beside the verdict file."""
-    name = os.path.basename(path)
-    if not (name.startswith("review-feature-") and name.endswith(".md")):
-        return set()
-    record = os.path.join(os.path.dirname(path), "gate-%s" % name[len("review-feature-"):])
-    out = set()
-    try:
-        lines = read_lines(record)
-    except ReadError:
-        return set()
-    for ln in lines:
-        cells = ln[len("fr-closed: "):].split(" | ", 4) if ln.startswith("fr-closed: ") else []
-        if len(cells) == 5:
-            out.add((cells[0], cells[1]))
-    return out
-
-
 def reviewer_rows(path):
-    """[(first-cell words, verdict word)] of the verdict file's table rows; a row the operator closed reads
-    `closed by the operator`."""
+    """[(first-cell words, verdict word)] of the verdict file's table rows."""
     if path is None:
         return None
-    rows, group, closed = [], "", closed_rows(path)
-    for ln in read_lines(path):
-        if ln.startswith("## "):
-            group = ln[3:].strip()
+    rows = []
+    for ln in read_lines(path):  # no row is closed by hand
         s = ln.strip()
         if not s.startswith("|") or set(s) <= set("|-: "):
             continue
@@ -344,8 +323,6 @@ def reviewer_rows(path):
         if len(cells) < 2:
             continue
         verdict = cells[-1].split(" ")[0] if cells[-1] else ""
-        if verdict == "FAIL" and (group, cells[0]) in closed:
-            verdict = "closed by the operator"
         words = set(w.strip("`*,;:()") for w in cells[0].split(" "))
         rows.append((words, verdict))
     return rows

@@ -322,34 +322,22 @@ def relpath(p, root):
 
 
 def feature_review_failed(root, workdir, fid):
-    """True when the feature's gate record, current at the lane's store, holds a feature-review verdict FAIL
-    (derived from the record on every read, never stored)."""
+    """True when the feature's gate record holds a feature read whose state is FAIL (derived from the record on every
+    read, never stored)."""
     try:
         import gate_record
-        path = os.path.join(workdir, "gate-%s.md" % fid)
-        rec = gate_record.load(path)
-        if rec is None or rec[0] is None or rec[0] != gate_record.identity(root, path):
-            return False
-        if not gate_record.sources_current(root, path):  # a moved source owes the read, not the FAIL's tasks
-            return False
-        return any(ln.startswith("feature-review: verdict | FAIL |") for ln in rec[1]) \
-            and not gate_record.fr_record_only(rec[1]) \
-            and not gate_record.fr_closed_count(rec[1])  # a record-class FAIL, or a read closed by the operator, opens no task
-    except Exception:  # an unreadable record or an identity error is not a FAIL; the gates report it
+        return gate_record.fr_state(root, os.path.join(workdir, "gate-%s.md" % fid)) == "FAIL"
+    except Exception:  # an unreadable record is not a FAIL; the gates report it
         return False
 
 
-def feature_review_closed(root, workdir, fid):
-    """The number of build FAIL rows the operator closed on a current feature-review read, 0 when the read is not one."""
+def feature_review_recheck(root, workdir, fid):
+    """True when something is committed since the FAIL read: its open rows are rechecked next."""
     try:
         import gate_record
-        path = os.path.join(workdir, "gate-%s.md" % fid)
-        rec = gate_record.load(path)
-        if rec is None or gate_record.check(root, path, ["feature-review"])[0]:
-            return 0
-        return gate_record.fr_closed_count(rec[1])
-    except Exception:  # an unreadable record holds no close the board can show; the gates report the error
-        return 0
+        return gate_record.fr_moved(root, os.path.join(workdir, "gate-%s.md" % fid))
+    except Exception:
+        return False
 
 
 def feature_review_owed(root, workdir, fid):
@@ -390,10 +378,12 @@ def _fr_doc_lane(root):
     return gate_record.fr_doc_lane(root)
 
 
-def next_action(fid, phase, workdir, gates, sub, doc=False, fr_owed=False):
+def next_action(fid, phase, workdir, gates, sub, doc=False, fr_owed=False, recheck=False):
     workdir = os.path.normpath(workdir)
+    if sub == "feature review FAIL" and recheck:  # the fixes are committed: recheck the open rows
+        return "/said:review-feature %s --base <rev> --capture-ref <file|none>" % fid
     if sub == "feature review FAIL":  # doc: the lane kind, so the action names the verdict that lane writes
-        return "/said:add-task %s (one task per FAIL row of %s-%s.md without `record:` in the gate record)" % (fid, "review-doc-editorial" if doc else "review-feature", fid)
+        return "/said:add-task %s (one task per FAIL row of %s-%s.md in the gate record)" % (fid, "review-doc-editorial" if doc else "review-feature", fid)
     if phase == "Scope":
         return "/said:scope-refine %s" % workdir if sub == "scope pending" else "/said:scope-grill %s" % fid
     if phase == "Act":
@@ -703,7 +693,6 @@ def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, toda
             phase, sub = "Act", "feature review FAIL"  # a failed feature review: Inspect does not start
         gates = gate_ticks(workdir, reviewers, fid) if os.path.isdir(workdir) else {"qa": False, "ux": False, "accept": False, "debrief_started": False}
         gates["feature_review"] = feature_review_state(root, workdir, fid) if os.path.isdir(workdir) else "-"
-        gates["feature_review_closed"] = feature_review_closed(root, workdir, fid) if os.path.isdir(workdir) else 0
 
         started = t["dates"][0] if t["dates"] else None
         last_task = t["dates"][-1] if t["dates"] else None
@@ -737,7 +726,8 @@ def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, toda
             "next": next_action(fid, phase, relpath(workdir, root), gates, sub,
                                 doc=sub == "feature review FAIL" and _fr_doc_lane(root),
                                 fr_owed=phase in ("Inspect", "Debrief") and not gates["qa"]
-                                and feature_review_owed(root, workdir, fid)),
+                                and feature_review_owed(root, workdir, fid),
+                                recheck=sub == "feature review FAIL" and feature_review_recheck(root, workdir, fid)),
             "integrity": t["integrity"],
             "fast_track_open": [r for r in parse_runs(tasks) if r["open"]],
             "waiting": (waiting_reason(workdir) if os.path.isdir(workdir) else None) or waiting_on_question(tasks, root),
@@ -962,8 +952,7 @@ def _feature_block(f, lane_label=None):
     out = (["lane: %s" % lane_label] if lane_label else []) + ["%s — %s" % (f["id"], cur), "", "  " + " -> ".join(pipe)]
     g = f["gates"]
     gline = ", ".join([
-        "review-feature " + FR_GLYPH.get(g.get("feature_review", "-"), GLYPH["pending"])
-        + (" closed by the operator (%d rows)" % g["feature_review_closed"] if g.get("feature_review_closed") else ""),
+        "review-feature " + FR_GLYPH.get(g.get("feature_review", "-"), GLYPH["pending"]),
         "review-qa " + (GLYPH["ok"] if g["qa"] else GLYPH["pending"]),
         "review-ux " + (GLYPH["ok"] if g["ux"] else GLYPH["pending"]),
         "accept " + (GLYPH["ok"] if g["accept"] else GLYPH["pending"]),
@@ -1904,7 +1893,7 @@ def _fr_scan_body(text, head_sha, workdir, verdict_path, record_path, FR_GROUPS,
             more = ": a cell holds a pipe: write [pipe]" if len(cells) > width else ""  # a quoted pipe splits the cell
             faults.append("group %s row has %d cells, not %d%s" % (group, len(cells), width, more))
             continue
-        ok = ("PASS", "FAIL", "NOT-READ") + (("N/A",) if group == "Earned rules" else ())
+        ok = ("PASS", "FAIL", "REMARK", "NOT-READ") + (("N/A",) if group == "Earned rules" else ())
         if not all(cells):
             faults.append("group %s row has an empty cell" % group)
         elif cells[0].strip().lower() == "none":  # a group with no rows is the single line `none`
@@ -2055,14 +2044,15 @@ def _fr_owed(why):
 
 
 def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decision_ids=(), dirty=lambda: 0, doc=False,
-                         cites=None, record_path="", record_cite=None):
+                         cites=None, record_path="", record_cite=None, cite_rows=None):
     """(rc, lines) of a verdict text with no file or git read of its own: parse it against the head sha, then
     `dirty()` (the count of uncommitted files outside the working dir), a row per rule id and a Covers or Uncovered
     decisions row per decision id; rc 0 and the row lines, or rc 1 and the owed lines. cites(cell text) gives the
     failing cites of a row as [(cite, why)]: any of them on a FAIL row refuses the reply, naming every such cite; a row
     of another status with one is filed NOT-READ, the faults named in its evidence.
     record_cite(evidence) is True when every cite sits in a record (the task log, the spec, a working note) and
-    one sits beyond the spec: the FAIL row is then the record class. feature_review_output reads the file, the store and the records, then calls this."""
+    one sits beyond the spec: the FAIL row is then written REMARK. cite_rows, when given, is the set of 1-based row
+    numbers whose cites are checked (a recheck); the other rows stand as filed. feature_review_output reads the file, the store and the records, then calls this."""
     import gate_record
     verdict, rows, faults, stopped = _fr_scan(text, sha, workdir, verdict_path, doc, record_path)
     if not faults:
@@ -2079,7 +2069,8 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
         if missing:
             faults.append("no row in Covers or %s for %s; each decision row names its decision id in its first cell"
                           % (gate_record.FR_DECISIONS, ", ".join(missing[:8])))
-    found = [(g, c, cites(" | ".join(c[:-1]))) for g, c in rows] if cites else []
+    found = [(g, c, cites(" | ".join(c[:-1])) if cite_rows is None or i in cite_rows else [])
+             for i, (g, c) in enumerate(rows, 1)] if cites else []
     bad = [(c, x, why) for _, c, fs in found if c[-1] == "FAIL" for x, why in fs]
     if bad:  # every refused cite of a FAIL row named
         hint = "; name the path in full, or where the missing file is the finding, drop the line number" if any(w == "no such file" for _, _, w in bad) else ""
@@ -2087,9 +2078,9 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
     if faults:
         return _fr_owed("; ".join(faults))
     if cites:
-        rows = [(g, _fr_unread(g, c, fs) if fs else c) for g, c, fs in found]
-        rows = [(g, _fr_class_row(g, c, bool(c[-1] == "FAIL" and record_cite and record_cite(" | ".join(c[:-1]))))) for g, c in rows]
-        verdict = "FAIL" if any(c[-1] == "FAIL" for _, c in rows) else verdict
+        rows = [(g, _fr_unread(g, c, fs) if fs and c[-1] != "REMARK" else c) for g, c, fs in found]
+        rows = [(g, _fr_remark(c, bool(c[-1] == "FAIL" and record_cite and record_cite(" | ".join(c[:-1]))))) for g, c in rows]
+        verdict = "FAIL" if any(c[-1] == "FAIL" for _, c in rows) else "PASS"
     out = ["feature-review: verdict | %s | not-read=%d" % (verdict, sum(1 for _, c in rows if c[-1] == "NOT-READ"))]
     for group, _cols in gate_record.fr_groups(doc):
         if not any(g == group for g, _ in rows):
@@ -2116,20 +2107,50 @@ def _fr_evidence_at(group, cells):
     return 1 if group in ("Earned rules", gate_record.FR_EDITORIAL[0]) else len(cells) - 2
 
 
-def _fr_class_row(group, cells, in_record):
-    """A FAIL row whose cites all hold and sit in records carries the record prefix; a typed prefix never counts."""
-    import gate_record
-    if cells[-1] != "FAIL":
-        return cells
-    at, out = _fr_evidence_at(group, cells), list(cells)
-    if _fr_clean(out[at], 80).strip().lower().startswith("record:"):  # as the row will show it
-        out[at] = "evidence " + _fr_clean(out[at], 80).strip()
-    if in_record:
-        out[at] = gate_record.FR_RECORD + out[at]
+def _fr_remark(cells, in_record):
+    """A FAIL row whose cites all hold and sit in the feature's own records is a REMARK: it never blocks."""
+    return cells[:-1] + ["REMARK"] if in_record else cells
+
+
+def fr_table_rows(text):
+    """[(group, cells, line index)] of a verdict text's table data rows, read as the scan reads them: a heading
+    stripped, a group's first table line its column row (or its separator when the column row is missing), the next
+    line skipped only when it is a separator."""
+    out, group, state = [], "", ""
+    for i, ln in enumerate(text.split("\n")):
+        if ln.strip().startswith("## "):
+            group, state = ln.strip()[3:].strip(), "col"
+            continue
+        cells = _fr_cells(ln)
+        if cells is None or not group:
+            continue
+        sep = set(ln.strip()) <= set("-:| ")
+        if state == "col":
+            state = "rows" if sep else "head"
+            continue
+        if state == "head":
+            state = "rows"
+            if sep:
+                continue
+        out.append((group, cells, i))
     return out
 
 
-def feature_review_output(root, workdir, feature, decisions=()):
+def fr_settle_text(text, lines):
+    """The verdict text with its header verdict as the validator's lines say and each FAIL row they write REMARK
+    rewritten so, so the filed file and the record agree; rows map in order, one table row to one row line."""
+    want = [ln.split(" | ")[2] for ln in lines[1:] if len(ln.split(" | ")) == 4]
+    out = text.split("\n")
+    for k, (_g, cells, i) in enumerate(fr_table_rows(text)):
+        if k < len(want) and cells[-1] == "FAIL" and want[k] == "REMARK":
+            out[i] = out[i].rstrip()[:-1].rsplit("|", 1)[0] + "| REMARK |"
+    at = next((i for i, ln in enumerate(out) if ln.startswith("verdict:")), None)  # the header's one line
+    if lines and at is not None:
+        out[at] = "verdict: %s" % lines[0].split(" | ")[1]
+    return "\n".join(out)
+
+
+def feature_review_output(root, workdir, feature, decisions=(), cite_rows=None):
     """(rc, lines) of the feature-review validator: rc 0 and the verdict line then one row line per row; rc 1 and the
     FAIL header row then `feature review owed: <why>`; rc 2 and one `error: <why>` line. The one function behind
     `--feature-review` and `gate_record_row.py --kind feature-review`, so a row is only ever one this produced."""
@@ -2204,7 +2225,7 @@ def feature_review_output(root, workdir, feature, decisions=()):
 
         return feature_review_check(text, sha, workdir, path, _fr_rule_ids(root), dec, lambda: 0, doc,
                                     lambda cell: cite_check.text_faults(root, cell, dirs, strict=True),  # a reader row holds no host and port
-                                    os.path.join(workdir, "gate-%s.md" % feature), in_log)
+                                    os.path.join(workdir, "gate-%s.md" % feature), in_log, cite_rows)
     except gate_record.Error as e:
         return 2, ["error: %s" % e]
 

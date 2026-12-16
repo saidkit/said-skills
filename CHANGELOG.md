@@ -8,9 +8,9 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Added:** the backlog board (in its outline view) and the todo board show a heading's note, and the todo board edits the three new note kinds as sub-items.
 - **Changed:** the limit of two notes on a backlog entry does not count its `after:`, `wait:` and `done:` notes, in the reader and on the board; `/said:backlog add` takes `after:` and `wait:` notes past the two.
 - **Fixed:** `/said:backlog add` to a topic that has a note and no entries puts the entry after the note, not between the heading and the note.
-- **Changed:** `/said:review-feature` on a narrow re-read carries no row of the previous read: every Covers row is judged again on each read, and the brief gives each Covers, Uncovered decisions and Uncovered requirements row the previous read passed as a `previous PASS row` line, judged again on the delta diff and the files it cites (before, a passed Covers row was carried when the spec and the task log were unchanged); on a lane whose docs root is a git repo of its own, the filing records the docs commit on the record's `fr-target:` line, and the narrow re-read starts the docs diff from it.
-- **Changed:** the narrow re-read brief gives each Earned rules row the previous read failed as a `previous FAIL row` line, and the `feature-reviewer` agent judges such a row on the delta diff and that row's previous cites.
 - **Changed:** on a lane whose docs root is a git repo of its own, the `/said:review-feature` brief names the docs diff by its `docs diff paths:` command instead of carrying its lines; the estimate and the feature-review store still count the whole diff.
+- **Changed:** a feature gets one full feature read. After it `/said:review-feature` rechecks only the open findings, each fixed or not fixed, over the changes since the read; a moved task log, spec, rule or store owes no second read. A feature closed by debrief and reopened gets one new read.
+- **Changed:** the `feature-reviewer` agent writes `FAIL` only when the product works wrongly or a spec requirement is not met; any other finding is the new word `REMARK`, which blocks nothing, opens no task and asks no question.
 - **Changed:** `/said:debrief` only writes down a lesson seen once; a lesson gets a rule, a check or an observable when its miss has two cases or kept the feature from closing. Leaks are traced as before.
 - **Removed:** the old rule chain script `scope-refine/rule_chain.py`. The commands `scope-rules` runs from it (the rule documents' size, cut and sections, and the rule index cards) now ship as `scope-rules/rule_sections.py`, with the same arguments and output.
 - **Removed:** `board/inspect_run.py`, the one-command Inspect outside the session. Inspect runs in the session: `/said:review-feature`, `/said:review-qa`, `/said:accept`.
@@ -18,6 +18,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Removed:** `impl/close_check.py`. `/said:impl` Phase A step 0 writes a start record (each work tree's HEAD and its untracked files), and Phase C's code review diffs from it.
 - **Removed:** `board/said_completeness.py`, the recompute of the `completeness` Checker. Upgrade: a lane that lists `completeness` in `SAID.reviewers:` removes it, or ships its own recompute and names it in the Checker's `said-recompute`.
 - **Removed:** the commands `gate_record.py identity`, the `cite_check.py` command line and `rulings-read.py list`; no skill called them.
+- **Removed:** the narrow re-read, the cap of three reads with `--past-cap`, `gate_record.py close`, `debrief-open`, `debrief-seal` and `debrief-window`, and the record class of a FAIL row. Upgrade: nothing to do; lines of these kinds in an existing gate record are read past and dropped at its next write.
 
 ## [0.34.1] - 2026-12-13
 

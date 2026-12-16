@@ -10,7 +10,7 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 |---|---|---|
 | **Scope** | `said:scope-grill` (thin idea), `said:scope-refine` (handoff / branch / external product specs), with `said:scope-rules` (the attack and the rule check it runs) and `said:scope-settle` (settles section D in rounds) | `scope.md` (purpose / target shape / constraints / open questions) |
 | **Act** | the Architect step: `said:uxtoc` (optional), `said:architect`, `said:add-task`; then `said:impl`, `said:review-ux` | feature spec (recreation contract) + append-only `*.tasks.md`; tasks driven Todo -> Done test-first, per-task UX gate |
-| **Inspect** | `said:review-feature` (the sources read against the build, once per round), `said:review-qa`, `said:accept` (acceptance contract) | the feature-reviewer's verdict and its rows in the gate record; pass/fail reports |
+| **Inspect** | `said:review-feature` (the sources read against the build once, then only the open findings), `said:review-qa`, `said:accept` (acceptance contract) | the feature-reviewer's verdict and its rows in the gate record; pass/fail reports |
 | **Debrief** | `said:debrief` | retrospective + backports |
 | **Helper** | `said:triage` | read-only root-cause investigation |
 | **Observe** | `said:board` (web page by default, `--cli` terminal, `--json` data) | read-only board — where every feature sits in the phase chain, what's stalled or waiting, and the exact command that advances it |
@@ -29,7 +29,7 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 - `said:web-ux-reviewer` — Act per-task UX verification against your UX checklist.
 - `said:gate-reader` - reads one step of `accept` or `debrief` above `SAID.gate-reader-threshold` and proposes rows with file:line evidence; the gate decides and writes.
 - `said:cli-gate-reviewer` — the `cli` surface Checker: runs the lane's exit-coded structural and eval gate and writes its verdict; a lane names it as `cli-gate` in `SAID.reviewers:`.
-- `said:feature-reviewer` — reads a feature's sources (decision records, spec, each task's `Covers` ids, the lane's Earned rules) against its diff once per round, spawned by `said:review-feature` before `review-qa`, and reports one row per source item with file:line evidence.
+- `said:feature-reviewer` — reads a feature's sources (decision records, spec, each task's `Covers` ids, the lane's Earned rules) against its diff once, then only the findings left open, spawned by `said:review-feature` before `review-qa`, and reports one row per source item with file:line evidence.
 
 ### Session roles (main sessions, launched with --agent)
 
