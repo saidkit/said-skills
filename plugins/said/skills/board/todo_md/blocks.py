@@ -1,11 +1,10 @@
-#!/usr/bin/env python3
-"""md_blocks.py - a Markdown block parser for the GFM subset the todo-md format uses (stdlib, no regular expressions).
+"""blocks.py - a Markdown block parser for the GFM subset the todo-md format uses (stdlib, no regular expressions).
 
 Layer one of the reader: lines in, a tree of blocks out. It follows the CommonMark / GFM block rules for the
 constructs the format spec lists: a leading front matter block, ATX headings, setext headings, thematic breaks,
 fenced code, HTML comments, paragraphs, bullet and ordered list items (nesting by content column, lazy
 continuation) and block quotes. Anything else an indented line can start (indented code) is kept as an opaque
-block; no input raises. The profile layer (todo_md.py) reads the tree; this module knows nothing of the format.
+block; no input raises. The profile layer (reader.py) reads the tree; this module knows nothing of the format.
 
 Block kinds (the `kind` attribute):
   front     lines, closed

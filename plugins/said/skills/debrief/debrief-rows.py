@@ -71,7 +71,7 @@ class Fail(Exception):
 
 
 def _board(name):
-    """A board module by name; the board folder goes on the path, since todo_md imports md_blocks by name."""
+    """A board module by name; the board folder goes on the path, where the todo_md package and said_todo live."""
     sys.dont_write_bytecode = True
     board = os.path.realpath(BOARD)
     if board not in sys.path:
@@ -147,7 +147,7 @@ def cells(line):
 
 def rows_of(path):
     """[(line, section digit, cells, status, kind)] of a debrief working file, in file order."""
-    md = _board("md_blocks")
+    md = _board("todo_md").blocks
     doc = md.parse(read_text(path).splitlines())
     out, section, level = [], None, 0
     for b in md.walk(doc):
@@ -322,7 +322,7 @@ def is_day(d):
 
 
 def footer_dates(logs):
-    md = _board("md_blocks")
+    md = _board("todo_md").blocks
     dates = []
     try:
         names = sorted(os.listdir(logs))
@@ -366,16 +366,13 @@ def cmd_sweep(todo, root, logs, stale):
     if not os.path.exists(todo):
         print("sweep: no todo.md at %s" % todo)
         return 0
-    tm = _board("todo_md")
+    tm = _board("said_todo")
 
     class Ctx(object):
         lanes, token, rp = set(), "lane", ""
 
         def add(self, *a, **k):
             pass
-
-        def classify(self, label, href):
-            return {"label": label, "href": href, "kind": "other", "resolves": None, "id": ""}
 
     lines = [ln + "\n" for ln in read_text(todo).splitlines()]
     entries = tm.read_lane(lines, Ctx())[3]
@@ -421,7 +418,7 @@ def cmd_sweep(todo, root, logs, stale):
 
 # --- table -----------------------------------------------------------------------------------------------------------
 def spec_rows(spec, title="Feature Tasks"):
-    md = _board("md_blocks")
+    md = _board("todo_md").blocks
     rows, level, on = [], 0, False
     for b in md.walk(md.parse(read_text(spec).splitlines())):
         if b.kind in ("heading", "setext"):
@@ -451,7 +448,7 @@ def spec_rows(spec, title="Feature Tasks"):
 
 
 def log_statuses(log):
-    md = _board("md_blocks")
+    md = _board("todo_md").blocks
     out, cur = {}, None
     for b in md.walk(md.parse(read_text(log).splitlines())):
         if b.kind == "heading" and b.level == 1:

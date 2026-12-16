@@ -37,12 +37,13 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import said_status  # noqa: E402  the registry and lane-block readers live in the analyzer
-import todo_md  # noqa: E402  the format's profile layer over the block parser; every read and every edited span comes from it
+import todo_md  # noqa: E402  the format's reader (the package copy); every read and every edited span comes from it
+import said_todo  # noqa: E402  said's own rules over the package
 from todo_md import (  # noqa: E402,F401
-    BIDI, FORMAT, FORMER_FORMATS, FORMER_KEYS, FORMER_STAGES, MIDDOT, PRIORITY_LETTERS, STATES, TEXT_CAP,
-    bracket_spans, bracket_words, clean, norm_priority, stable_key, stamp_date, take_tags)
+    FORMAT, PRIORITY_LETTERS, STATES, bracket_words, clean, norm_priority, stable_key, stamp_date, take_tags)
+from todo_md.reader import BIDI, FORMER_STAGES, TEXT_CAP, bracket_spans  # noqa: E402,F401
+from said_todo import FORMER_FORMATS, FORMER_KEYS, MIDDOT  # noqa: E402,F401
 
-todo_md.PRIORITY_WORDS = said_status.PRIORITY_WORDS
 PRIORITY_WORDS = said_status.PRIORITY_WORDS
 STAGES = ("Entry", "Record", "Promoted")
 RECORD_KINDS = ("idea", "handover", "bugfix")
@@ -118,28 +119,18 @@ class _Ctx(object):
     def add(self, line, code, message, severity="error"):
         self.findings.add(self.rp, line, code, message, severity=severity)
 
-    def classify(self, label, href):
-        return classify_link(label, href, self.base_dir, self.root)
+    def path(self, target):
+        return os.path.normpath(os.path.join(self.base_dir, target))
 
-
-def classify_link(label, href, base_dir, root):
-    """The link's kind (record, feature, other), whether it resolves, and the slug or feature id."""
-    target = href.split("#", 1)[0]
-    if todo_md.starts_with_scheme(href) or not target:
-        return {"label": clean(label, 120), "href": clean(href, 300), "kind": "other", "resolves": None, "id": ""}
-    tpath = os.path.normpath(os.path.join(base_dir, target))
-    exists = os.path.exists(tpath)
-    parts = target.replace("\\", "/").split("/")
-    kind, ident = "other", ""
-    if len(parts) >= 3 and parts[-3] == "backlog" and parts[-1] == "idea.md":
-        kind, ident = "record", parts[-2]
-    elif "features" in parts and parts[-1].endswith(".md"):
-        kind, ident = "feature", todo_md.feature_head(parts[-1])
-        if not exists and ident:  # a promoted link also passes when the feature's working dir exists
-            lane_root = os.path.normpath(os.path.join(os.path.dirname(tpath), "..", ".."))
-            wd = os.path.join(lane_root, "docs", "working", ident)
-            exists = os.path.isdir(wd)
-    return {"label": clean(label, 120), "href": clean(href, 300), "kind": kind, "resolves": exists, "id": ident, "path": tpath}
+    def exists(self, target):
+        """Whether a relative link target exists; a promoted feature link also when the feature's working dir does."""
+        tpath = self.path(target)
+        if os.path.exists(tpath):
+            return True
+        parts = target.replace("\\", "/").split("/")
+        ident = todo_md.feature_head(parts[-1]) if "features" in parts and parts[-1].endswith(".md") else ""
+        lane_root = os.path.normpath(os.path.join(os.path.dirname(tpath), "..", ".."))
+        return bool(ident) and os.path.isdir(os.path.join(lane_root, "docs", "working", ident))
 
 
 def read_backlog(root, docs_root, findings, path=None, lines=None):
@@ -149,7 +140,7 @@ def read_backlog(root, docs_root, findings, path=None, lines=None):
     if not out["exists"]:
         return out
     ctx = _Ctx(findings, out["path"], {token for token, _ in lane_rows(root)}, os.path.dirname(path), root)
-    targets, fmt, _, sections, entries = todo_md.read_backlog(read_lines(path) if lines is None else lines, ctx)
+    targets, fmt, _, sections, entries = said_todo.read_backlog(read_lines(path) if lines is None else lines, ctx)
     out["targets"] = {clean(k, 120): clean(v, 40) for k, v in targets.items()}
     out["front"] = {"format": clean(fmt or "", 40), "targets": out["targets"]}
     out["sections"] = sections
@@ -194,14 +185,14 @@ def read_records(root, docs_root, findings):
                 rec["title"] = clean(ln[2:].strip(), 200)
                 continue
             if i <= 40:
-                word = todo_md.priority_head(s)
+                word = said_todo.priority_head(s)
                 if word is not None and rec["priority_line"] is None:
                     rec["priority_line"] = i
                     letter = norm_priority(word)
                     if letter and letter not in PRIORITY_LETTERS:
                         findings.add(rec["path"], i, "priority-letter", "the priority `%s` is outside A, B, C (High, Medium, Low)" % clean(letter, 20))
                     rec["priority"] = letter if letter in PRIORITY_LETTERS else ""
-                status = todo_md.bold_line(s, "Status")
+                status = said_todo.bold_line(s, "Status")
                 if status is not None and not rec["status"]:
                     rec["status"] = clean(status, 160)
             if ln.startswith("## "):
@@ -211,7 +202,7 @@ def read_records(root, docs_root, findings):
                 rec["resolution"] = clean(s, 200)
             if sec.startswith("4. Feature") and s.startswith("-") and not rec["feature_line"]:
                 rec["feature_line"] = clean(s[1:].strip(), 200)
-                fid = todo_md.feature_search(rec["feature_line"])
+                fid = said_todo.feature_search(rec["feature_line"])
                 if fid and not rec["feature_line"].lower().startswith("none"):
                     rec["feature"] = fid
         low = rec["status"].lower()
@@ -263,7 +254,7 @@ def read_lane_todo(token, lane_root, root, findings):
     if not out["exists"]:
         return out
     ctx = _Ctx(findings, out["path"], (), os.path.dirname(path), root, token)
-    fmt, _, sections, entries = todo_md.read_lane(read_lines(path), ctx)
+    fmt, _, sections, entries = said_todo.read_lane(read_lines(path), ctx)
     out["front"] = {"format": clean(fmt or "", 40)}
     out["sections"] = sections
     out["entries"] = entries
@@ -804,7 +795,7 @@ def _set_record_priority(root, folder, letter):
     bom, lines = _read_raw(path)
     cr, terminated = _eol(lines)
     head = min(40, len(lines))
-    pl = next((j for j in range(head) if todo_md.priority_head(lines[j].rstrip("\r").strip()) is not None), None)
+    pl = next((j for j in range(head) if said_todo.priority_head(lines[j].rstrip("\r").strip()) is not None), None)
     new = ("**Priority:** [#%s]" % letter) if letter else None
     if pl is not None:
         if new:
@@ -814,7 +805,7 @@ def _set_record_priority(root, folder, letter):
         else:
             del lines[pl]
     elif new:
-        st = next((j for j in range(head) if todo_md.bold_line(lines[j].rstrip("\r").strip(), "Status") is not None), None)
+        st = next((j for j in range(head) if said_todo.bold_line(lines[j].rstrip("\r").strip(), "Status") is not None), None)
         h1 = next((j for j in range(head) if lines[j].startswith("# ")), None)
         at = (st + 1) if st is not None else ((h1 + 1) if h1 is not None else 0)
         if st is None and h1 is not None and at < len(lines) and lines[at].strip() == "":
@@ -836,7 +827,7 @@ def _spec_head_lines(lines, letter, cr):
     body = lines[:len(lines) - len(term)]
     at = said_status.head_priority(body)[1]
     if at is not None:
-        ident = todo_md.priority_head_parts(body[at].rstrip("\r").strip())[1]
+        ident = said_todo.priority_head_parts(body[at].rstrip("\r").strip())[1]
         if letter or ident:
             body[at] = " ".join(w for w in ("**Priority:**", ("[#%s]" % letter) if letter else "", ident or "") if w) + cr
         else:
@@ -1123,7 +1114,7 @@ def record(root, key, line, kind, slug, author=AGENT):
         root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
         if not isinstance(kind, str) or kind not in RECORD_KINDS:
             raise Refused("the kind `%s` is not idea, handover or bugfix" % clean(str(kind), 20).replace("\n", " "))
-        slug = _exact(slug, "the slug", todo_md.is_slug)
+        slug = _exact(slug, "the slug", said_todo.is_slug)
         path, bom, lines, at, entries = _backlog_entry(root, key, line)
         if at["record"] or at["feature"] or any(lk["kind"] in ("record", "feature") for lk in at["links"]):
             raise Refused("the entry at line %d already carries a record or feature link" % at["line"])
@@ -1204,7 +1195,7 @@ def _block_lines(lines, at):
 
 def _stamp_of(today):
     """The `YYMMDD` stamp of a `YYYY-MM-DD` day of the calendar."""
-    day = _exact(today, "the date", todo_md.is_day)
+    day = _exact(today, "the date", said_todo.is_day)
     try:
         datetime.date(int(day[:4]), int(day[5:7]), int(day[8:10]))
     except ValueError:
@@ -1460,7 +1451,7 @@ def _todo_open(root, lane, line, expected):
 
 def _todo_findings(root, t, lines):
     f = Findings()
-    todo_md.read_lane(lines, _Ctx(f, t["path"], (), os.path.dirname(os.path.join(root, t["path"])), root, t["lane"]))
+    said_todo.read_lane(lines, _Ctx(f, t["path"], (), os.path.dirname(os.path.join(root, t["path"])), root, t["lane"]))
     return f.items
 
 
@@ -1992,7 +1983,7 @@ def migrate(root, target, lane=None, file=None, apply=False, full=False, author=
             return True, "same: %s is at %s and every entry line has an author; nothing to migrate" % (rel(path, root), FORMAT)
         if target == "todo":
             ctx = lambda: _Ctx(Findings(), rel(path, root), (), os.path.dirname(path), root, "x")
-            if len(todo_md.read_lane(bodies, ctx())[3]) != len(todo_md.read_lane(new, ctx())[3]):
+            if len(said_todo.read_lane(bodies, ctx())[3]) != len(said_todo.read_lane(new, ctx())[3]):
                 raise Refused("the migration would change the number of todo lines; fix the file by hand, then migrate")
         if target == "backlog":
             findings = Findings()

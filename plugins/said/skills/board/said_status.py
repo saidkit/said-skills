@@ -28,7 +28,7 @@ import unicodedata
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import todo_md  # noqa: E402  the format's profile layer: one reader of a `**Priority:**` head
+import said_todo  # noqa: E402  said's rules over the format's reader: one reader of a `**Priority:**` head
 
 # --- grammar (the SAID task-log shape) --------------------------------------
 STATUS_RE = re.compile(r"^\s*(?:[-*+]\s+)?\*\*Status:\*\*\s*(Done|Todo|Canceled|Cancelled|Superseded|Backlog)\b", re.I)
@@ -241,7 +241,7 @@ def feature_tasks(paths):
                 cur["date"] = d.group(1) if d else None
                 continue
             if sec is None and not cur["priority"]:
-                pm = todo_md.priority_head_parts(ln.strip())
+                pm = said_todo.priority_head_parts(ln.strip())
                 if pm:
                     cur["priority"] = norm_priority(pm[0])
                     continue
@@ -478,7 +478,7 @@ def norm_priority(raw):
 def head_priority(lines):
     """(the letter, the index of the `**Priority:**` line) in the first lines of a spec, ('', None) when it has none."""
     for j, ln in enumerate(lines[:HEAD_LINES]):
-        parts = todo_md.priority_head_parts(ln.strip())
+        parts = said_todo.priority_head_parts(ln.strip())
         if parts:
             return norm_priority(parts[0]), j
     return "", None

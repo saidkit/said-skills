@@ -70,8 +70,8 @@ def _sibling(name):
         raise ReadError("cannot load %s: %s" % (name, shown(e, 120)))
 
 
-def _todo_md():
-    return _sibling("todo_md")
+def _said_todo():
+    return _sibling("said_todo")
 
 
 def read_lines(path):
@@ -202,16 +202,13 @@ class Stores(object):
     def _line_ids(self, todos, backlogs):
         if not todos and not backlogs:
             return None
-        tm = _todo_md()
+        tm = _said_todo()
 
         class Ctx(object):
             lanes, token, rp = set(), "lane", ""
 
             def add(self, *a, **k):
                 pass
-
-            def classify(self, label, href):
-                return {"label": label, "href": href, "kind": "other", "resolves": None, "id": ""}
 
         ids = set()
         for path, reader, at in [(p, tm.read_lane, 3) for p in todos] + [(p, tm.read_backlog, 4) for p in backlogs]:

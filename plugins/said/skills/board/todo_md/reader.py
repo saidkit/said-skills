@@ -1,31 +1,25 @@
-#!/usr/bin/env python3
-"""todo_md.py - the todo-md profile over the block parser (stdlib, no regular expressions).
+"""reader.py - the todo-md profile over the block parser (standard library, no regular expressions).
 
-Layer two of the reader. md_blocks.py turns the lines of a file into blocks; this module walks that tree and
-yields what the format means: the front matter data, the sections, topics and entries of a backlog, the
-sections and boxes of a todo list, and the findings (file line, code, text) a line that breaks the grammar
-earns. The inline words of a line (the stamp, the priority cookie, tags, ids, links) are scanned here with
-plain string code. The writers in said_backlog.py find the spans they edit with the same scanners, so there
-is one reader of the format.
+Layer two of the reader. blocks.py turns the lines of a file into blocks; this module walks that tree and yields
+what the format means: the front matter data, the sections, topics and entries of a backlog, the sections and boxes
+of a todo list, and the findings (line, code, message, severity) a line that breaks the grammar earns. The inline
+words of a line (the stamp, the priority cookie, tags, ids, authors, links) are scanned with plain string code; a
+writer finds the spans it edits with the same functions, so there is one reader of the format.
 
-A read takes the file's lines and a context object with: `add(line, code, message, severity)`, `lanes` (the
-registry tokens), `classify(label, href)` (a link's kind and whether it resolves), `rp` (the file's
-root-relative path). It never raises on text.
+`read(text, profile, sections=(), exists=None)` is the one entry point. It never raises on text.
 """
 import hashlib
 
-import md_blocks
+from . import blocks
 
 TEXT_CAP = 500
 STATES = {" ": "open", "+": "wip", "X": "done", "x": "done"}
 PRIORITY_LETTERS = ("A", "B", "C")
 PRIORITY_WORDS = {"high": "A", "medium": "B", "low": "C"}
 FORMAT = "todo-md/2"
+PROFILES = ("backlog", "todo")
 ID_DIGITS = 13
-FORMER_FORMATS = ("said-backlog/2",)  # a rejected version key: never read beside the current one
-FORMER_KEYS = ("owner", "owners")  # frontmatter keys the grammar rejects: the top level is a section
 FORMER_STAGES = ("entry", "idea", "owed reply", "scoped", "bugfix", "wip only", "promoted", "resolved", "done")
-MIDDOT = "\u00b7"
 BIDI = {0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x2028, 0x2029}
 COLON_KINDS = ("after", "wait", "done")  # a kind only with its colon: `after the review` stays a plain note
 NOTE_KINDS = ("in", "adr", "ref") + COLON_KINDS
@@ -368,7 +362,7 @@ def read_author(add, line, text):
 def stable_key(prefix, text):
     """A line's handle for the writers: its words, without the stamp, the priority cookie, the tags, the author and the id."""
     core = take_tags(strip_lead(without_tail(text)).replace("**", ""))[1].lower()
-    return "%s:%s" % (prefix, hashlib.sha1(core.encode("utf-8")).hexdigest()[:10])
+    return "%s:%s" % (prefix, hashlib.sha1(core.encode("utf-8", "surrogatepass")).hexdigest()[:10])
 
 
 # ---------------------------------------------------------------- ids and names
@@ -414,26 +408,6 @@ def feature_head(name):
     return name[:k]
 
 
-def feature_search(text):
-    """The first `PREFIX-NN` as a whole word in `text`, else ''."""
-    i = 0
-    while i < len(text):
-        if "A" <= text[i] <= "Z" and (i == 0 or not _word_char(text[i - 1])):
-            j = i
-            while j < len(text) and "A" <= text[j] <= "Z":
-                j += 1
-            if text[j:j + 1] == "-":
-                k = j + 1
-                while k < len(text) and text[k].isdecimal():
-                    k += 1
-                if k > j + 1 and (k == len(text) or not _word_char(text[k])):
-                    return text[i:k]
-            i = j
-        else:
-            i += 1
-    return ""
-
-
 def serves_id(text):
     """The feature id of an `in <id>` note, else ''."""
     if not text.startswith("in") or len(text) < 3 or text[2] not in " \t\n\r\f\v":
@@ -445,16 +419,6 @@ def serves_id(text):
     if e < 0 or (e < len(text) and (_alnum(text[e]) or text[e] == "-")):
         return ""
     return text[i:e]
-
-
-def is_slug(s):
-    parts = s.split("-")
-    return all(p and all(c.isascii() and (c.islower() or c.isdigit()) for c in p) for p in parts)
-
-
-def is_day(s):
-    return (len(s) == 10 and s[:2] == "20" and s[4] == "-" and s[7] == "-"
-            and all(c in "0123456789" for c in s[:4] + s[5:7] + s[8:]))
 
 
 def sub_item_ok(words):
@@ -528,37 +492,6 @@ def item_id_of(text):
     w = text.lstrip("*").split(" ")[0].rstrip("*:.,")
     ok = "-" in w and _alnum(w[0]) and not w[0].isdigit() and w[-1] != "-" and all(_alnum(c) or c == "-" for c in w)
     return w if ok else ""
-
-
-def bold_line(s, label):
-    """The text after a leading `**<label>:**` of the stripped line `s`, left-stripped, else None."""
-    head = "**%s:**" % label
-    return s[len(head):].lstrip() if s.startswith(head) else None
-
-
-def priority_head_parts(s):
-    """(the priority word, the trailing id or '') of a `**Priority:**` head line `s`, else None. The word is a bare
-    letter A, B or C, High, Medium or Low (any case), or the inside of `[#X]` (any word, so a wrong letter can be
-    reported); '' for a bare label. An optional last word `@<13 digits>` is the id."""
-    rest = bold_line(s, "Priority")
-    if rest is None:
-        return None
-    words = rest.split()
-    ident = words.pop() if words and is_id(words[-1]) else ""
-    if not words:
-        return "", ident
-    if len(words) > 1:
-        return None
-    w = words[0]
-    if token_end(w, 0) == len(w):
-        return w[2:-1], ident
-    return (w, ident) if w.upper() in PRIORITY_LETTERS or w.lower() in PRIORITY_WORDS else None
-
-
-def priority_head(s):
-    """None when `s` is no `**Priority:**` line; else its priority word ('' for a bare label)."""
-    parts = priority_head_parts(s)
-    return None if parts is None else parts[0]
 
 
 # ---------------------------------------------------------------- one line
@@ -661,8 +594,6 @@ def read_front(front, add):
             key = key.strip()
             if key == "format":
                 fmt, fmt_line = val.strip(), i
-            if key.lower() in FORMER_KEYS:
-                add(i, "former-key", "this key names the top level by a former word; the top level is a section: a lane token or a name under `targets:`")
         elif key == "targets":
             name, _, kind = ln.strip().partition(":")
             name, kind = clean(name.strip(), 120), kind.strip()
@@ -673,11 +604,9 @@ def read_front(front, add):
 
 
 def format_findings(fmt, fmt_line, add):
-    """One finding for a version key that is missing, a rejected former one, or unknown."""
+    """One finding for a version key that is missing or unknown."""
     if not fmt:
         add(1, "format-missing", "the frontmatter has no `format: %s` key" % FORMAT)
-    elif fmt in FORMER_FORMATS:
-        add(fmt_line, "format-former", "the format `%s` is a former version; write `format: %s`" % (clean(fmt, 40), FORMAT))
     elif fmt != FORMAT:
         add(fmt_line, "format-unknown", "the format `%s` is not `%s`" % (clean(fmt, 40), FORMAT))
 
@@ -744,7 +673,7 @@ class _Read(object):
     def __init__(self, lines, ctx):
         self.lines = [ln.rstrip("\r") for ln in lines]
         self.ctx, self.out = ctx, _Out(ctx)
-        self.events, self.rule_at = list(_events(md_blocks.parse([_strip_tabs(ln) for ln in self.lines]).children)), 0
+        self.events, self.rule_at = list(_events(blocks.parse([_strip_tabs(ln) for ln in self.lines]).children)), 0
         self.skip, self.front, self.fences, self.comments = set(), None, [], []
         for b, _ in self.events:
             if b.kind == "front":
@@ -782,15 +711,11 @@ class _Read(object):
         return read_front([(n, self.lines[n - 1]) for n, _r in self.front.lines[1:-1]], self.out.add)
 
     def line_checks(self, backlog):
-        """The findings of a single line, by the line's own text: a middle dot, a tab; none for the lines the blocks own."""
+        """The findings of a single line, by the line's own text: a tab in the indent; none for the lines the blocks own."""
         for i, ln in enumerate(self.lines, 1):
             if i in self.skip:
                 continue
             self.out.at(i, 0)
-            if backlog and MIDDOT in ln:
-                self.out.add(i, "middle-dot", "the middle-dot separator is banned; use `, `, ` / ` or ` - `")
-            if not backlog and MIDDOT in ln and ln.strip().startswith(MIDDOT):
-                self.out.add(i, "middle-dot-bullet", "a sub-bullet drawn with a middle dot; use `- `")
             if "\t" in ln:
                 self.out.add(i, "tab-indent", "a tab in the indent; the %s indents with spaces" % ("grammar" if backlog else "outline"))
 
@@ -824,6 +749,7 @@ class _Read(object):
     def extension_findings(self, entries):
         """The item ids (the front matter line `item-id: first-word` turns them on) and the typed notes, over the whole file."""
         on = self.front is not None and any(r.strip() == ITEM_ID_LINE for _n, r in self.front.lines)
+        self.ctx.item_ids = on
         seen = {}
         for e in entries:
             e["item_id"] = item_id_of(e["text"]) if on else ""
@@ -864,7 +790,7 @@ class _Sections(object):
         return self.sub or self.topic or self.section
 
 
-def read_backlog(lines, ctx):
+def _read_backlog(lines, ctx):
     """(targets, format value, its line, sections, entries) of a backlog file's lines; findings go to `ctx.add`."""
     rd = _Read(lines, ctx)
     out, lines = rd.out, rd.lines
@@ -889,9 +815,9 @@ def read_backlog(lines, ctx):
             elif b.level == 1:
                 rd.rule_at = n + 1
                 t = clean(b.text, 120)
-                kind = "lane" if t in ctx.lanes else "target" if t in targets else "undeclared"
+                kind = "known" if t in ctx.sections else "target" if t in targets else "undeclared"
                 if kind == "undeclared":
-                    out.add(n, "section-undeclared", "the section `%s` is neither a registry lane token nor declared under `targets:`" % t)
+                    out.add(n, "section-undeclared", "the section `%s` is neither declared under `targets:` nor a section name the reading tool knows" % t)
                 st.section = {"title": t, "line": n, "kind": kind, "topics": [], "entries": []}
                 st.sections.append(st.section)
                 st.topic = st.sub = state["last"] = None
@@ -1000,7 +926,6 @@ def _backlog_item(rd, it, level, st, state, entries, need_section):
             last["record"] = lk["id"]
         if lk["kind"] == "feature" and lk["id"]:
             last["feature"] = lk["id"]
-            last["feature_path"] = lk.get("path", "")
         if lk["resolves"] is False:
             out.add(n, "link-target-missing", "the link target `%s` does not exist" % lk["href"])
     last["sub_bullets"].append({"line": n, "depth": depth, "text": clean(sub_text), "links": links, "raw": ln})
@@ -1013,7 +938,7 @@ def _make_entry(out, line, indent, mark, text, secs, position):
     if mark not in STATES:
         out.add(line, "state-unknown", "the state `[%s]` is not ` `, `+` (in progress) or `X`" % mark)
     elif mark == "x":
-        out.add(line, "state-lowercase", "the done state is `[X]`; lowercase `[x]` read as done (write `[X]`, or tick it with `/said:backlog done`)")
+        out.add(line, "state-lowercase", "the done state is `[X]`; lowercase `[x]` read as done (write `[X]`)")
     stamp, letter, pos, body, tags = split_entry_text(text)
     if find_former_stamp(text):
         out.add(line, "stamp-former", "the stamp `[@YYMMDD]` is the former form; write `[YYYY-MM-DD]`")
@@ -1033,12 +958,12 @@ def _make_entry(out, line, indent, mark, text, secs, position):
         "subgroup": sub["title"] if sub else "",
         "state": STATES.get(mark, "unknown"), "state_char": mark, "stamp": stamp, "date": stamp_date(stamp),
         "priority": letter if letter in PRIORITY_LETTERS else "", "priority_pos": pos,
-        "text": clean(without_tail(body)), "id": ident, "author": author, "tags": [clean(t, 60) for t in tags], "sub_bullets": [], "links": [], "record": None, "feature": None, "feature_path": "",
-        "parent": None, "stage": "", "trail": [],
+        "text": clean(without_tail(body)), "id": ident, "author": author, "tags": [clean(t, 60) for t in tags], "sub_bullets": [], "links": [], "record": None, "feature": None,
+        "parent": None,
     }
 
 
-def read_lane(lines, ctx):
+def _read_todo(lines, ctx):
     """(format value, its line, sections, entries) of a todo file's lines; findings go to `ctx.add`."""
     rd = _Read(lines, ctx)
     out, lines = rd.out, rd.lines
@@ -1051,16 +976,10 @@ def read_lane(lines, ctx):
 
     def other_line(n):
         out.at(n)
-        ln = lines[n - 1]
-        s = ln.strip()
+        s = lines[n - 1].strip()
         if not s or n in rd.claimed or rd.rule_ok(n):
             return
-        if s.startswith(MIDDOT) and cur["stack"]:
-            rd.claimed.add(n)
-            host = cur["stack"][-1][1]
-            host["sub_bullets"].append({"line": n, "kind": "note", "text": clean(s[1:].strip()), "links": [], "raw": ln})
-        else:
-            rd.stray(n)
+        rd.stray(n)
 
     for b, level in rd.events:
         k = b.kind
@@ -1138,7 +1057,7 @@ def _todo_item(rd, it, cur, entries, other_line):
         parent = stack[-1][1] if stack else None
         if parent and plain == ln and indent != stack[-1][0] + 2:
             out.add(n, "child-indent", "a child box sits two columns deeper than its parent, %d spaces here" % (stack[-1][0] + 2))
-        entry = {"key": stable_key("todo-" + ctx.token, text), "line": n, "indent": indent,
+        entry = {"key": stable_key("todo", text), "line": n, "indent": indent,
                  "section": section["title"] if section else "", "subsection": subsection["title"] if subsection else "",
                  "state": STATES.get(mark, "unknown"), "state_char": mark, "stamp": stamp, "date": stamp_date(stamp),
                  "priority": letter if letter in PRIORITY_LETTERS else "", "priority_pos": pos, "text": clean(without_tail(body)),
@@ -1162,3 +1081,57 @@ def _todo_item(rd, it, cur, entries, other_line):
         host["links"].extend(links)
         return
     rd.stray(n)
+
+
+# ---------------------------------------------------------------- the entry point
+
+def classify_link(label, href, exists=None):
+    """A link's kind by R10 (`record`: `backlog/<folder>/idea.md`; `feature`: a `.md` file whose name starts with a
+    feature id; else `other`), its slug or feature id, and whether its relative target exists: `exists(target)`
+    answers, None when no `exists` is given or the target is a URL."""
+    target = href.split("#", 1)[0]
+    out = {"label": clean(label, 120), "href": clean(href, 300), "kind": "other", "resolves": None, "id": ""}
+    if starts_with_scheme(href) or not target:
+        return out
+    parts = target.replace("\\", "/").split("/")
+    if len(parts) >= 3 and parts[-3] == "backlog" and parts[-1] == "idea.md":
+        out["kind"], out["id"] = "record", parts[-2]
+    elif parts[-1].endswith(".md") and feature_head(parts[-1]):
+        out["kind"], out["id"] = "feature", feature_head(parts[-1])
+    if exists is not None:
+        out["resolves"] = bool(exists(target))
+    return out
+
+
+class _Context(object):
+    """What the walk needs from the caller: the known section names, how a link target resolves; where findings go."""
+
+    def __init__(self, sections, exists):
+        self.sections, self.exists, self.findings, self.item_ids = set(sections or ()), exists, [], False
+
+    def add(self, line, code, message, severity="error"):
+        self.findings.append({"line": line, "code": code, "message": clean(message, 200), "severity": severity})
+
+    def classify(self, label, href):
+        return classify_link(label, href, self.exists)
+
+
+def read(text, profile, sections=(), exists=None):
+    """Read one todo-md file.
+
+    `text` is the file's text (or its lines); `profile` is `backlog` or `todo`. `sections` are the section names a
+    backlog may use beside its `targets:`; `exists(target)` says whether a relative link target exists (left out,
+    no link is reported missing). Returns a dict: profile, format, format_line, targets, item_ids, sections,
+    entries, findings (each a dict of line, code, message and severity `error` or `warn`). Never raises on text."""
+    if profile not in PROFILES:
+        raise ValueError("profile is one of %s, not %r" % (", ".join(PROFILES), profile))
+    lines = text.split("\n") if isinstance(text, str) else [str(ln) for ln in text]
+    if lines and lines[0].startswith("\ufeff"):
+        lines[0] = lines[0][1:]
+    ctx = _Context(sections, exists)
+    if profile == "backlog":
+        targets, fmt, fmt_line, secs, entries = _read_backlog(lines, ctx)
+    else:
+        (fmt, fmt_line, secs, entries), targets = _read_todo(lines, ctx), {}
+    return {"profile": profile, "format": fmt, "format_line": fmt_line, "targets": targets, "item_ids": ctx.item_ids,
+            "sections": secs, "entries": entries, "findings": ctx.findings}
