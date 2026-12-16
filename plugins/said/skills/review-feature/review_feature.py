@@ -242,8 +242,9 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
     if prior:
         cmd = ["git", "-C", root, "diff", "%s..%s" % (prior, head), "--relative", "--"] + gate_record.lane_pathspec(scope)
         lines.append("narrow re-read: the previous read, at %s, was FAIL (read the delta diff in place of the lane diff paths;"
-                     " judge each Earned rules row on the delta diff and the cites of its `previous FAIL row` line;"
-                     " read every other source item as usual)" % prior)
+                     " judge each row of a `previous PASS row` line again on the delta diff and the files it cites,"
+                     " opened at the target; judge each Earned rules row on the delta diff and the cites of its"
+                     " `previous FAIL row` line; read every other source item as usual)" % prior)
         lines.append("delta diff: %s (what changed since that read)" % " ".join(shlex.quote(c) for c in cmd))
         try:  # the previous FAIL rule rows come from the filed verdict file the record binds, never from the record's rows
             with open(out, encoding="utf-8", errors="replace") as fh:
@@ -251,6 +252,8 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
         except OSError:
             text = ""
         lines += ["previous FAIL row (Earned rules) %s" % r for r in group_rows(text, "Earned rules", "FAIL")]
+        lines += ["previous PASS row (%s) %s" % (g, r) for g in ("Covers", "Uncovered decisions", "Uncovered requirements")
+                  for r in group_rows(text, g, "PASS")]
     for m in mounts:
         lines.append("mount repo: %s base %s target %s" % (m["name"], m["base"], m["head"]))
         lines += ["mount commit: %s" % c for c in m["commits"]]
