@@ -1,7 +1,7 @@
 """scope_rules.py: the no-model steps of the rule check. Stdlib only. Every output is a function of its inputs.
 
 usage: scope_rules.py prepare <lane> <handoff> <work> <mounts.md>
-           the manifest (rule_chain size), the cut and the sections into <work>; prints the lane facts (key, surface,
+           the manifest (rule_sections.py size), the cut and the sections into <work>; prints the lane facts (key, surface,
            docs root) and the rule documents (the attack's do-not-read list). With the key SAID.scope-index: joins the
            cards of any portion folder under <work>/cards that holds a cards.tsv, then cards the sections whose text
            changed (prints `portion <folder>` lines and `card first`, exit 3) or, when the one card build is fresh,
@@ -40,7 +40,7 @@ Exit 0 done; 2 refused (an input is absent or malformed, one line printed); 3 ca
 import glob, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-CHAIN = os.path.join(HERE, '..', 'scope-refine', 'rule_chain.py')
+SECTIONS = os.path.join(HERE, 'rule_sections.py')
 PIECE = 500
 PART_BYTES = 130000
 
@@ -52,8 +52,8 @@ def tsv(p):
         refuse(f'missing: {p}')
     return [l.rstrip('\n').split('\t') for l in open(p) if l.strip()]
 
-def chain(*args):
-    r = subprocess.run([sys.executable, '-I', '-B', CHAIN, *args], capture_output=True, text=True)
+def sections(*args):
+    r = subprocess.run([sys.executable, '-I', '-B', SECTIONS, *args], capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
 def index_refuse(lane, cards, out):  # a malformed index halts, naming its file
@@ -127,7 +127,7 @@ def prepare(lane, handoff, work, mounts):
     work, mounts = os.path.realpath(work), os.path.realpath(mounts)  # roots absolute and physical
     os.makedirs(os.path.dirname(mounts) or '.', exist_ok=True)
     key = index_folder(lane)
-    code, out = chain('size', '--lane', lane, '--handoff', handoff, '--manifest', mounts)
+    code, out = sections('size', '--lane', lane, '--handoff', handoff, '--manifest', mounts)
     if code in (2, 3):  # no rule documents (size exit 3) is a STOP too, never a card build
         print(out.rstrip()); sys.exit(2)
     for l in out.splitlines():
@@ -142,7 +142,7 @@ def prepare(lane, handoff, work, mounts):
         fh.write(''.join(d + '\n' for d in named))
     hand = () if key else ('--handoff', handoff)  # with the index the cut leaves the named documents out
     for args in (('cut', lane, f'{work}/pieces.tsv', *hand), ('sections', lane, f'{work}/pieces.tsv', f'{work}/sec')):
-        code, out = chain(*args)
+        code, out = sections(*args)
         if code:
             print(out.rstrip()); sys.exit(2)
     if not key:
@@ -152,7 +152,7 @@ def prepare(lane, handoff, work, mounts):
     os.makedirs(os.path.dirname(cards), exist_ok=True)  # a declared folder not made yet
     done = sorted(p for p in glob.glob(f'{work}/cards/portion-r*') if os.path.isfile(f'{p}/cards.tsv'))
     if done:
-        code, out = chain('cards-join', lane, cards, *done, *(['--keep', cards] if os.path.isfile(cards) else []))
+        code, out = sections('cards-join', lane, cards, *done, *(['--keep', cards] if os.path.isfile(cards) else []))
         if code:
             bad = [p for p in done if re.search(r'(?<![\w/-])(?:' + re.escape(p) + '|' + re.escape(os.path.relpath(p, lane)) + r')(?![\w-])', out)]
             if bad:
@@ -162,19 +162,19 @@ def prepare(lane, handoff, work, mounts):
         print(out.rstrip().splitlines()[-1] if out.strip() else 'cards-join')
         print(f'cards to commit: {os.path.relpath(cards, lane)}')
     else:
-        code, out = chain('card-portions', lane, f'{work}/pieces.tsv', f'{work}/cards', *(['--cards', cards] if os.path.isfile(cards) else []))
+        code, out = sections('card-portions', lane, f'{work}/pieces.tsv', f'{work}/cards', *(['--cards', cards] if os.path.isfile(cards) else []))
         if code:
             index_refuse(lane, cards, out)
         ports = [l.split()[0] for l in out.splitlines() if l.startswith('portion-r') or '/portion-r' in l]
         if ports:
             for p in sorted(glob.glob(f'{work}/cards/portion-r*')):
                 print(f'portion {p}')
-            print(f'card first; check command: python3 -I -B {os.path.abspath(CHAIN)} cards <portion> --lane .')
+            print(f'card first; check command: python3 -I -B {os.path.abspath(SECTIONS)} cards <portion> --lane .')
             sys.exit(3)
-    code, out = chain('cards-fresh', lane, cards)
+    code, out = sections('cards-fresh', lane, cards)
     if code:
         index_refuse(lane, cards, out)
-    code, out = chain('cards-agree', lane, cards, cards, work)
+    code, out = sections('cards-agree', lane, cards, cards, work)
     if code:
         index_refuse(lane, cards, out)
     sec, _ = tables(work)
