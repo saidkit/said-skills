@@ -2181,7 +2181,7 @@ def feature_review_output(root, workdir, feature, decisions=()):
         return 2, ["error: HEAD moved after the brief: target-sha %s is behind HEAD %s; prepare the read again"
                    % (said.group(1), head_sha)]
     try:
-        import cite_check  # the one cite check, shared with the scope chain
+        import cite_check  # the one cite check, shared with the Covers read
         dirs = _fr_cite_dirs(root, feature)  # a bare file name resolves in the feature's own folders
         recs = {}  # the feature's task log and spec, by realpath
         for key in ("task-log", "feature-spec"):

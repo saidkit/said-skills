@@ -13,6 +13,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Changed:** on a lane whose docs root is a git repo of its own, the `/said:review-feature` brief names the docs diff by its `docs diff paths:` command instead of carrying its lines; the estimate and the feature-review store still count the whole diff.
 - **Fixed:** the headless reader of `board/inspect_run.py` may run the brief's `git -C <root>` read commands; a git write stays refused.
 - **Changed:** `/said:debrief` only writes down a lesson seen once; a lesson gets a rule, a check or an observable when its miss has two cases or kept the feature from closing. Leaks are traced as before.
+- **Removed:** the old rule chain script `scope-refine/rule_chain.py`. The commands `scope-rules` runs from it (the rule documents' size, cut and sections, and the rule index cards) now ship as `scope-rules/rule_sections.py`, with the same arguments and output.
 
 ## [0.34.1] - 2026-12-13
 
