@@ -10,6 +10,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Fixed:** `/said:backlog add` to a topic that has a note and no entries puts the entry after the note, not between the heading and the note.
 - **Changed:** `/said:review-feature` on a narrow re-read carries no row of the previous read: every Covers row is judged again on each read, and the brief gives each Covers, Uncovered decisions and Uncovered requirements row the previous read passed as a `previous PASS row` line, judged again on the delta diff and the files it cites (before, a passed Covers row was carried when the spec and the task log were unchanged); on a lane whose docs root is a git repo of its own, the filing records the docs commit on the record's `fr-target:` line, and the narrow re-read starts the docs diff from it.
 - **Changed:** the narrow re-read brief gives each Earned rules row the previous read failed as a `previous FAIL row` line, and the `feature-reviewer` agent judges such a row on the delta diff and that row's previous cites.
+- **Changed:** on a lane whose docs root is a git repo of its own, the `/said:review-feature` brief names the docs diff by its `docs diff paths:` command instead of carrying its lines; the estimate and the feature-review store still count the whole diff.
 - **Fixed:** the headless reader of `board/inspect_run.py` may run the brief's `git -C <root>` read commands; a git write stays refused.
 
 ## [0.34.1] - 2026-12-13
