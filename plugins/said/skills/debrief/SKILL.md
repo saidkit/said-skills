@@ -7,8 +7,8 @@ description: >
   for an operator-owned document awaits an answer), Phase B
   (Execute the homes debrief owns, no nod per row), Phase C (Close — append
   `## Lessons` section + an account block + a short `## Debrief close` footer).
-  Every leak the Inspect record counts and every lesson leaves one trace (a rule,
-  a check or an observable); every decision of the rulings list that no spec line
+  Every leak the Inspect record counts leaves one trace (a rule, a check or an
+  observable); a lesson seen once is only written down; every decision of the rulings list that no spec line
   names yet goes to the spec update; the lane todo is swept at each close.
   Triggered ONLY by the explicit command "/said:debrief <feature-id>". NOT for per-task verification — that's
   `/said:review-ux`, `/said:review-qa`, Act. NOT for spec authoring — that's `/said:architect`, Act's Architect step. NOT for adding tasks — that's
@@ -23,7 +23,7 @@ description: >
 2. **Single pass.** Multiple debrief runs on the same feature = failure mode. Catch surprises in the Phase A review, before backports start.
 3. **One Phase A stop.** Phase A stops once, while a proposal awaits an answer. Phase B runs every row to its end in one pass, and nothing found later adds a stop.
 4. **The gate reader never writes.** Above the gate-reader threshold the read-only `said:gate-reader` agent reads and proposes rows; main keeps every pause, status mark and write.
-5. **Every leak and lesson leaves a trace.** Every leak the Inspect record counts and every lesson leaves one trace (a rule, a check or an observable); every decision of the rulings list that no spec line names yet goes to the spec update.
+5. **Every leak leaves a trace; a lesson seen once is only written down.** Every leak the Inspect record counts leaves one trace (a rule, a check or an observable). A lesson goes to `## Lessons` and gets a trace only when its miss has two cases on record or kept this feature from closing; every decision of the rulings list that no spec line names yet goes to the spec update.
 
 A gate record's **build FAIL rows** are its `feature-review:` FAIL rows, the `verdict` row aside, whose evidence does not start `record:`.
 
@@ -108,11 +108,11 @@ Output: `<working>/debrief.md` with 7 sections (a reopen run rewrites them and k
 
 6. **§A.6 successor.** Ask operator: "Successor feature queued?" If yes, name it. If no, mark N/A.
 
-7. **§A.7 leak to prior.** Run `python3 ${CLAUDE_SKILL_DIR}/debrief-rows.py account --record <SAID.working:>/gate-<id>.md` (keep its output for the account block, Phase C step 3). No gate record at that path -> skip the `account` run: there are no leaks, the §A.4 rows are still traced, and every `--record` below is left out. An `error:` line, exit 2 -> show it and halt. Each of its `leak: <id> ...` lines and each §A.4 row not skipped gets one row: `<the leak id, or the §A.4 row's first cell> | <kind> | <home> | <reason> | status: ...`, the kind one of:
+7. **§A.7 leak to prior.** Run `python3 ${CLAUDE_SKILL_DIR}/debrief-rows.py account --record <SAID.working:>/gate-<id>.md` (keep its output for the account block, Phase C step 3). No gate record at that path -> skip the `account` run: there are no leaks, and every `--record` below is left out. An `error:` line, exit 2 -> show it and halt. Each of its `leak: <id> ...` lines gets one row, and so does a §A.4 row whose miss has two cases on record or kept this feature from closing: `<the leak id, or the §A.4 row's first cell> | <kind> | <home> | <reason> | status: ...`, the kind one of:
    - **`rule`** -- an earned rule, an ADR amendment or a UX rule; a proposal, `status: proposed`. A leak a ruling answers is traced by that ruling: Phase A writes the row with the §A.5 row's id as its home and `status: applied @ §A.5 <id>`, so it never stops Phase A and gets no entry of its own (the §A.5 row carries the propagation);
    - **`check`** -- a read added to the lane's check map (its QA checklist); a proposal, `status: proposed`. A check whose home is `todo` (a todo line asking for the read) is owned, `status: approved`, so it never stops Phase A; Phase B queues it as it queues a proposal;
    - **`observable`** -- an account column debrief watches, the home naming the column; owned, `status: approved`. An observable whose column already stands in a `Watched:` line of another feature's account block (grep `Watched:` in the lane's `SAID.working:` folders) earns a `rule` row in this debrief, or is dropped here.
-   No leak and no lesson stays as prose: run `python3 ${CLAUDE_SKILL_DIR}/debrief-rows.py traces <working>/debrief.md --record <SAID.working:>/gate-<id>.md` (no record: without `--record`) and add or fix a row for each `untraced:` line until it prints none (exit 0). This section runs on every debrief, a TINY one included (it has no §A.4 rows).
+   No leak stays as prose: run `python3 ${CLAUDE_SKILL_DIR}/debrief-rows.py traces <working>/debrief.md --record <SAID.working:>/gate-<id>.md` (no record: without `--record`) and add or fix a row for each `untraced:` line until it prints none (exit 0). This section runs on every debrief, a TINY one included (it has no §A.4 rows).
    - **A row the operator closed** (an `fr-closed:` row of the gate record) is one of the record's leaks, its item naming the rule id: trace it as any leak.
 
 Include the main-owned Step 0 `pre-completion-checks.md` items in A.1 or A.2 as classified.
@@ -226,7 +226,7 @@ For each approved finding, in order: stale -> leak -> bloat -> lessons -> ruling
 - **Don't cite `<working>` paths in `Refs:` on backport edits.** Working folder is operator workspace per `template-tasks.md` discipline; durable refs point to spec / ADR / UX-spec / source-code.
 - **Don't promote a pattern to ADR from single-feature evidence** unless the pattern carries independent strong-spec justification. Default: >=2-feature appearance per the earn-its-place-ADR.
 - **Don't pollute the spec with retrospective content.** Lessons live in `<feature>.tasks.md` § Lessons, NEVER in `<feature>.md`. Spec stays forward-looking contract.
-- **Don't file a leak or a lesson as prose.** Each leaves a `rule`, a `check` or an `observable` row in §A.7; `traces` prints no `untraced:` line.
+- **Don't file a leak as prose.** Each leaves a `rule`, a `check` or an `observable` row in §A.7; `traces` prints no `untraced:` line.
 - **Don't close a todo line the sweep did not name.** The sweep's `close:` lines are the only boxes debrief ticks.
 - **Don't create a new directory.** No `docs/lessons/`, no per-feature subdirectories (the successor's working folder, written by the Handoff, is the one exception). Lessons, the account and the close footer land in existing paths.
 

@@ -23,8 +23,8 @@ account: one markdown table, a row per round row of the record and a sum row, th
   round's leaks value is `-` (not on record), a count, or items `<class>/<source>/<finder>` joined by `+`
   (class lost, wrong or hold; finder look or read). A sum over rounds with a figure missing reads `<s> (<k> of <n>
   rounds)`.
-traces: every leak of the record (none without --record) and every A.4 row not skipped needs an A.7 row whose first cell is its id (the
-  leak's `<round>.<i>`, the lesson row's first cell) and whose kind cell is rule, check or observable. Prints
+traces: every leak of the record (none without --record) needs an A.7 row whose first cell is its id (the leak's
+  `<round>.<i>`) and whose kind cell is rule, check or observable. Prints
   `trace: <id> <kind>`, `untraced: <id> (<why>)`, `traces: <k> of <n>`; exit 1 when one is untraced.
 sweep: for each open todo line whose text names `target <path>`: `close: <line> <id> target <path>` when the target
   exists (see lane_place) and holds the line's id, else `keep: <line> <id> (<why>)`; any open line not closing
@@ -279,12 +279,11 @@ def cmd_account(record):
 def cmd_traces(path, record):
     rows = rows_of(path)
     wanted = [it[0] for _f, its in rounds_of(record) for it in its] if record else []
-    wanted += [row[0] for _n, sec, row, status, _k in rows if sec == "4" and status != "skip"]
     traces = {}
     for n, sec, row, status, _k in rows:
         if sec == "7" and status != "skip":
             traces.setdefault(row[0], []).append((n, row[1]))
-    known = set(wanted)
+    known = set(wanted) | {row[0] for _n, sec, row, status, _k in rows if sec == "4" and status != "skip"}  # a lesson may be traced, none must
     for key, at in traces.items():
         if key not in known:
             print("warn: line %d traces %s, no such leak or lesson" % (at[0][0], shown(key)))
