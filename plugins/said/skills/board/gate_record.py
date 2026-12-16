@@ -628,11 +628,11 @@ def _session_files(root, session):
 
 
 def _typed_in(root, words, session):
-    """True when `words`, whitespace folded, sit in a turn that came in from outside the agent in the session's
+    """True when `words`, whitespace folded, stand as whole words in a turn that came in from outside the agent in the session's
     transcript file, found by its id in the root's store folders or any project folder of the store."""
     import json
     import said_backlog  # the backlog engine's store and folding; lazy
-    want = said_backlog._fold(words)
+    want = re.compile(r"(?<!\w)%s(?!\w)" % re.escape(said_backlog._fold(words)))  # whole words: `ok` is not in `token`
     for path in _session_files(root, session):
         try:
             with open(path, encoding="utf-8", errors="replace") as h:
@@ -641,7 +641,7 @@ def _typed_in(root, words, session):
                         text = _outside_text(json.loads(line))
                     except (ValueError, RecursionError, AttributeError, TypeError):  # a record of another shape does not count
                         continue
-                    if text is not None and want in said_backlog._fold(text):
+                    if text is not None and want.search(said_backlog._fold(text)):
                         return True
         except OSError:
             continue
@@ -649,15 +649,12 @@ def _typed_in(root, words, session):
 
 
 def operator_words(root, words, session):
-    """None when `words` (one line, at least the backlog engine's quote floor) sit in a turn that came in from outside
-    the agent in `session` of the transcript store, else (the option it fails on, the reason)."""
-    import said_backlog  # lazy: the backlog engine's quote floor and typed-turn reading
+    """None when `words` (one line, of any length) stand as whole words in a turn that came in from outside the agent
+    in `session` of the transcript store, else (the option it fails on, the reason)."""
     if not (words or "").strip() or "\n" in words or "\r" in words:
         return "--words", "the principal's words, one line, are needed"
     if not session or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", session, re.ASCII):
         return "--session", "the session id of the principal's words (letters, digits, dashes) is needed"
-    if len(" ".join(words.split())) < said_backlog.ASK_MIN:
-        return "--words", "a quote of at least %d characters of the principal's words is needed" % said_backlog.ASK_MIN
     if not _typed_in(os.path.realpath(os.path.abspath(root)), words, session):
         return "--words", "not words from outside the agent in session %s" % session
     return None
