@@ -222,7 +222,7 @@ def demanded(root, records):
 
 
 def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=False, scope=(), prior=None, out="",
-          docs_at=None, docs=None):
+          docs=None):
     lines = ["feature id: %s" % fid, "lane root: %s" % root, "working dir: %s" % working, "base commit: %s" % base,
              "target commit: %s" % head, "capture reference: %s" % ref]
     lines += ["decision record: %s" % p for p in records]
@@ -242,18 +242,15 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
     if prior:
         cmd = ["git", "-C", root, "diff", "%s..%s" % (prior, head), "--relative", "--"] + gate_record.lane_pathspec(scope)
         lines.append("narrow re-read: the previous read, at %s, was FAIL (read the delta diff in place of the lane diff paths;"
-                     " write each carried row under its (<group>) heading word for word, without the `carried row (<group>) `"
-                     " prefix, never judged again; judge each Earned rules row on the delta diff and the cites of its"
-                     " `previous FAIL row` line; read every other source item as usual)" % prior)
+                     " judge each Earned rules row on the delta diff and the cites of its `previous FAIL row` line;"
+                     " read every other source item as usual)" % prior)
         lines.append("delta diff: %s (what changed since that read)" % " ".join(shlex.quote(c) for c in cmd))
-        try:  # the passed rows come from the filed verdict file the record binds, never from the record's rows
+        try:  # the previous FAIL rule rows come from the filed verdict file the record binds, never from the record's rows
             with open(out, encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
         except OSError:
             text = ""
         lines += ["previous FAIL row (Earned rules) %s" % r for r in group_rows(text, "Earned rules", "FAIL")]
-        rows = carried(text, root, prior, head, docs_at, moved_rows(root, fid, records, prior, docs_at)) if text else []
-        lines += ["carried row %s" % r for r in rows]
     for m in mounts:
         lines.append("mount repo: %s base %s target %s" % (m["name"], m["base"], m["head"]))
         lines += ["mount commit: %s" % c for c in m["commits"]]
@@ -326,117 +323,6 @@ def previous_fail(root, out, base, head, held=None):
     return prior if ancestor(prior, head) and ancestor(base, prior) else None
 
 
-CITED = re.compile(r"([^\s`\"|()\[\]]+):\d")  # a cite's path, backticked or not
-TICKED = re.compile(r"`([^`]+)`")
-PATHLIKE = re.compile(r"[^\s`]*(/|\.[A-Za-z0-9]{1,8})$")  # a backticked token that names a file or a dir
-
-
-def same_blobs(root, prior, head, paths):
-    """True when each lane-relative path is a file git tracks at both commits with the same content, and the working
-    copy holds no change to it: a gitignored, untracked, nested-repo or misspelled path is never the same."""
-    for p in paths:
-        a = git(root, "rev-parse", "--verify", "-q", "%s:./%s" % (prior, p))
-        b = git(root, "rev-parse", "--verify", "-q", "%s:./%s" % (head, p))
-        if not a or not b or a.strip() != b.strip() or git(root, "status", "--porcelain", "--", p) != "":
-            return False
-    return True
-
-
-SECTION = re.compile(r"(?m)^## ")
-COVERS_LINE = re.compile(r"(?m)^(?:\*\*Covers:\*\*|Covers:)(.*)$")
-LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-
-
-def sections(text):
-    """{heading: body} of each `## ` section, its trailing blank and `---` lines dropped."""
-    starts = [m.start() for m in SECTION.finditer(text)]
-    out = {}
-    for i, at in enumerate(starts):
-        lines = text[at:starts[i + 1] if i + 1 < len(starts) else len(text)].rstrip().split("\n")
-        while lines and lines[-1].strip() in ("", "---"):
-            lines.pop()
-        out[lines[0].strip()] = "\n".join(ln.rstrip() for ln in lines)
-    return out
-
-
-def norm_id(token):
-    """An id as a Covers line and a row compare it: link text, backticks and stars dropped, its last path part."""
-    return LINK.sub(r"\1", token).strip(" `,.;*").lower().rsplit("/", 1)[-1]
-
-
-def covers_of(section):
-    """(ids, readable): the ids the section's Covers line names, read bold or not and wrapped; readable is False for a
-    task section (one with a `**Status:**` line) that has no Covers line."""
-    m = COVERS_LINE.search(section)
-    if not m:
-        return set(), "**Status:**" not in section
-    text = m.group(1)
-    for ln in section[m.end():].split("\n")[1:]:  # a wrapped line runs to a blank line, a field or a heading
-        if not ln.strip() or ln.lstrip().startswith(("**", "#", "-", "|")):
-            break
-        text += " " + ln
-    ids = {norm_id(t) for t in re.split(r"[,\s]+", LINK.sub(r"\1", text)) if t.strip(" `,.;*")}
-    return ids - {"none"}, True
-
-
-def at_filing(root, prior, docs_at, path):
-    """(repo, commit, path in it) a lane path is read at for the previous read: the docs repo at the docs commit the
-    filing recorded for a path under a docs root that is a git repo of its own, else the lane repo at its target."""
-    real = os.path.realpath(os.path.join(root, path))
-    docs = gate_record.docs_repo(root)
-    if docs and gate_record.inside(real, docs):
-        return docs, docs_at, os.path.relpath(real, docs)
-    return root, prior, os.path.relpath(real, root)
-
-
-def bytes_then(root, prior, docs_at, path):
-    repo, rev, rel = at_filing(root, prior, docs_at, path)
-    if not rev:
-        return None
-    r = subprocess.run(["git", "-C", repo, "show", "%s:./%s" % (rev, rel)], capture_output=True)
-    return None if r.returncode else r.stdout
-
-
-def bytes_now(root, path):
-    try:
-        with open(os.path.join(root, path), "rb") as fh:
-            return fh.read()
-    except OSError:
-        return None
-
-
-def moved_rows(root, fid, records, prior, docs_at):
-    """(every, ids) since the previous read: every is True when a source of the read other than the task log moved,
-    or a changed task section has no readable Covers line; ids are the Covers ids of the task sections added or
-    changed."""
-    log = os.path.relpath(lane_path(root, "task-log", fid), root)
-    for p in sources(root, fid, records):
-        if p != log and bytes_then(root, prior, docs_at, p) != bytes_now(root, p):
-            return True, set()
-    old, new = bytes_then(root, prior, docs_at, log), bytes_now(root, log)
-    if old is None or new is None:
-        return True, set()
-    was, now = sections(old.decode("utf-8", "replace")), sections(new.decode("utf-8", "replace"))
-    ids, every = set(), False
-    for key in set(was) | set(now):
-        if was.get(key) != now.get(key):
-            for sec in (was.get(key, ""), now.get(key, "")):
-                got, readable = covers_of(sec)
-                ids |= got
-                every |= not readable
-    return every, ids
-
-
-def cite_same(root, prior, head, docs_at, path):
-    """True when the cited file is unchanged since the previous read: in the lane repo as same_blobs reads it, in a
-    docs repo of its own at the recorded docs commit, its bytes now and no uncommitted change there."""
-    repo, rev, rel = at_filing(root, prior, docs_at, path)
-    if repo == root:
-        return same_blobs(root, prior, head, [path])
-    then = bytes_then(root, prior, docs_at, path)
-    return then is not None and then == bytes_now(root, path) and git(repo, "status", "--porcelain", "--", rel) == ""
-
-
 def group_rows(text, group, verdict):
     """The table rows of one group of a verdict whose last cell is `verdict`, each stripped; a row any line-break
     reader would split is never given."""
@@ -447,28 +333,6 @@ def group_rows(text, group, verdict):
         elif at == group and ln.startswith("| ") and len(ln.strip().splitlines()) == 1 \
                 and [c.strip() for c in ln.strip().strip("|").split("|")][-1] == verdict:
             out.append(ln.strip())
-    return out
-
-
-def carried(text, root, prior=None, head=None, docs_at=None, moved=(False, ())):
-    """`(Covers) <row>` of each Covers row the filed verdict holds as PASS, with at least one cite, every cite a file
-    unchanged since the previous read and no backticked path without a line, whose id no moved task section names:
-    the rows a narrow re-read copies word for word. No other group is carried."""
-    every, ids = moved
-    if every:
-        return []
-    out, group = [], ""
-    for ln in text.split("\n"):
-        if ln.startswith("## "):
-            group = ln[3:].strip()
-            continue
-        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.startswith("| ") else []
-        if group != "Covers" or len(cells) < 2 or cells[-1] != "PASS" or norm_id(cells[0]) in ids:
-            continue
-        paths = CITED.findall(ln)
-        loose = [t for t in TICKED.findall(ln) if not CITED.match(t) and PATHLIKE.match(t.strip())]
-        if paths and not loose and prior and head and all(cite_same(root, prior, head, docs_at, p) for p in paths):
-            out.append("(%s) %s" % (group, ln.strip()))
     return out
 
 
@@ -540,7 +404,7 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None,
     prior = previous_fail(root, out, base_sha, head, held)
     docs_at = gate_record.fr_docs(held[2]) if held and prior and docs else None
     if docs_at and git(docs["path"], "merge-base", "--is-ancestor", docs_at, docs["head"]) is None:
-        docs_at = None  # a recorded docs commit that is not behind the docs HEAD carries nothing
+        docs_at = None  # a recorded docs commit that is not behind the docs HEAD: the docs diff starts at the docs base
     if docs_at:
         docs, _ = docs_read(root, fid, docs_base, docs_at)
     chars, tokens = estimate(root, prior or base_sha, head, records, spec, mounts, scope, docs)
@@ -548,7 +412,7 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, past_cap=None,
             "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head, scope, docs), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
             "docs": docs,
             "brief": brief(fid, root, working, base_sha, head, ref, records, doc, mounts, no_lane, scope, prior, out,
-                           docs_at, docs)}
+                           docs)}
 
 
 def file_reply(fid, root, reply, spec_ledgers, past_cap=None, docs_base=None):
