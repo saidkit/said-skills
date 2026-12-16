@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Read a work's rulings list for debrief. Read-only: it never writes a list or any other file.
 
-  rulings-read.py list <rulings.md>                      every ruling line by status, with its evidence
   rulings-read.py uncarried <rulings.md> <feature spec>  the pending lines whose id no spec line names yet
 
 The list's line grammar lives here and nowhere else; the other readers of a rulings list load it from this file.
@@ -166,23 +165,6 @@ def _row(n, e, word=None):
     return row
 
 
-def cmd_list(path):
-    got = _load(path)
-    if got is None:
-        print(f"warn: no rulings list at {shown(path, 200)}")
-        return 0
-    entries, broken = got
-    counts = {st: sum(1 for _, e in entries if e["status"] == st) for st in RULING_STATUSES}
-    total = len(entries) + len(broken)
-    print(f"rulings: {shown(path, 200)}, {total} lines: "
-          + ", ".join(f"{counts[st]} {st}" for st in RULING_STATUSES) + f", {len(broken)} malformed")
-    for n, e in entries:
-        print(_row(n, e))
-    for n in broken:
-        print(f"malformed line {n}")
-    return 0
-
-
 def named_at(spec_lines, rid):
     """The 1-based number of the first spec line holding rid as a whole token, else None."""
     pat = re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(rid) + r"(?![A-Za-z0-9_-])")
@@ -210,12 +192,10 @@ def cmd_uncarried(path, spec):
 
 
 def main(argv):
-    if len(argv) == 2 and argv[0] == "list":
-        form = lambda: cmd_list(argv[1])
-    elif len(argv) == 3 and argv[0] == "uncarried":
+    if len(argv) == 3 and argv[0] == "uncarried":
         form = lambda: cmd_uncarried(argv[1], argv[2])
     else:
-        print("usage: rulings-read.py list <rulings.md> | uncarried <rulings.md> <feature spec>")
+        print("usage: rulings-read.py uncarried <rulings.md> <feature spec>")
         return 2
     try:
         return form()

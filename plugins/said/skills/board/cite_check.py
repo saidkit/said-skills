@@ -16,15 +16,11 @@ A token with no letter or of a version shape (1.5:2, v1.2:3) is never a cite. A 
 or more, or with no extension, is a host and port to the default reading; a caller that passes strict reads it as a
 cite too.
 
-  cite_check.py --lane <lane> <file>    check every cite in the text of <file>
-
-Prints one `<cite>: <why>` line per failing cite, in text order. Exit 0 every cite holds, 1 a cite fails, 2 an input
-is missing or unreadable (`error: <why>`).
+A library: its callers import it; it has no command line.
 """
 import os
 import posixpath
 import re
-import sys
 
 CITE_PATH = r'[^\s:"]+'  # a cite's path: every character up to :line; the file's existence decides
 CITE = re.compile(r'^(%s):(\d+)$' % CITE_PATH)
@@ -181,31 +177,3 @@ def text_paths(lane, text, dirs=(), strict=False):
             continue
         out.append(resolve(lane, path, dirs))
     return out
-
-
-def main(argv):
-    lane, files, i = None, [], 0
-    while i < len(argv):
-        if argv[i] == '--lane' and i + 1 < len(argv):
-            lane, i = argv[i + 1], i + 2
-        else:
-            files.append(argv[i])
-            i += 1
-    if not lane or len(files) != 1:
-        print('error: usage: cite_check.py --lane <lane> <file>')
-        return 2
-    lane = os.path.realpath(os.path.abspath(lane))
-    try:
-        with open(os.path.abspath(files[0]), encoding='utf-8') as fh:
-            text = fh.read()
-    except (OSError, UnicodeError) as e:
-        print('error: %s cannot be read (%s)' % (files[0], e.__class__.__name__))
-        return 2
-    faults = text_faults(lane, text)
-    for cite, why in faults:
-        print('%s: %s' % (cite, why))
-    return 1 if faults else 0
-
-
-if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))

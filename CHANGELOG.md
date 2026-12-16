@@ -11,9 +11,13 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Changed:** `/said:review-feature` on a narrow re-read carries no row of the previous read: every Covers row is judged again on each read, and the brief gives each Covers, Uncovered decisions and Uncovered requirements row the previous read passed as a `previous PASS row` line, judged again on the delta diff and the files it cites (before, a passed Covers row was carried when the spec and the task log were unchanged); on a lane whose docs root is a git repo of its own, the filing records the docs commit on the record's `fr-target:` line, and the narrow re-read starts the docs diff from it.
 - **Changed:** the narrow re-read brief gives each Earned rules row the previous read failed as a `previous FAIL row` line, and the `feature-reviewer` agent judges such a row on the delta diff and that row's previous cites.
 - **Changed:** on a lane whose docs root is a git repo of its own, the `/said:review-feature` brief names the docs diff by its `docs diff paths:` command instead of carrying its lines; the estimate and the feature-review store still count the whole diff.
-- **Fixed:** the headless reader of `board/inspect_run.py` may run the brief's `git -C <root>` read commands; a git write stays refused.
 - **Changed:** `/said:debrief` only writes down a lesson seen once; a lesson gets a rule, a check or an observable when its miss has two cases or kept the feature from closing. Leaks are traced as before.
 - **Removed:** the old rule chain script `scope-refine/rule_chain.py`. The commands `scope-rules` runs from it (the rule documents' size, cut and sections, and the rule index cards) now ship as `scope-rules/rule_sections.py`, with the same arguments and output.
+- **Removed:** `board/inspect_run.py`, the one-command Inspect outside the session. Inspect runs in the session: `/said:review-feature`, `/said:review-qa`, `/said:accept`.
+- **Removed:** `board/record_check.py`; `/said:review-feature`'s `prepare` no longer prints `record check:` lines.
+- **Removed:** `impl/close_check.py`. `/said:impl` Phase A step 0 writes a start record (each work tree's HEAD and its untracked files), and Phase C's code review diffs from it.
+- **Removed:** `board/said_completeness.py`, the recompute of the `completeness` Checker. Upgrade: a lane that lists `completeness` in `SAID.reviewers:` removes it, or ships its own recompute and names it in the Checker's `said-recompute`.
+- **Removed:** the commands `gate_record.py identity`, the `cite_check.py` command line and `rulings-read.py list`; no skill called them.
 
 ## [0.34.1] - 2026-12-13
 

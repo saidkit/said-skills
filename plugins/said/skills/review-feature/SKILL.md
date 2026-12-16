@@ -7,8 +7,7 @@ description: >
   gate record through the bundled scripts. Triggered ONLY by the explicit command
   "/said:review-feature <feature-id> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--ledger <file>]... [--root <lane-root>]",
   issued by `said` and `flow` at Inspect or by the operator. NOT for a task close (that is `/said:review-qa`), NOT
-  for reading a gate record (`review-qa` and `accept` read it), NOT for a run outside the session (that is
-  `board/inspect_run.py`, this skill's headless form).
+  for reading a gate record (`review-qa` and `accept` read it).
 ---
 
 # review-feature: the feature-reviewer's read
@@ -39,7 +38,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <
 - `review-feature: FAIL recorded (not read again)` -> end with `review-feature: FAIL`.
 - `review-feature: owed (no read: <why>)` -> end with `review-feature: owed: no read: <why>`.
 - `error: <why>` (exit 2) -> end with `review-feature: error: <why>`.
-- `review-feature: ready` -> report its `estimate:`, `read set:` and `record check:` lines to the caller (the record check is report only), then Step 2.
+- `review-feature: ready` -> report its `estimate:` and `read set:` lines to the caller, then Step 2.
 
 ## Step 2 - Spawn the reader
 
@@ -66,10 +65,6 @@ The last line of every run is one of:
 - `review-feature: FAIL` or `review-feature: FAIL, not-read=<N>`: Inspect does not start; the caller sends each build FAIL row of the gate record to `/said:add-task <id>`.
 - `review-feature: FAIL` with a build FAIL row of the `Earned rules` group for a past process miss no task can repair: on the principal's own words naming the rule, never on a grant, run `python3 ${CLAUDE_SKILL_DIR}/../board/gate_record.py close --root <lane-root> --record <SAID.working:>/gate-<id>.md --row 'Earned rules | <rule id>' --words '<the principal's words>' --session <session id>` in place of a task. `closed: ...` -> the row is a leak the round names; `refused: <why>` -> the row goes to `/said:add-task <id>`.
 - `review-feature: owed: <why>` or `review-feature: error: <why>`: the caller stops. On `owed: record-class:` or `owed: no read: a record-class FAIL` it reports the rows and opens no task: the read runs again after the record is repaired, and at `FAIL reads on this store: 2` the rows go to the operator.
-
-## Headless form
-
-`python3 ${CLAUDE_SKILL_DIR}/../board/inspect_run.py <id> --root <lane-root> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--past-cap --words '<the principal's words>' --session <session id>] --ledger <file>... [--yes <token>]` runs the same `prepare` and `file` code with the reader headless, then the gate recompute over every unit, the Covers read and the round. It runs the read only with `--yes <token>`, the token of the estimate it prints, passed on the operator's yes to that estimate, never on a grant; it refuses (exit 3) while another run holds the lane.
 
 ## Anti-patterns
 

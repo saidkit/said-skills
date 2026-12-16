@@ -144,8 +144,6 @@ The lane's declared gates always run; an extra check the operator names is addit
 
 **Change front door (Step-0 SHORT / TINY).** `said:triage <what>` (skip if the location is named) -> `said:add-task <owning-feat> [bug]`. `add-task` creates the `Todo`, so Step 1 then reconstructs **Act** and the table above drives it — **Scope and the Architect step skipped**. If the owning feature is **Closed**, do not take this door on your own: **ask first (Step 0)** — the operator picks reopen (`add-task`, reopens `Todo>0`; `debrief` re-appends a close) vs a new small feature.
 
-**Inspect outside this session.** The same Inspect runs as one command, `board/inspect_run.py`, the headless form of `/said:review-feature` (its **Headless form** section).
-
 **Fast-track runs and omission.** A Done task in an open run's listed set is deferred, not omitted: the run block records the operator's words, so the run block is that recorded confirmation, and the run's close is the mandatory stage that discharges it.
 
 **Omission is never silent.** A mandatory stage skipped or deferred without an explicit, recorded operator confirmation -> **withhold `said closed: yes` and emit `goal: stop — unconfirmed omission: <stage>`**. Never present a mandatory stage as an optional offer ("if you want..."). Under autonomy this is the one wait that cannot be dropped — it forces the confirmation.

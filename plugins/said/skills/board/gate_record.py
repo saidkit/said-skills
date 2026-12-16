@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The feature's gate record, the Inspect record: its store identity, its rows, its rounds and its sign-off.
 
-  gate_record.py identity --root <lane-root> [--record <record>]
   gate_record.py check    --root <lane-root> --record <record> --reads <read>[,<read>...]
   gate_record.py round    --root <lane-root> --record <record> --matrix-from <file> [--set <key>=<value>]...
   gate_record.py report   --root <lane-root> --record <record>
@@ -880,31 +879,24 @@ def close(root, path, row, words, session, date=None):
     bad = operator_words(phys, words, session)
     if bad:
         raise Refused("%s: %s" % bad)
-    import inspect_run  # the one-command run's lane lock; lazy: it imports this module
-    held = inspect_run.lock(phys)
-    if held is None:
-        raise Refused("an Inspect run holds the lane lock")
-    try:
-        rec = load(path)
-        store = identity(phys, path)
-        if rec is None or rec[0] != store:
-            raise Refused("gate owed: the record is not at the lane's current store (root read: %s%s)"
-                          % (phys, "" if _has_lane_block(phys) else ", not a lane root: its CLAUDE.md holds no ## Lane block"))
-        rows = rec[1]
-        mine = [ln for ln in rows if ln.startswith("feature-review: ")]
-        if not mine or not mine[0].startswith("feature-review: verdict | FAIL") or not sources_current(phys, path):
-            raise Refused("no FAIL feature-review read is current on the record")
-        if group != "Earned rules":
-            raise Refused("only an Earned rules row closes; a %s row is build work" % group)
-        if (group, row_id) not in fr_build_pairs(mine) + fr_rule_record_pairs(mine):
-            raise Refused("%s | %s is not a build FAIL row of the current read" % (group, row_id))
-        if (group, row_id) in fr_closed_pairs(rows):
-            raise Refused("%s | %s is already closed" % (group, row_id))
-        line = "%s%s | %s | %s | %s | %s" % (CLOSED, group, row_id, session, date or datetime.date.today().isoformat(),
-                                              words.strip())
-        update(path, phys, lambda _store, rows_, history: (rows_ + [line], history), expect=store)
-    finally:
-        held.close()
+    rec = load(path)
+    store = identity(phys, path)
+    if rec is None or rec[0] != store:
+        raise Refused("gate owed: the record is not at the lane's current store (root read: %s%s)"
+                      % (phys, "" if _has_lane_block(phys) else ", not a lane root: its CLAUDE.md holds no ## Lane block"))
+    rows = rec[1]
+    mine = [ln for ln in rows if ln.startswith("feature-review: ")]
+    if not mine or not mine[0].startswith("feature-review: verdict | FAIL") or not sources_current(phys, path):
+        raise Refused("no FAIL feature-review read is current on the record")
+    if group != "Earned rules":
+        raise Refused("only an Earned rules row closes; a %s row is build work" % group)
+    if (group, row_id) not in fr_build_pairs(mine) + fr_rule_record_pairs(mine):
+        raise Refused("%s | %s is not a build FAIL row of the current read" % (group, row_id))
+    if (group, row_id) in fr_closed_pairs(rows):
+        raise Refused("%s | %s is already closed" % (group, row_id))
+    line = "%s%s | %s | %s | %s | %s" % (CLOSED, group, row_id, session, date or datetime.date.today().isoformat(),
+                                          words.strip())
+    update(path, phys, lambda _store, rows_, history: (rows_ + [line], history), expect=store)
     return 0, "closed: %s | %s by the operator (session %s)" % (group, row_id, session)
 
 
@@ -1364,9 +1356,9 @@ def do_round(root, path, src, sets):
 
 
 def parse(argv):
-    if not argv or argv[0] not in ("identity", "check", "round", "report",
+    if not argv or argv[0] not in ("check", "round", "report",
                                    "debrief-open", "debrief-seal", "debrief-window", "carry", "close"):
-        raise Error("usage: " + __doc__.strip().splitlines()[2].strip() + " | check ... | round ...")
+        raise Error("usage: " + __doc__.strip().splitlines()[2].strip() + " | round ... | report ...")
     cmd, opts, sets, i = argv[0], {}, [], 1
     while i < len(argv):
         k = argv[i]
@@ -1378,7 +1370,7 @@ def parse(argv):
         else:
             opts[k[2:]] = argv[i + 1]
         i += 2
-    need = {"identity": ("root",), "check": ("root", "record", "reads"), "round": ("root", "record", "matrix-from"),
+    need = {"check": ("root", "record", "reads"), "round": ("root", "record", "matrix-from"),
             "report": ("root", "record"), "debrief-open": ("root", "record"), "debrief-seal": ("root", "record"),
             "debrief-window": ("root", "record"), "carry": ("root", "record"),
             "close": ("root", "record", "row")}[cmd]
@@ -1396,9 +1388,6 @@ def parse(argv):
 def main(argv):
     try:
         cmd, o, sets = parse(argv)
-        if cmd == "identity":
-            print("store: " + identity(o["root"], o.get("record")))
-            return 0
         if cmd == "check":
             code, text = check(o["root"], o["record"], [r for r in o["reads"].split(",") if r])
             print(text)
