@@ -23,7 +23,7 @@ description: >
 2. **Single pass.** Multiple debrief runs on the same feature = failure mode. Catch surprises in the Phase A review, before backports start.
 3. **One Phase A stop.** Phase A stops once, while a proposal awaits an answer. Phase B runs every row to its end in one pass, and nothing found later adds a stop.
 4. **The gate reader never writes.** Above the gate-reader threshold the read-only `said:gate-reader` agent reads and proposes rows; main keeps every pause, status mark and write.
-5. **Every leak leaves a trace; a lesson seen once is only written down.** Every leak the Inspect record counts leaves one trace (a rule, a check or an observable). A lesson goes to `## Lessons` and gets a trace only when its miss has two cases on record or kept this feature from closing; every decision of the rulings list that no spec line names yet goes to the spec update.
+5. **Every leak leaves a trace; a lesson seen once is only written down.** Every leak the Inspect record counts leaves one trace (a rule, a check or an observable). A lesson goes to `## Lessons` and gets a trace only when its miss has two cases on record (grep the `## Lessons` sections of the lane's task logs) or kept this feature from closing; every decision of the rulings list that no spec line names yet goes to the spec update.
 
 A gate record's **build FAIL rows** are its `feature-review:` FAIL rows, the `verdict` row aside, whose evidence does not start `record:`.
 
