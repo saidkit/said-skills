@@ -8,6 +8,9 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Added:** the backlog board (in its outline view) and the todo board show a heading's note, and the todo board edits the three new note kinds as sub-items.
 - **Changed:** the limit of two notes on a backlog entry does not count its `after:`, `wait:` and `done:` notes, in the reader and on the board; `/said:backlog add` takes `after:` and `wait:` notes past the two.
 - **Fixed:** `/said:backlog add` to a topic that has a note and no entries puts the entry after the note, not between the heading and the note.
+- **Changed:** `/said:review-feature` on a narrow re-read carries each passed Covers row whose sources, task sections and cited files have not moved since the previous read, and reads the passed rows from the filed verdict file; on a lane whose docs root is a git repo of its own, the filing records the docs commit on the record's `fr-target:` line, and the narrow re-read reads the docs sources and starts the docs diff from it.
+- **Changed:** the narrow re-read brief gives each Earned rules row the previous read failed as a `previous FAIL row` line, and the `feature-reviewer` agent judges such a row on the delta diff and that row's previous cites.
+- **Fixed:** the headless reader of `board/inspect_run.py` may run the brief's `git -C <root>` read commands; a git write stays refused.
 
 ## [0.34.1] - 2026-12-13
 

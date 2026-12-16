@@ -42,7 +42,7 @@ full before you write a row:
 
 - The lane diff paths the brief names: the diff its `lane diff paths:` line gives, run as written,
   and every file it touches as it stands at the target; each mount diff and the docs diff (`docs diff paths:`) the brief carries, read the same way, a docs file cited as the brief says; on a `lane diff: none` line, no lane diff.
-- On `narrow re-read:`, read `delta diff:`, not the lane diff; copy each `carried row` as the brief says; its cites need no opening.
+- On `narrow re-read:`, read `delta diff:` in place of the lane diff; copy each `carried row` as the brief says; its cites need no opening. Judge each Earned rules row on the delta diff and on the cites of its `previous FAIL row` line: a breach outside the delta that the previous read did not cite is not judged again. Read every other source item (the spec, the records, the task log lines) as usual; a row is NOT-READ only when its evidence is outside every source the brief gives.
 - The feature spec.
 - The decision records your brief names, each in full: each decision-ledger
   file the spec cites under `## Context to load`, and the resolved open

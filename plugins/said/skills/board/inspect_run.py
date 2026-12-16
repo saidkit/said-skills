@@ -32,6 +32,7 @@ Exit 0 the record is current on every read, 1 something is owed, 2 an input or s
 import fcntl
 import hashlib
 import os
+import shlex
 import re
 import subprocess
 import sys
@@ -48,9 +49,10 @@ AGENT_FILE = os.path.join(HERE, "..", "..", "agents", "feature-reviewer.md")
 GIT_SET = "`Bash` is for read-only git only:"
 
 
-def reader_tools(path=AGENT_FILE):
+def reader_tools(path=AGENT_FILE, roots=()):
     """The headless reader's --allowedTools, read from the agent's own file: its `tools:` line, with Bash narrowed to
-    the git commands its Contract names, so the two cannot drift."""
+    the git commands its Contract names, so the two cannot drift; each of those also as `git -C <root> <command>`
+    for each repo root the brief's commands name, never a bare `git -C`."""
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     head = text.split("\n---", 1)[0].split("\n")
@@ -61,7 +63,8 @@ def reader_tools(path=AGENT_FILE):
     git = [g.strip(" `") for g in (body + " ").split(GIT_SET, 1)[1].split(". ", 1)[0].split(",")]
     if not git or not all(g.startswith("git ") for g in git):
         raise Halt("agents/feature-reviewer.md git set is not a list of `git <command>`")
-    return ",".join([t for t in tools if t != "Bash"] + ["Bash(%s:*)" % g for g in git])
+    scoped = ["Bash(git -C %s %s:*)" % (shlex.quote(r), g[len("git "):]) for r in roots for g in git]
+    return ",".join([t for t in tools if t != "Bash"] + ["Bash(%s:*)" % g for g in git] + scoped)
 Halt = review_feature.Error
 
 
@@ -155,7 +158,8 @@ def feature_review(fid, opts, root):
     if opts["yes"] != token:
         print("feature-review: refused, --yes is not the token of this estimate (%s); no read" % token)
         return
-    cmd = [os.environ.get("SAID_CLAUDE_BIN") or "claude", "-p", "--agent", review_feature.AGENT, "--allowedTools", reader_tools(),
+    cmd = [os.environ.get("SAID_CLAUDE_BIN") or "claude", "-p", "--agent", review_feature.AGENT, "--allowedTools",
+           reader_tools(roots=[root] + ([p["docs"]["path"]] if p.get("docs") else [])),
            "--output-format", "text"]
     brief = p["brief"]
     for attempt in (1, 2):  # a refused reply is read once more, as the session skill does

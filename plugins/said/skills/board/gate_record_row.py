@@ -172,8 +172,12 @@ def mutate(store, rows, history):
                                     else "feature", a.feature)  # the verdict file the validator read
         filed = gate_record.file_digest(os.path.join(a.workdir, name))
         said = "FAIL" if any(l.startswith("feature-review: verdict | FAIL") for l in new_rows) else "PASS"
+        docs = gate_record.docs_repo(os.path.realpath(os.path.abspath(a.root)))
+        docs_at = subprocess.run(["git", "-C", docs, "rev-parse", "HEAD"], capture_output=True,
+                                 text=True).stdout.strip() if docs else ""  # the docs commit the read saw
         history = [l for l in history if not l.startswith("fr-target: ")] + (
-            ["fr-target: %s %s %s" % (target, filed, said)] if target and filed else [])  # the verdict outlives its rows
+            ["fr-target: %s %s %s%s" % (target, filed, said, " " + docs_at if docs_at else "")]
+            if target and filed else [])  # the verdict outlives its rows
         return kept + new_rows + past_cap, history
     rows = [l for l in rows if not l.startswith(mine)]
     tail = " base=%s" % a.base if a.base else ""

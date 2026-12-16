@@ -21,7 +21,7 @@ Line grammar, one kind per line, read by a line parser:
   fr-past-cap: <session> | <date> | <words>                     the operator's words that let the read through past the cap
   record-fail: <n>                                              reads with a record-class FAIL row at this store
   build-fail: <n>                                               filed reads in a row with a build FAIL row, kept across stores; a PASS clears it
-  fr-target: <sha> <sha1> <PASS|FAIL>                           the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores
+  fr-target: <sha> <sha1> <PASS|FAIL> [<docs sha>]              the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores; on a lane whose docs root is a git repo of its own, the docs repo's HEAD at the filing
   round: n=<k>, store=<identity>, <key>=<value>, ...            one per round, kept across stores
   matrix@<k>: <task> | covers: <c> | rules-applied: <r> | reviewer: <v>   round k's snapshot, kept across stores
 An old first line `head: <sha>` reads as `git <sha>`, a form no current store has (the record reads gate owed once),
@@ -145,7 +145,7 @@ def fr_target(history):
     """(commit, verdict-file digest) on the record's `fr-target:` line (the last filed feature read), (None, None)
     without one."""
     for ln in history:
-        m = re.fullmatch(r"fr-target: ([0-9a-f]{40}) ([0-9a-f]{40})( (?:PASS|FAIL))?", ln)
+        m = re.fullmatch(r"fr-target: ([0-9a-f]{40}) ([0-9a-f]{40})( (?:PASS|FAIL)( [0-9a-f]{40})?)?", ln)
         if m:
             return m.group(1), m.group(2)
     return None, None
@@ -154,7 +154,16 @@ def fr_target(history):
 def fr_verdict(history):
     """PASS or FAIL as the `fr-target:` line names it, None on a line written before the verdict was kept there."""
     for ln in history:
-        m = re.fullmatch(r"fr-target: [0-9a-f]{40} [0-9a-f]{40} (PASS|FAIL)", ln)
+        m = re.fullmatch(r"fr-target: [0-9a-f]{40} [0-9a-f]{40} (PASS|FAIL)( [0-9a-f]{40})?", ln)
+        if m:
+            return m.group(1)
+    return None
+
+
+def fr_docs(history):
+    """The docs repo's commit the `fr-target:` line names, None on a line written without one."""
+    for ln in history:
+        m = re.fullmatch(r"fr-target: [0-9a-f]{40} [0-9a-f]{40} (?:PASS|FAIL) ([0-9a-f]{40})", ln)
         if m:
             return m.group(1)
     return None
