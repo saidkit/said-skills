@@ -18,6 +18,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Removed:** `impl/close_check.py`. `/said:impl` Phase A step 0 writes a start record (each work tree's HEAD and its untracked files), and Phase C's code review diffs from it.
 - **Removed:** `board/said_completeness.py`, the recompute of the `completeness` Checker. Upgrade: a lane that lists `completeness` in `SAID.reviewers:` removes it, or ships its own recompute and names it in the Checker's `said-recompute`.
 - **Removed:** the commands `gate_record.py identity`, the `cite_check.py` command line and `rulings-read.py list`; no skill called them.
+- **Changed:** the backlog and todo boards, `/said:backlog`, the debrief rows and the review-qa covers check now take the `todo-md/2` format through a copy of the format's own Python package (`board/todo_md/`, unedited, with its `LICENSE` and a `SOURCE` file naming the format repository and commit); said's own rules on top of it moved to `board/said_todo.py`. `board/md_blocks.py` and the old `board/todo_md.py` are removed. Findings, entries and messages read as before.
 
 ## [0.34.1] - 2026-12-13
 
