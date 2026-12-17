@@ -158,6 +158,14 @@ It ledgers your `## Lane` block + required sections against the current axis set
 
 Confirm it writes `docs/working/<feature>/scope.md` in your layout. If it asks for paths you haven't bound, fill them into your `## Lane` block (Step 3) and retry. Then `/said:board --cli` should show the feature in the Scope phase.
 
+## Switch, replace or turn off the process
+
+Your development process (how work is planned, built, checked and closed) is one file, `docs/process-<id>.md`, imported by one live line, `@docs/process-<id>.md`, in the `## Process` section of your `CLAUDE.md`. Details: the section "The process is a file the instructions import" of the starter's repository-structure ADR.
+
+- **Turn it on.** A starter ships `docs/process-said.md` but leaves the import as a TODO comment: a new project writes the live line itself.
+- **Switch or replace it.** Write `docs/process-<other>.md` and point the line at it. **Turn it off.** Put the line in an HTML comment, `<!-- @docs/process-<id>.md -->`.
+- **Commits.** `/said:impl` commits as the `R-COMMIT-01` line of your `## Earned rules` says. In a starter that line points to a rule inside the process file, so until the process is imported (or the line states a rule of its own), impl makes no commit and hands it to you.
+
 ## What ships generic vs what you own
 
 - **Ships generic (don't edit in the plugin):** the said:* skills + agents (currently 17 skills + 9 agents) -- all placeholder-driven. The plugin ships no project files; scaffolding comes from your starter.
