@@ -4,6 +4,10 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-12-17
+
+- **Added:** the adoption guide says how a project switches, replaces or turns off its development process file, and why `/said:impl` may hand the commit to you until that file is imported.
+
 ## [0.36.0] - 2026-12-17
 
 - **Changed:** `/said:impl` commits, or not, as the lane's `R-COMMIT-01` earned rule says (read through to the rule it points to). When that rule orders a commit of a task that closes green, Phase C step 7 commits the task's own files by path, one commit a git repo, never on the default branch; a lane with no such line, or a rule that orders no commit, gets the hand-off as before, with the reason. impl never pushes, merges, amends or rebases, and a fan-out arm never commits. Phase A's start record also lists the tracked files already changed (`dirty`), which the commit leaves out. A task in an open fast-track run is committed at its own close; its owed-rows check waits for the run's close.
