@@ -427,16 +427,20 @@ def file_reply(fid, root, reply, spec_ledgers, docs_base=None):
     if not VERDICT.search(reply or ""):
         return 1, ["owed (the read returned no verdict line; nothing filed)"]
     rechecked = []
+    record = os.path.join(working, "gate-%s.md" % fid)
+    held = gate_record.load(record)
+    fail = bool(held) and gate_record.fr_state(root, record, held) == "FAIL"
+    moved = fail and gate_record.fr_moved(root, record, held)
     if re.search(r"(?m)^## Recheck[ \t]*$", reply):
-        record = os.path.join(working, "gate-%s.md" % fid)
-        held = gate_record.load(record)
-        if not held or gate_record.fr_state(root, record, held) != "FAIL":
+        if not fail:
             return 1, ["not filed (no FAIL read on the record to recheck)", "feature review owed: a recheck reply with no FAIL read"]
-        if not gate_record.fr_moved(root, record, held):
+        if not moved:
             return 1, ["not filed (nothing committed since the FAIL read)", "feature review owed: a recheck reply with nothing committed since the read"]
         reply, rechecked, why = recheck_text(out_path(root, working, fid)[0], held, reply)
         if why:
             return 1, ["not filed (the recheck reply was refused)", "feature review owed: %s" % why]
+    elif moved and gate_record.fr_target(held[2])[1]:  # a recheck is owed: a full reply never replaces the read
+        return 1, ["not filed (a recheck is owed)", "feature review owed: a recheck reply is the header and a ## Recheck table (| open row | evidence | verdict |), one row per open row"]
     out, _ = out_path(root, working, fid)
     os.makedirs(working, exist_ok=True)
     prev = None
