@@ -163,8 +163,9 @@ Confirm it writes `docs/working/<feature>/scope.md` in your layout. If it asks f
 Your development process (how work is planned, built, checked and closed) is one file, `docs/process-<id>.md`, imported by one live line, `@docs/process-<id>.md`, in the `## Process` section of your `CLAUDE.md`. Details: the section "The process is a file the instructions import" of the starter's repository-structure ADR.
 
 - **Turn it on.** A starter ships `docs/process-said.md` but leaves the import as a TODO comment: a new project writes the live line itself.
-- **Switch or replace it.** Write `docs/process-<other>.md` and point the line at it. **Turn it off.** Put the line in an HTML comment, `<!-- @docs/process-<id>.md -->`.
-- **Commits.** `/said:impl` commits as the `R-COMMIT-01` line of your `## Earned rules` says. In a starter that line points to a rule inside the process file, so until the process is imported (or the line states a rule of its own), impl makes no commit and hands it to you.
+- **Switch or replace it.** Write `docs/process-<other>.md` and point the line at it.
+- **Turn it off.** Put the line in an HTML comment, `<!-- @docs/process-<id>.md -->`.
+- **Commits.** `/said:impl` commits as the `R-COMMIT-01` line of your `## Earned rules` says. In a starter that line points to a rule inside the process file, so until the process is imported (or the line states a rule of its own), impl may make no commit and hand it to you.
 
 ## What ships generic vs what you own
 
