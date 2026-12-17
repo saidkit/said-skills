@@ -341,8 +341,8 @@ def feature_review_recheck(root, workdir, fid):
 
 
 def feature_review_owed(root, workdir, fid):
-    """True when the gate record does not hold the feature-reviewer's PASS rows at the lane's store: the read comes
-    before review-qa. An unreadable record or an identity error is not owed here; the gates report it."""
+    """True when the gate record's feature read is not `current` (`gate_record.fr_state`, no store compare): the read
+    comes before review-qa. An unreadable record or an identity error is not owed here; the gates report it."""
     try:
         import gate_record
         code, line = gate_record.check(root, os.path.join(workdir, "gate-%s.md" % fid), ["feature-review"])
@@ -352,9 +352,9 @@ def feature_review_owed(root, workdir, fid):
 
 
 def feature_review_state(root, workdir, fid):
-    """The gates field of the feature-reviewer's read: `pass` or `fail` from the record's rows at the lane's store,
-    `owed` when the read on record is not current there (rows at another store, unsound rows, or a filed verdict whose
-    rows a later write dropped), `-` when no read was ever filed."""
+    """The gates field of the feature-reviewer's read: `pass` or `fail` from the record's rows, `owed` when the read on
+    record is owed (unsound rows, a reopen since the read, or a filed verdict whose rows a later write dropped), `-`
+    when no read was ever filed."""
     filed = any(os.path.isfile(os.path.join(workdir, n % fid)) for n in ("review-feature-%s.md", "review-doc-editorial-%s.md"))
     try:
         import gate_record
