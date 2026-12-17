@@ -4,6 +4,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Changed:** `/said:impl` commits, or not, as the lane's `R-COMMIT-01` earned rule says (read through to the rule it points to). When that rule orders a commit of a task that closes green, Phase C step 7 commits the task's own files by path, one commit a git repo, never on the default branch; a lane with no such line, or a rule that orders no commit, gets the hand-off as before, with the reason. impl never pushes, merges, amends or rebases, and a fan-out arm never commits. Phase A's start record also lists the tracked files already changed (`dirty`), which the commit leaves out. A task in an open fast-track run is committed at its own close; its owed-rows check waits for the run's close.
 - **Changed:** the backlog and todo boards, `/said:backlog`, the debrief rows and the review-qa covers check now take the `todo-md/2` format through a copy of the format's own Python package (`board/todo_md/`, unedited, with its `LICENSE` and a `SOURCE` file naming the format repository and commit); said's own rules on top of it moved to `board/said_todo.py`. `board/md_blocks.py` and the old `board/todo_md.py` are removed. Findings, entries and messages read as before.
 
 ## [0.35.0] - 2026-12-17
