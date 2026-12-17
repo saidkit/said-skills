@@ -24,7 +24,7 @@ description: >
 2. **Behavioral contract only.** Verifies the AC promises a feature or task made, bullet conditions or Gherkin scenarios; implementation hygiene is the sibling `/said:review-qa`.
 3. **Single pass.** Multiple `/said:accept` runs on the same task with shifting outcomes = drift. Phase A -> operator-review -> Phase B lands one PASS or one operator-decided fix-and-re-run.
 
-A gate record's **build FAIL rows** are its `feature-review:` FAIL rows, the `verdict` row aside, whose evidence does not start `record:`.
+A gate record's **build FAIL rows** are its `feature-review:` FAIL rows, the `verdict` row aside.
 
 ## What this skill is
 

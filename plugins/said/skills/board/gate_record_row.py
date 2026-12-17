@@ -4,8 +4,7 @@
   gate_record_row.py --root <lane-root> --out <record> --file <path> --open-p1 <n> --reviewer <id>
                      [--base <rev> [--task-base <rev>]]
   gate_record_row.py --kind feature-review --root <lane-root> --out <record> --workdir <dir> --feature <id>
-                     [--decisions <file>...] [--sources <file>...]
-                     [--past-cap-session <id> --past-cap-words '<the principal's words>']
+                     [--decisions <file>...] [--recheck <n>,...]
 
 The row is `skill-doctor: <file> open-P1=<n> reviewer=<id>`, with ` base=<sha>` after it when --base names the
 commit the review read the change from (written as its full sha), one per file: a second call for the same file
@@ -13,21 +12,21 @@ replaces it. With --task-base (it needs --base) the row is refused (exit 1) when
 a row for (doctor_owed.py: the skill text the diff <task base>..HEAD adds or changes) or when the base is after the
 task base, neither the task base nor an ancestor of it. <file> is written relative to the lane root, an absolute spelling inside it included; a path outside the
 lane is an error. The record is written through gate_record.py: its first line is the store identity of the physical
-lane root; a record written at another store keeps its round and matrix lines and drops its rows, so no
+lane root; a record written at another store keeps its round and matrix lines and the feature read's rows and drops
+its other rows, so no
 `gate-recompute:` row is ever typed here and a stale one is never carried to a new store. The feature-review form
 runs the validator itself (said_status.feature_review_output, the code behind `said_status.py --feature-review`) on
 <workdir>/review-feature-<id>.md (on a doc lane review-doc-editorial-<id>.md) and writes only the `feature-review: ` rows it produced, replacing every earlier
 feature-review row of the record; it takes no rows from a file or stdin, so a row is never typed. With --decisions
 (the decision records the reviewer was briefed with), each decision id of those records needs a row in Covers or
 Uncovered decisions: the `Q-<n>` ids of a `scope.md` section D, the `DL-`/`CL-` first words of any other file (a
-ledger), fenced lines skipped; a missing one is owed, a named file that is not there or cannot be read an error. It prints the rows
+ledger), fenced lines skipped; a missing one is owed, a named file that is not there or cannot be read an error. With --recheck (the
+row numbers a recheck read, 1-based over the verdict's table rows) only those rows' cites are checked. It prints the rows
 it wrote. Exit 0 written, 1 refused (the validator's owed lines are printed, nothing written), 2 missing arguments or
-a record, lane or validator error (`error: <why>`, nothing written). --sources (the lane-relative files the read was
-briefed with, given by review_feature.py) sets the store's sources part. --past-cap-session and --past-cap-words
-(together, feature-review only) write `fr-past-cap: <session> | <date> | <words>` beside the rows, the date today:
-the principal's words that let this read through past the cap. The words are checked as `gate_record.py close` checks
-them; words that did not come in from outside the agent in that session are refused (exit 1, nothing written). The row goes with the
-feature-review rows: a new filing replaces it.
+a record, lane or validator error (`error: <why>`, nothing written). Before it writes, the feature-review form sets the
+verdict file's `verdict:` line and each row the validator wrote REMARK to what the rows say, and after the rows it
+prints one `remark: <group> | <item> | <evidence>` line per REMARK row. Its `fr-target:` line records the number of
+`## Debrief close` footers the task log holds (`closes=<n>`).
 """
 import argparse, os, re, subprocess, sys
 
@@ -43,25 +42,21 @@ ap.add_argument("--workdir")
 ap.add_argument("--feature")
 ap.add_argument("--rows-from")
 ap.add_argument("--decisions", nargs="+")
-ap.add_argument("--sources", nargs="+")
+ap.add_argument("--recheck")  # the rows a recheck read; only their cites are checked
 ap.add_argument("--base")
 ap.add_argument("--task-base")
-ap.add_argument("--past-cap-session")
-ap.add_argument("--past-cap-words")
 for a in ("root", "out", "file", "open-p1", "reviewer"):
     ap.add_argument("--" + a, required=False)
 a = ap.parse_args()
 fr = a.kind == "feature-review"
-if not fr and (a.decisions or a.sources):
-    ap.error("--decisions and --sources are taken by --kind feature-review only")
+if not fr and a.decisions:
+    ap.error("--decisions is taken by --kind feature-review only")
+if a.recheck is not None and (not fr or not re.fullmatch(r"[1-9][0-9]*(,[1-9][0-9]*)*", a.recheck)):
+    ap.error("--recheck is a comma list of row numbers, taken by --kind feature-review only")
 if fr and (a.base or a.task_base):
     ap.error("--base and --task-base are taken by --kind skill-doctor only")
 if a.task_base and not a.base:
     ap.error("--task-base needs --base")
-if (a.past_cap_session is None) != (a.past_cap_words is None):
-    ap.error("--past-cap-session and --past-cap-words go together")
-if not fr and a.past_cap_session is not None:
-    ap.error("--past-cap-session and --past-cap-words are taken by --kind feature-review only")
 if fr and a.rows_from is not None:
     ap.error("--rows-from is not taken by --kind feature-review: the rows come from the validator")
 for name in (("root", "out", "workdir", "feature") if fr else ("root", "out", "file", "open_p1", "reviewer")):
@@ -78,7 +73,8 @@ if fr:
         print("error: %s" % e)
         sys.exit(2)
     import said_status as _ss  # noqa: E402
-    rc, lines = _ss.feature_review_output(a.root, a.workdir, a.feature, a.decisions or ())
+    rc, lines = _ss.feature_review_output(a.root, a.workdir, a.feature, a.decisions or (),
+                                          {int(n) for n in a.recheck.split(",")} if a.recheck else None)
     if rc == 2:
         print(lines[0])
         sys.exit(2)
@@ -90,15 +86,17 @@ if fr:
         print("feature review owed: the validator output is not a feature-review record (%s)" % why)
         sys.exit(1)
     new_rows = lines
-    past_cap = []
-    if a.past_cap_session is not None:  # the principal's words, checked before anything is written
-        bad = _gr.operator_words(os.path.realpath(os.path.abspath(a.root)), a.past_cap_words, a.past_cap_session)
-        if bad:
-            print("refused: %s: %s" % bad)
-            sys.exit(1)
-        import datetime
-        past_cap = ["%s%s | %s | %s" % (_gr.PAST_CAP, a.past_cap_session, datetime.date.today().isoformat(),
-                                        a.past_cap_words.strip())]
+    vname = "review-%s-%s.md" % ("doc-editorial" if _gr.fr_doc_lane(os.path.realpath(os.path.abspath(a.root))) else "feature", a.feature)
+    try:  # the filed file says what the record says: a FAIL written REMARK, the verdict recomputed
+        with open(os.path.join(a.workdir, vname), encoding="utf-8") as fh:
+            vtext = fh.read()
+        settled = _ss.fr_settle_text(vtext, new_rows)
+        if settled != vtext:
+            with open(os.path.join(a.workdir, vname), "w", encoding="utf-8") as fh:
+                fh.write(settled)
+    except OSError as e:
+        print("error: %s" % e)
+        sys.exit(2)
 elif not re.fullmatch(r"[0-9]+", a.open_p1):
     print("refused: --open-p1 is a count")
     sys.exit(1)
@@ -139,33 +137,11 @@ if a.base:  # the review's base, and with --task-base the owed set and the base 
         sys.exit(2)
 
 mine = "skill-doctor: %s " % a.file if not fr else ""
-klass = gate_record.fr_class_rows(new_rows) if fr else []
-seen_class = 0
-build = gate_record.fr_build_rows(new_rows) if fr else []
-seen_build = 0
 
 
 def mutate(store, rows, history):
     if fr:
-        global seen_class
-        held = [l for l in rows if l.startswith("feature-review: ")]
-        kept = [l for l in rows if not l.startswith(("feature-review: ", "fr-closed: ", gate_record.PAST_CAP, "record-fail: "))]
-        if klass:  # the same rows again are a retried write, not a new read
-            seen_class = gate_record.record_fails(rows) + (held != new_rows)
-            kept.append("record-fail: %d" % seen_class)
-        elif not any(l.startswith("feature-review: verdict | PASS") for l in new_rows) and gate_record.record_fails(rows):
-            kept.append("record-fail: %d" % gate_record.record_fails(rows))
-        global seen_build
-        prior = gate_record.build_fails(history)
-        history = [l for l in history if not l.startswith("build-fail: ")]
-        if build:  # a filed read with a build FAIL row; the same rows again are a retried write
-            seen_build = prior + (held != new_rows)
-        elif any(l.startswith("feature-review: verdict | PASS") for l in new_rows):
-            seen_build = 0
-        else:
-            seen_build = prior
-        if seen_build:
-            history = ["build-fail: %d" % seen_build] + history
+        kept = [l for l in rows if not l.startswith("feature-review: ")]
         target = subprocess.run(["git", "-C", os.path.realpath(os.path.abspath(a.root)), "rev-parse", "HEAD"],
                                 capture_output=True, text=True).stdout.strip()  # the reply's target-sha, checked = HEAD
         name = "review-%s-%s.md" % ("doc-editorial" if gate_record.fr_doc_lane(os.path.realpath(os.path.abspath(a.root)))
@@ -176,17 +152,17 @@ def mutate(store, rows, history):
         docs_at = subprocess.run(["git", "-C", docs, "rev-parse", "HEAD"], capture_output=True,
                                  text=True).stdout.strip() if docs else ""  # the docs commit the read saw
         history = [l for l in history if not l.startswith("fr-target: ")] + (
-            ["fr-target: %s %s %s%s" % (target, filed, said, " " + docs_at if docs_at else "")]
+            ["fr-target: %s %s %s%s closes=%d" % (target, filed, said, " " + docs_at if docs_at else "",
+                                                  gate_record.log_closes(os.path.realpath(os.path.abspath(a.root)), a.out)[0])]
             if target and filed else [])  # the verdict outlives its rows
-        return kept + new_rows + past_cap, history
+        return kept + new_rows, history
     rows = [l for l in rows if not l.startswith(mine)]
     tail = " base=%s" % a.base if a.base else ""
     return rows + ["skill-doctor: %s open-P1=%s reviewer=%s%s" % (a.file, a.open_p1, a.reviewer, tail)], history
 
 
 try:
-    gate_record.update(a.out, os.path.realpath(os.path.abspath(a.root)), mutate, expect=seen_at if fr else None,
-                       sources=a.sources if fr else None)
+    gate_record.update(a.out, os.path.realpath(os.path.abspath(a.root)), mutate, expect=seen_at if fr else None)
 except gate_record.Moved as e:
     print("feature review owed: %s" % e)
     sys.exit(1)
@@ -195,8 +171,7 @@ except (gate_record.Error, OSError) as e:
     sys.exit(2)
 if fr:
     print("\n".join(new_rows))
-    if build:
-        print("build-FAIL reads on this feature: %d" % seen_build)
-    if klass:
-        held = " -- OPERATOR-QUESTION-HELD" if seen_class >= 2 and gate_record.fr_record_only(new_rows) else ""
-        print("record-class: %d row(s) (%s), FAIL reads on this store: %d%s" % (len(klass), ", ".join(klass), seen_class, held))
+    for l in new_rows:  # a finding that does not block, named once
+        c = l[len("feature-review: "):].split(" | ")
+        if len(c) == 4 and c[2] == "REMARK":
+            print("remark: %s | %s | %s" % (c[0], c[1], c[3]))

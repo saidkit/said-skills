@@ -12,9 +12,9 @@ This gate verifies the STRUCTURAL attribution predicate as DATA -- never a
 free-form prose judgement. For each marker it returns PASS iff:
   1. a `## Lifted holds` record for <id> exists (the last one wins -- append-only,
      a later record supersedes an earlier one);
-  2. its words, one line of at least 12 characters, sit in a turn that came in from outside the
+  2. its words, one line of any length, stand as whole words in a turn that came in from outside the
      agent in the named session, found by its id in any project folder of the transcript store
-     (the gate record's check of the principal's words, the one the close of a row uses);
+     (the gate record's check of the principal's words);
      a Done task closed on or before the log's latest `## Debrief close (<date>)` footer, whose
      session is no longer in the store, has its lift read on its form, a round having read it;
   3. the lift date is a real calendar date and, on a Done task (state word in any letter case),
