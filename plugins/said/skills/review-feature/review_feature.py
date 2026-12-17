@@ -258,7 +258,13 @@ def recheck_brief(fid, root, working, head, ref, target, scope, mounts, docs, ro
              "delta diff: %s (what changed since the read)" % " ".join(shlex.quote(c) for c in cmd)]
     lines += mount_lines(mounts) + (docs_lines(docs) if docs else [])
     lines += ["open row %d (%s) | %s" % (n, g, " | ".join(c)) for n, g, c, _ in rows]
-    lines += ["", "Check each open row at the target as your instructions say and return the Recheck reply only."]
+    lines += ["", "Check each open row at the target as your instructions say and return the Recheck reply only.",
+              "Your whole reply is the text below with each <...> filled in (evidence: path:line cites as your "
+              "instructions say), and nothing else:", "",
+              "checker-id: %s" % ("doc-editorial" if gate_record.fr_doc_lane(root) else "feature-reviewer"),
+              "target-sha: %s" % head, "capture-evidence-ref: %s" % ref, "verdict: <PASS or FAIL>",
+              "timestamp: <UTC, ISO-8601>", "", "## Recheck", "| open row | evidence | verdict |", "|---|---|---|"]
+    lines += ["| %d | <evidence> | <PASS or FAIL> |" % n for n, _, _, _ in rows]  # the reply to fill in, copied
     return "\n".join(lines) + "\n"
 
 
