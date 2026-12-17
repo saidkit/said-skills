@@ -400,7 +400,7 @@ def recheck_text(out, held, reply):
     got = cells[2:]
     if any(len(c) != 3 or not all(c) for c in got):
         return None, [], "a Recheck row has three cells, none empty (write a quoted pipe as [pipe])"
-    if [c[0] for c in got] != [str(n) for n, _, _, _ in want]:
+    if [re.sub(r"^open row (\d+)\b.*$", r"\1", c[0]) for c in got] != [str(n) for n, _, _, _ in want]:  # `open row 1 (...)` as the brief names it
         return None, [], "the Recheck rows are not the open rows %s, each once, in order" % ", ".join(str(n) for n, _, _, _ in want)
     if any(c[2] not in ("PASS", "FAIL") for c in got):
         return None, [], "a Recheck verdict is PASS or FAIL"
