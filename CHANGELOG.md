@@ -4,6 +4,8 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Fixed:** the Scope step writes each open question of a scope as a list line and puts no heading inside the open questions section, so `/said:scope-settle` finds every item.
+
 ## [0.36.1] - 2026-12-17
 
 - **Added:** the adoption guide says how a project switches, replaces or turns off its development process file, and why `/said:impl` may hand the commit to you until that file is imported.

@@ -292,8 +292,10 @@ written. Three sections, in this order; `## Open questions` with nothing
 to add stays empty under its heading; any other section with nothing to say
 holds one line saying so:
 
-1. **`## Open questions`** — one item per Stage 4 addition, numbered
-   `Q-A<n>` (`Q-A1`, `Q-A2`, ...), each naming its decision `D<n>` and
+1. **`## Open questions`** — one item per Stage 4 addition, each one
+   list line that starts `- Q-A<n>` (`- Q-A1 ...`, `- Q-A2 ...`), any
+   further line of the item indented, no heading inside the section;
+   each naming its decision `D<n>` and
    its source (`audit:<finding id>`, `probe:<what was probed>` or
    `precedent:<record>`), with the evidence in the cite form and the
    operator-facing question.
