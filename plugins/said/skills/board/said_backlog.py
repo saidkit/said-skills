@@ -979,9 +979,7 @@ def _split_cr(line):
     return body, line[len(body):]
 
 
-AGENT = todo_md.AGENT
 AUTHOR_CAP = 40
-OWN_CODES = ("author-agent",)  # warnings the engine writes itself: `~@agent` from move or an in-process call never refuses that write
 
 
 def operator_name(root):
@@ -995,15 +993,15 @@ def operator_name(root):
         raise Refused("no operator name: git config user.name is unset")
     name = "".join(c if ("a" <= c <= "z" or "0" <= c <= "9") else " " for c in raw.lower())
     name = "-".join(name.split())
-    if not todo_md.is_author(todo_md.AUTHOR_LEAD + name) or len(name) > AUTHOR_CAP or name == AGENT:
+    if not todo_md.is_author(todo_md.AUTHOR_LEAD + name) or len(name) > AUTHOR_CAP or name == todo_md.AGENT:
         raise Refused("no operator name: git config user.name `%s` gives no author (a letter first, at most %d characters, not `%s`)"
-                      % (clean(raw, 40), AUTHOR_CAP, AGENT))
+                      % (clean(raw, 40), AUTHOR_CAP, todo_md.AGENT))
     return name
 
 
 def _author_word(author):
-    if not todo_md.is_author(todo_md.AUTHOR_LEAD + str(author)):
-        raise Refused("`%s` is no author name" % clean(str(author), 40))
+    if not todo_md.is_author(todo_md.AUTHOR_LEAD + str(author)) or author == todo_md.AGENT:
+        raise Refused("`%s` is no author name of a person" % clean(str(author), 40))
     return todo_md.AUTHOR_LEAD + author
 
 
@@ -1023,13 +1021,12 @@ def _authored(line, author):
 
 
 def _new_codes(before, after):
-    """The finding codes `after` adds over `before`, the engine's own author warnings left out."""
-    added = Counter(f["code"] for f in after) - Counter(f["code"] for f in before)
-    return {c: n for c, n in added.items() if c not in OWN_CODES}
+    """The finding codes `after` adds over `before`."""
+    return Counter(f["code"] for f in after) - Counter(f["code"] for f in before)
 
 
 @_writer()
-def set_priority(root, letter, key=None, line=None, lane=None, record=None, author=AGENT):
+def set_priority(root, letter, key=None, line=None, lane=None, record=None, *, author):
     """Write, replace or remove (`none`) the priority token of one entry line (`key` + `line`, with
     `lane` for a todo line) or of one record head (`record`, the folder name). (ok, message)."""
     letter = _check_letter(letter)
@@ -1143,7 +1140,7 @@ def set_feature_priority(root, spec, lane_root, letter):
 
 
 @_writer()
-def move_entry(root, key, line, lane=None, to=None, before=None, author=AGENT):
+def move_entry(root, key, line, lane=None, to=None, before=None, *, author):
     """Move the entry `key` at `line` (with `lane` for a todo entry) to position `to` (1-based) among
     the top-level entries of its own section, topic or subtopic, or ahead of the entry `before` (a key in the
     same container); the entry's sub-bullets and nested boxes travel with it. (ok, message)."""
@@ -1360,7 +1357,7 @@ def _fill_template(tpl, kind, entry, notes, section, rel_backlog):
 
 
 @_writer()
-def record(root, key, line, kind, slug, author=AGENT):
+def record(root, key, line, kind, slug, *, author):
     """Move an entry's notes into a new record folder `backlog/<stamp>-<kind>-<slug>/idea.md` built from
     `backlog/template-idea.md`; the entry keeps its first line and one link sub-bullet. (ok, message)."""
     if not isinstance(kind, str) or kind not in RECORD_KINDS:
@@ -1448,7 +1445,7 @@ def _entry_line(today, words, tokens=()):
 
 
 @_writer(1)
-def add(root, section, topic, subtopic, text, today, notes=None, author=AGENT):
+def add(root, section, topic, subtopic, text, today, notes=None, *, author):
     """Append one open, stamped entry, with at most two note sub-bullets (typed ones not counted), at the end of a section, a topic
     or a subtopic that exists. (ok, message, written): the message names the new entry's key and line, `written` is {key, line} (None on a refusal)."""
     section = _words(section, "the section")
@@ -1574,7 +1571,7 @@ def _edit_entry(op, body, text, author):
 
 
 @_writer(1)
-def edit(root, op, line, expected, text=None, depth=None, author=AGENT):
+def edit(root, op, line, expected, text=None, depth=None, *, author):
     """Replace line `line` of the backlog if it still reads `expected`, by one operation: `text` (the entry's words),
     `note` (a note's words), `note-add` (a note of `depth` after the entry's or a note's last line), `note-del`,
     `tag-add`, `tag-del`, and the two Undo forms `restore` (an entry line as it was) and `restore-note` (a removed note,
@@ -1693,7 +1690,7 @@ def _todo_commit(path, bom, lines, root=None, t=None, old=None):
 
 
 @_writer(1)
-def todo_state(root, lane, line, expected, state, author=AGENT):
+def todo_state(root, lane, line, expected, state, *, author):
     """Set the state of lane `lane`'s todo line `line` (`open`, `wip`, `done`: the box ` `, `+`, `X`) if it still reads
     `expected`; every other byte of the line stays. (ok, message, {line, raw} written, None on a refusal)."""
     if not isinstance(state, str) or state not in STATE_MARK:
@@ -1720,7 +1717,7 @@ def _sub_words(text):
 
 
 @_writer(1)
-def todo_edit(root, lane, op, line, expected, text=None, author=AGENT):
+def todo_edit(root, lane, op, line, expected, text=None, *, author):
     """Replace line `line` of lane `lane`'s todo file if it still reads `expected`, by one operation: `text` (the line's
     words; its box, stamp, priority token and trailing id token stay), `sub` (a sub-item's words), `sub-add` (a sub-item
     after the line's last), `sub-del`, and the Undo form `restore-sub` (a removed sub-item, after its anchor line).
@@ -1775,7 +1772,7 @@ def _findings_of(root, rp, lines):
 
 
 @_writer()
-def supersede(root, key, line, text, today, author=AGENT):
+def supersede(root, key, line, text, today, *, author):
     """Replace the entry's line in place: open, stamped `today`, the new words, then
     ` - supersedes [<old stamp>]` (or the old text quoted when it has no stamp), the author and the entry's own id
     (one minted only for a line that has none). (ok, message)."""
@@ -1801,7 +1798,7 @@ def supersede(root, key, line, text, today, author=AGENT):
 
 
 @_writer()
-def done(root, key, line, author=AGENT):
+def done(root, key, line, *, author):
     """Tick the entry done in place: its box becomes `[X]` and its author the write's, every other byte kept. (ok, message)."""
     path, bom, lines, at, entries = _backlog_entry(root, key, line)
     if at["state_char"] == "X":  # a lowercase [x] reads as done and is ticked to [X]
@@ -1849,7 +1846,7 @@ def _lane_paths(root, token, feature):
 
 
 @_writer()
-def promote(root, key, line, target_lane, feature, author=AGENT):
+def promote(root, key, line, target_lane, feature, *, author):
     """Promote an entry's record to a feature of a registry lane: the record folder moves whole into the
     lane's working dir for the feature, the entry goes `[+]` and its link becomes the feature link. (ok, message)."""
     token = _text(target_lane, "the lane token", 40)
@@ -2126,11 +2123,11 @@ def _migrate_todo_lines(bodies):
     return out, origin
 
 
-@_writer()
-def migrate(root, target, lane=None, file=None, full=False, *, plan=False, author=AGENT):
+@_writer(1)
+def migrate(root, target, lane=None, file=None, full=False, *, author, plan=False):
     """Rewrite a former-grammar backlog (target `backlog`) to grammar v2, or a todo file's stamps (target `todo`),
     writing `author` on every entry line that has none; a file already at the current format gets the authors only.
-    With `plan` it lists every line it would change. (ok, message)."""
+    With `plan` it lists every line it would change. (ok, message, the numbers of the lines the plan lists)."""
     if target not in ("backlog", "todo"):
         raise Refused("the target is `backlog` or `todo`")
     if file is not None:
@@ -2159,7 +2156,7 @@ def migrate(root, target, lane=None, file=None, full=False, *, plan=False, autho
         new = _assign_ids(new)
     new = _assign_authors(new, author)
     if current and new == bodies:
-        return True, "same: %s is at %s and every entry line has an author; nothing to migrate" % (rel(path, root), FORMAT)
+        return True, "same: %s is at %s and every entry line has an author; nothing to migrate" % (rel(path, root), FORMAT), []
     if target == "todo":
         ctx = lambda: _Ctx(Findings(), rel(path, root), (), os.path.dirname(path), root, "x")
         if len(said_todo.read_lane(bodies, ctx())[3]) != len(said_todo.read_lane(new, ctx())[3]):
@@ -2182,6 +2179,7 @@ def migrate(root, target, lane=None, file=None, full=False, *, plan=False, autho
     said = ["plan: migrate %s (%s)" % (rp, what)]
     shown = removed + changes  # every deletion is listed first, so a cap never hides one before a change
     said += ["plan: %s" % c for c in (shown if full else shown[:PREVIEW_CAP])]
+    listed = [int(c.split(":", 1)[0][len("line "):]) for c in (shown if full else shown[:PREVIEW_CAP])]
     if not full and len(shown) > PREVIEW_CAP:
         hid_r = max(0, len(removed) - PREVIEW_CAP)
         said.append("plan: ... not shown: %d changed lines, %d removed lines (`full` shows the whole plan)" % (len(shown) - PREVIEW_CAP - hid_r, hid_r))
@@ -2189,8 +2187,8 @@ def migrate(root, target, lane=None, file=None, full=False, *, plan=False, autho
     out = [b + (ends[origin[j] - 1] if origin[j] else ends[0]) for j, b in enumerate(new[:-1])] + [new[-1] + ends[-1]]
     _write_raw(path, bom, out)
     if plan:
-        return True, "\n".join(said)
-    return True, "wrote migrate %s: %d lines changed, %d removed%s" % (rp, len(changes), len(removed), ", format " + FORMAT)
+        return True, "\n".join(said), listed
+    return True, "wrote migrate %s: %d lines changed, %d removed%s" % (rp, len(changes), len(removed), ", format " + FORMAT), listed
 
 
 def _within_before_write(path, root):
@@ -2485,66 +2483,347 @@ def session_messages(rows):
     return out
 
 
-ASK_MIN = 12  # a quote shorter than this names no ask
-ASK_SESSIONS = 5  # an ask is read in the newest session files of the store only
+# --- what his word covers: an ask, a yes to a text he was shown, or a pick in a question ---
+
+ASK_SESSIONS = 5  # his message is looked up in the newest session files of the store only
+QUESTION_TOOL = "AskUserQuestion"
+BASES = ("ask", "yes")
+PRIORITY_WORDS = ("prior", "\u043f\u0440\u0438\u043e\u0440")  # the stems, English and Russian, a letter follows
+QUOTES = (('"', '"'), ("`", "`"), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"))
+CLOSE_WORDS = frozenset("done close closes closed closing tick ticks ticked ticking complete completes completed completing finish finishes finished finishing "
+                        "cancel cancels canceled cancelled canceling cancelling cancellation".split())  # one of them stands in a text that closes an entry
+CLOSE_STEMS = ("\u0437\u0430\u043a\u0440", "\u0433\u043e\u0442\u043e\u0432", "\u0432\u044b\u043f\u043e\u043b\u043d", "\u0441\u0434\u0435\u043b\u0430\u043d", "\u043e\u0442\u043c\u0435\u043d")
+MARKS = "*_`[]\\\"'|\u201c\u201d\u2018\u2019\u00ab\u00bb"  # Markdown and quotes: an edge of the words, never part of them
+DRAFT = "show him the draft in this session and write after his yes"
 
 
-def _command_words(rec):
-    """The words of a `/said:backlog` command the operator sent, whitespace folded, else None."""
-    text, why = read_message(rec)
-    if text is None or why:
-        return None
-    q = queued_message(rec)
-    raw = without_notes(message_text(q.get("prompt") if q else rec["message"]["content"]))
-    return " ".join(text.split()) if own_command_words(raw) is not None else None
+def _no_ask(cause, step=DRAFT):
+    return Refused("no operator ask: %s; next: %s" % (cause, step))
 
 
-ASK_VERBS = {"add": ("add",), "record": ("move", "record"), "supersede": ("supersede",), "set-priority": ("set-priority",),
-             "promote": ("promote",), "migrate": ("migrate",), "done": ("done",)}  # the operation word the typed command opens with
-ASK_FORMS = {"add": "add <text>[; <note>]", "record": "move <key or id>", "supersede": "supersede <key or id> ; <new words>",
-             "set-priority": "set-priority <key or id>, or set-priority <record name or slug>", "promote": "promote <key or id>",
-             "migrate": "migrate backlog, or migrate todo", "done": "done <key or id>"}  # the typed form a refusal names: shapes only, never the quote
+def _unlisted(line):
+    """(the line without the Markdown marks it opens with, whether it is a list item, its indent)."""
+    body, item = line.lstrip(), False
+    indent = len(line) - len(body)
+    while True:
+        head, _, rest = body.partition(" ")
+        number = len(head) > 1 and head[:-1].isdigit() and head[-1] in ".)"
+        if not rest or not (head in ("-", "*", "+") or number or head.strip(">") == "" or head.strip("#") == "" and len(head) <= 6):
+            return body, item, indent
+        item, body = item or head in ("-", "*", "+") or number, rest.lstrip()
 
 
-def _ask_binding(o, at):
-    """What the typed command's words after its operation word must hold for this one operation `o` on the entry `at`
-    (folded, parts split at `;`, each part in its place): for `add` the text as the first part (or the whole remainder)
-    and the notes as the parts after it, in order; for an entry its key or 13-digit id as a word of the first part, and
-    for `supersede` the text as the second part (or the whole remainder after the first `;`); a record head's name or
-    slug; the migrate target."""
-    def words(part):
-        return {w.strip(".,;:()[]\"'") for w in part.split()}
+def _atoms(text):
+    """(the words and signs of a text in order, the places among them where a line, a quote or a Markdown mark stands)."""
+    atoms, edges = [], {0}
+    for line in unicodedata.normalize("NFC", str(text)).split("\n"):
+        edges.add(len(atoms))
+        word = False
+        for c in _unlisted(line)[0]:
+            if c.isalnum():
+                if word:
+                    atoms[-1] += c
+                else:
+                    atoms.append(c)
+            elif c in MARKS:
+                edges.add(len(atoms))
+            elif not c.isspace():
+                atoms.append(c)
+            word = c.isalnum()
+    return atoms, edges | {len(atoms)}
 
-    entry = [_fold(at["key"]), _fold(at["id"]), _fold(at["id"]).lstrip("@")] if at else []
-    text = _fold(o.get("text"))
 
-    def binds(rest):
-        parts = [p.strip() for p in rest.split(";")]
-        if o["op"] == "add":
-            notes = [_fold(n) for n in (o.get("notes") or [])]
-            if text and text == rest.strip() and not notes:
+def _find(text, words, whole=False, exact=False):
+    """Where `words` stand in `text` (both from `_atoms`), or -1. `whole`: no other word touches them on either side,
+    so a part of a longer line is not the line. `exact`: capitals count."""
+    (hay, edges), (want, _) = text, words
+    if not exact:
+        hay, want = [x.lower() for x in hay], [x.lower() for x in want]
+    n = len(want)
+    for i in range(len(hay) - n + 1) if n else ():
+        if hay[i:i + n] == want and (not whole or (i in edges or not hay[i - 1][0].isalnum())
+                                     and (i + n in edges or not hay[i + n][0].isalnum())):
+            return i
+    return -1
+
+
+def _named(text, name):
+    """Whether a text names an id, a slug, a lane or a kind: its exact letters, and no part of a longer name."""
+    name = str(name)
+    at = text.find(name)
+    while at >= 0:
+        end = at + len(name)
+        if not (at and (text[at - 1].isalnum() or text[at - 1] == "-")) and not text[end:end + 1].isalnum() \
+                and not (text[end:end + 1] == "-" and text[end + 1:end + 2].isalnum()):
+            return True
+        at = text.find(name, at + 1)
+    return False
+
+
+def _is_id(name):
+    return name[:1] == "@" and name[1:].isdigit()
+
+
+def _closes(text):
+    """Whether a text says that something is closed: a ticked box or a whole word for it."""
+    words = "".join(c if c.isalnum() else " " for c in text.lower()).split()
+    return "[x]" in text.lower() or any(w in CLOSE_WORDS or w.startswith(CLOSE_STEMS) for w in words)
+
+
+def _letters(text, his=False):
+    """The priority letters a text names: `[#A]`, `priority A`, `to A`, a letter alone between signs or marks; in
+    his own words (`his`) also a letter that ends its clause."""
+    a, edges = text
+    low, out = [x.lower() for x in a], set()
+    for i, x in enumerate(a):
+        ends = i + 1 >= len(a) or not a[i + 1][0].isalnum()
+        if x in PRIORITY_LETTERS and (
+                i and low[i - 1] in ("#", ":", "=", "to") or any(w.startswith(PRIORITY_WORDS) for w in low[max(0, i - 3):i])
+                or ends and (his or i in edges or i and not a[i - 1][0].isalnum()) or low[i + 1:i + 3][-1:] == ["priority"]):
+            out.add(x)
+    return out
+
+
+def _rows(text):
+    """[(line, its indent, whether it is a list item, whether it is a heading)] of the lines of a text that are not blank."""
+    out = []
+    for line in text.split("\n"):
+        if line.strip():
+            body, item, at = _unlisted(line)
+            out.append((line, at, item, not item and line.lstrip()[:1] == "#" and body != line.lstrip()))
+    return out
+
+
+def _tied(shown, names, others, wanted, other):
+    """Whether the shown text gives the entry `names` what `wanted` looks for. The closest line that names one of its kind
+    (`wanted`, or `other`) decides: the entry's own line, the lines under it up to the next entry of the call (`others`),
+    then the lines that lead it. With none there, the whole text does, when it names one of the kind only."""
+    rows, words = _rows(shown), [_atoms(n) for n in others]
+
+    def place_of(line, wants):
+        """[(start, end)] in the line of each of the words."""
+        got = [(_find(line, w, whole=w[0][:1] != ["@"]), len(w[0])) for w in wants]
+        return [(i, i + n) for i, n in got if i >= 0]
+
+    def says(part):
+        part = (part, {0, len(part)}) if isinstance(part, list) else part
+        return True if wanted(part) else False if other(part) else None
+
+    def lone(line):
+        """The line without the words of any entry: they name no place and no letter."""
+        a, edges = _atoms(line)
+        a = list(a)
+        for w in [_atoms(n) for n in names] + words:
+            while place_of((a, edges), [w]):
+                (x, y), = place_of((a, edges), [w])
+                a[x:y] = ["\0"] * (y - x)
+        return a, edges
+
+    for k in reversed(range(len(rows))):
+        line, indent, item, _ = rows[k]
+        text = _atoms(line)
+        mine = place_of(text, [_atoms(n) for n in names])
+        if not mine:
+            continue
+        start, end = min(x for x, _ in mine), max(y for _, y in mine)
+        rest, edges = lone(line)
+        near = [p for p in place_of(text, words) if p[1] <= start or p[0] >= end]
+        if near:  # several entries on one line: what leads the first one, else what follows this one up to the next, the first named
+            got = says((rest[:start], {x for x in edges if x <= start})) if not any(p[1] <= start for p in near) else None
+            if got is not None:
+                return got
+            stop = min([p[0] for p in near if p[0] >= end], default=len(rest))
+            for n in range(end + 1, stop + 1):
+                got = says((rest[end:n], {x - end for x in edges if end <= x <= n}))
+                if got is not None:
+                    return got
+        else:
+            got = says((rest, edges))
+        if got is not None:
+            return got
+        for line2, at, item2, heading in rows[k + 1:]:
+            if heading or place_of(_atoms(line2), words) or item and at <= indent:
+                break
+            got = says(lone(line2))
+            if got is not None:
+                return got
+        passed = False
+        for line2, at, item2, heading in reversed(rows[:k]):
+            named = place_of(_atoms(line2), words)
+            passed = passed or bool(named)
+            if named or not heading and (item2 and not at < indent or at > indent or passed and not item):
+                continue
+            indent = min(at, indent)
+            got = says(lone(line2))
+            if got is not None:
+                return got
+    whole = lone(shown)
+    return wanted(whole) and not other(whole)
+
+
+def _position(text, names, to):
+    """Whether a text gives the place `to` in an order: `to 2`, `position 2`, `2nd`, or the entry as item 2 of a list."""
+    for line in text.split("\n"):
+        a = [x.lower() for x in _atoms(line)[0]]
+        for i, x in enumerate(a):
+            if x in ("%d%s" % (to, e) for e in ("st", "nd", "rd", "th")) or x == str(to) and (
+                    i and (a[i - 1] in ("to", "#", ":", "\u043d\u0430", "\u2192", ">") or a[i - 1].startswith(("position", "place", "number", "\u043c\u0435\u0441\u0442", "\u043f\u043e\u0437\u0438\u0446")))
+                    or any(w.startswith(("place", "position", "\u043c\u0435\u0441\u0442", "\u043f\u043e\u0437\u0438\u0446")) for w in a[i + 1:i + 4])):
                 return True
-            return bool(text) and parts[0] == text and parts[1:1 + len(notes)] == notes
-        if entry and not any(k and k in words(parts[0]) for k in entry):
-            return False
-        if o["op"] == "supersede":
-            return bool(text) and len(parts) > 1 and (parts[1] == text or rest.split(";", 1)[1].strip() == text)
-        if o["op"] == "set-priority" and not at:
-            w, name = words(rest), str(o.get("record"))
-            return _fold(name) in w or _fold(name.split("-", 2)[-1]) in w
+        if line.lstrip().startswith(("%d." % to, "%d)" % to)) and any(_find(_atoms(line), _atoms(n)) >= 0 for n in names):
+            return True
+    return False
+
+
+def _unshown(root, writes, shown, said):
+    """The first thing the call writes that stands neither in the text he was shown nor in his own words, else None.
+    `writes`: [(operation, [the entry's words, its id], whether the call made the entry, the writer's result)]."""
+    text, his = _atoms(shown), _atoms(said)
+    has = lambda x, whole=True: _find(text, _atoms(x), whole) >= 0 or _find(his, _atoms(x)) >= 0
+    named = lambda x: _named(shown, x) or _named(said, x)
+    places = [c for sec in read_backlog(root, docs_root_of(root), Findings())["sections"] for tp in [None] + sec["topics"]
+              for u in [None] + (tp["subtopics"] if tp else []) for c in [[x["title"] for x in (sec, tp, u) if x]]]
+    for o, names, made, out in writes:
+        others = [x for _, n, _, _ in writes if n and n[0] != (names or [None])[0] for x in n]
+        if names and not made and not any(named(n) if _is_id(n) else has(n) for n in names):
+            return "the entry `%s`" % names[0]
+        for what in [o.get("text")] + (o.get("notes") or []):
+            if what and not has(what):
+                return "`%s`" % what
+        for what in [o.get("slug"), o.get("feature"), o.get("kind")]:
+            if what and not named(what):
+                return "`%s`" % what
+        if o["op"] == "add":
+            place = [o[k] for k in ("section", "topic", "subtopic") if o.get(k)]
+            need = place if sum(c[-1] == place[-1] for c in places) > 1 else place[-1:]
+            wanted = lambda p: all(_find(p, _atoms(x)) >= 0 for x in need)
+            rivals = {c[-1] for c in places} - set(place)
+            if not wanted(his) and not _tied(shown, names, others, wanted, lambda p: any(_find(p, _atoms(x), exact=True) >= 0 for x in rivals)):
+                return "the place `%s` for `%s`" % (", ".join(place), names[0])
+        if o["op"] == "set-priority":
+            letter = _check_letter(o["letter"])
+            wanted = (lambda p: letter in _letters(p)) if letter else (lambda p: _find(p, _atoms("none")) >= 0)
+            mine = letter in _letters(his, True) if letter else wanted(his)
+            if not mine and not _tied(shown, names, others, wanted, lambda p: _letters(p) - {letter}):
+                return "the priority %s for `%s`" % (letter or "none", names[0])
+        if o["op"] == "promote":
+            row = next((r for r in lane_rows(root) if r[0] == o["lane"]), None)
+            if not named(o["lane"]) and not (row and has(rel(row[1], root), False)):
+                return "the lane `%s`" % o["lane"]
+        if o["op"] == "move" and not (_position(shown, names, o["to"]) or _position(said, names, o["to"]) if "to" in o
+                                      else named(o["before"]) or any(has(e["text"]) for e in _open_list(root, o.get("lane"))[2] if o["before"] in (e["key"], e["id"]))):
+            return "the new position of `%s`" % names[0]
+        if o["op"] == "done" and not (_closes(shown) or _closes(said)):
+            return "that `%s` is closed" % names[0]
         if o["op"] == "migrate":
-            return o["target"] in words(rest)
-        return True
-    return binds
+            for x in [o["target"]] + ["line %d" % n for n in out[2]]:
+                if not has(x, False):
+                    return "`%s` of the plan" % x
+    return None
 
 
-def _ask(root, o, at, quote, used):
-    """The ids of the message that asks for the operation `o`: `quote` (whitespace folded, at least ASK_MIN characters)
-    sits in the argument words of a `/said:backlog` command the operator sent, in one of the ASK_SESSIONS newest session
-    files of the root's Claude Code transcript store: <config>/projects/<slug>/*.jsonl, the slug of the root or of a folder
-    above it up to its git toplevel; the cwd never counts. The command opens with the operation's word, the words after
-    it bind the operation, and no earlier write used the message; a message with no id cannot be marked, so it never counts."""
-    q, spent, binds = " ".join(str(quote or "").split()), False, _ask_binding(o, at)
+def _without(text, label, labels):
+    """A question with a label he did not pick taken out. The label stays inside a longer quoted title that names no other label."""
+    out, at = "", 0
+    while True:
+        n = text.find(label, at)
+        if n < 0:
+            return out + text[at:]
+        end, keep = n + len(label), False
+        for a, b in QUOTES:
+            if a == b and text.count(a, 0, n) % 2 == 0:
+                continue
+            i, j = text.rfind(a, 0, n), text.find(b, end)
+            if 0 <= i < j and text.rfind(b, 0, n) <= i:
+                span = text[i + 1:j]
+                keep = keep or span.strip() != label and not any(x in span for x in labels if x not in label)
+        out, at = out + text[at:n] + (label if keep else "..."), end
+
+
+def dialog_answers(rec, by_uuid):
+    """[{ids, at, text, why, shown, listed}] of an answer to the question tool, one item a question: `shown` is the question
+    and the option he picked, `listed` whether his answer is an option and not words of his own."""
+    res = rec.get("toolUseResult")
+    if rec.get("type") != "user" or rec.get("isSidechain") or not isinstance(res, dict):
+        return []
+    qs, ans = res.get("questions"), res.get("answers")
+    src = by_uuid.get(str(rec.get("sourceToolAssistantUUID"))) or {}
+    parts = lambda r: [x for x in (r.get("message") or {}).get("content") or [] if isinstance(x, dict)]
+    asks = {x.get("id") for x in parts(src) if x.get("type") == "tool_use" and x.get("name") == QUESTION_TOOL}
+    if not isinstance(qs, list) or not isinstance(ans, dict) \
+            or not any(x.get("type") == "tool_result" and x.get("tool_use_id") in asks for x in parts(rec)):
+        return []
+    out = []
+    for n, q in enumerate(q for q in qs if isinstance(q, dict)):
+        text = ans.get(q.get("question"))
+        if not isinstance(text, str) or not text.strip():
+            continue
+        options = [o for o in q.get("options") or [] if isinstance(o, dict) and isinstance(o.get("label"), str) and o["label"]]
+        picked = [o for o in options if o["label"] == text]
+        left = text
+        for o in sorted(options, key=lambda o: -len(o["label"])) if q.get("multiSelect") and not picked else []:
+            if o["label"] in left:  # several picks come joined; the longest label first, so a part of one is no pick
+                left = left.replace(o["label"], "", 1)
+                picked.append(o)
+        asked = q["question"]
+        for o in options:  # a question that names its options shows only the one he picked
+            if picked and o not in picked and len(o["label"]) > 3:
+                asked = _without(asked, o["label"], [x["label"] for x in options])
+        shown = [asked] + [str(o.get(k) or "") for o in picked for k in ("label", "description", "preview")]
+        out.append({"ids": ["%s:%d" % (rec.get("uuid") or "", n)] if rec.get("uuid") else [], "at": rec.get("timestamp") or "", "text": text,
+                    "why": None, "shown": "\n\n".join(shown), "listed": bool(picked)})
+    return out
+
+
+def _sent_while_working(m, rows):
+    """True for a message that came while the assistant was still at work: queued, or an answer to its question."""
+    return "listed" in m or bool(queued_message(rows[m["row"]])) or rows[m["row"]].get("promptSource") == "queued"
+
+
+def _session(rows):
+    """The messages of one session file, answers to questions included, each of his with `citable`: his latest one, and
+    those he sent while the assistant was at work on it."""
+    by_uuid = {r["uuid"]: r for r in rows if isinstance(r.get("uuid"), str)}
+    out = session_messages(rows)
+    for i, r in enumerate(rows):
+        try:
+            out += [dict(a, row=i) for a in dialog_answers(r, by_uuid)]
+        except (AttributeError, TypeError):  # a record of another shape
+            continue
+    out.sort(key=lambda m: m["row"])
+    now = True
+    for m in reversed(out):
+        m["citable"] = now and not m["why"]
+        if m["citable"] and not _sent_while_working(m, rows):
+            now = False
+    return out
+
+
+def _shown_before(rows, messages, m):
+    """What he had before him: for an answer the question and its pick, else the assistant's text since his message before this one."""
+    if "listed" in m:
+        return m["shown"]
+    start = max([x["row"] for x in messages if x["row"] < m["row"] and not x["why"] and "listed" not in x], default=-1)
+    said = [message_text(r["message"].get("content")) for r in rows[start + 1:m["row"]]
+            if r.get("type") == "assistant" and not r.get("isSidechain") and isinstance(r.get("message"), dict)]
+    text = "\n\n".join(t for t in said if t)
+    while "<!--" in text:  # a comment is not shown
+        a, _, b = text.partition("<!--")
+        text = a + b.partition("-->")[2]
+    return text
+
+
+def _cite(root, quote, basis, used):
+    """[(his message, the text he was shown before it)] that `quote` cites, one item but for a dialog in which he gave the
+    same answer to several questions: each of them, then all together. They stand in one of the ASK_SESSIONS newest session files of the
+    root's Claude Code transcript store: <config>/projects/<slug>/*.jsonl, the slug of the root or of a folder above it
+    up to its git toplevel; the cwd never counts. The newest file counts in which the words are his, the message his latest
+    and used by no write; else the refusal names what the newest file with the words says."""
+    want = _atoms(quote or "")
+    if not str(quote or "").strip():
+        raise _no_ask("no words of his are given", "pass --asked with the words of his message that asks for this or says yes to it; without one, " + DRAFT)
+    if basis not in BASES:
+        raise _no_ask("the basis is not named", "pass --basis ask when his message itself asks for this, --basis yes when it approves what you showed him")
     base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
     files = []
     for d in _store_folders(root):
@@ -2556,30 +2835,40 @@ def _ask(root, o, at, quote, used):
         except OSError:
             return 0
 
-    for p in sorted(set(files), key=age)[:ASK_SESSIONS] if len(q) >= ASK_MIN else []:
+    fault = None
+    for p in sorted(set(files), key=age)[:ASK_SESSIONS]:
         rows = []
         try:
             with open(p, encoding="utf-8", errors="replace") as h:
                 for line in h:
-                    if OWN_COMMAND in line:
-                        try:
-                            rows.append(json.loads(line))
-                        except ValueError:
-                            continue
+                    try:
+                        r = json.loads(line)
+                    except (ValueError, RecursionError):
+                        continue
+                    if isinstance(r, dict):
+                        rows.append(r)
         except OSError:
             continue
-        for m in session_messages(rows):
-            w = _command_words(rows[m["row"]])
-            head, _, rest = (w or "").partition(" ")
-            if not w or q not in w or head.lower() not in ASK_VERBS[o["op"]] or not binds(rest.lower()):
-                continue
-            ids = [x for x in m["ids"] if _is_message_id(x)]
-            if ids and not set(ids) & set(used):
-                return ids
-            spent = spent or bool(ids)
-    if spent:
-        raise Refused("already used: an earlier write used the message with these words; one message is used by one write")
-    raise Refused("no operator ask; --asked quotes a /said:backlog command the operator typed that names this operation and its target; expected: /said:backlog %s" % ASK_FORMS[o["op"]])
+        messages = _session(rows)
+        # words with no letter in them, a plus sign for one, are his only when they are his whole message
+        hit = [m for m in reversed(messages) if (_find(_atoms(m["text"]), want) >= 0 if any(x[0].isalnum() for x in want[0])
+                                                 else m["text"].strip() == quote.strip())]
+        for m in hit:
+            if m["citable"] and m["ids"] and all(_is_message_id(x) for x in m["ids"]) and not set(m["ids"]) & set(used):
+                if m.get("listed") and basis == "ask":
+                    raise _no_ask("he picked an option in a question, and a pick is a yes to what the question shows, not an ask",
+                                  "pass --basis yes when the question showed the entry; else " + DRAFT)
+                same = [x for x in hit if "listed" in m and x["row"] == m["row"] and not set(x["ids"]) & set(used)]
+                return [(x, _shown_before(rows, messages, x)) for x in same or [m]] + ([(dict(
+                    m, ids=sum([x["ids"] for x in same], [])), "\n\n".join(x["shown"] for x in same))] if len(same) > 1 else [])
+        his = [m for m in hit if not m["why"]]
+        if hit and not fault:
+            fault = (_no_ask("already used: an earlier write used the message with these words, and one message is used by one write") if any(set(m["ids"]) & set(used) for m in his)
+                     else _no_ask("the record gives the message with these words no id, so it could not be marked as used") if any(m["citable"] for m in his)
+                     else _no_ask("these words are not in his latest message, and he has written since") if his
+                     else _no_ask("these words are no message of his: they stand in %s" % hit[0]["why"]))
+    raise fault or _no_ask("no message with these words is in the %d newest session records of this workspace" % ASK_SESSIONS,
+                           "quote his last message word for word; when it is not on record, " + DRAFT)
 
 
 # ---------------------------------------------------------------- one call: a list of operations, all or none
@@ -2674,12 +2963,15 @@ def _operations(ops, plan):
 
 
 @_writer()
-def write(root, ops, asked=None, *, plan=False):
+def write(root, ops, asked=None, basis=None, *, plan=False):
     """Run a list of operations as one write: all or none, on the operator's words `asked`, each message used once.
+    `basis` says what the words are: `ask`, his message itself asks for this; `yes`, it approves what he was shown, and
+    then everything the call writes must stand in that text or in his own words.
     `entry` names an entry by its id or key, or by the number of an earlier operation of the list. With `plan` it shows
     what would be written, writes nothing and uses nothing. (ok, message)."""
     ops, step = _operations(ops, plan), _step()
-    used, cited, said, touched, by = {} if plan else _used_ids(root), [], [], {}, None
+    used, said, touched, by, writes, words = {} if plan else _used_ids(root), [], {}, None, [], {}
+    cites = [] if plan else _cite(root, asked, basis, [x for ids in used.values() for x in ids])
     lane_of = [o.get("lane") if o["op"] in ("move", "set-priority") else None for o in ops]
 
     def at_fault(n, e):
@@ -2701,12 +2993,8 @@ def write(root, ops, asked=None, *, plan=False):
                 if not who or who[0] != lane and n not in named:
                     raise Refused("`entry` is an id, a key, or the number of an earlier operation on an entry")
                 at = _pick(_open_list(root, lane)[2], who if n in named else who[1], o.get("line") if still else None)
-            if o["op"] != "move" and not plan:
-                cited += _ask(root, o, at, asked, [x for ids in used.values() for x in ids])
-            if o["op"] == "move" or "record" in o:
-                author = AGENT
-            else:
-                author = by = by or operator_name(root)
+            author = None if "record" in o else by or operator_name(root)  # a record's head names no author
+            by = author or by
             out = OPERATIONS[o["op"]][2](root, o, at, author)
         except Refused as e:
             raise at_fault(n, e)
@@ -2715,9 +3003,28 @@ def write(root, ops, asked=None, *, plan=False):
             entries = _open_list(root, lane)[2]
             line = at["line"] if o["op"] == "supersede" else out[2]["line"] if o["op"] == "add" else None
             touched[n] = (lane, _id_or_key(next(e for e in entries if e["line"] == line) if line else at))
+        made = isinstance(o.get("entry"), int) or o["op"] == "add"
+        words[n] = o["text"] if o["op"] == "add" else words[o["entry"]] if made else at and at["text"]
+        names = [o["record"], o["record"].split("-", 2)[-1]] if "record" in o else [x for x in (words[n], at and at["id"]) if x]
+        writes.append((o, names, made, out))
+        words[n] = o.get("text") or words[n]
     changed = bool(step.todo)
+    cited = lost = None
+    for cited, seen in cites:
+        lost = _unshown(root, writes, seen, cited["text"]) if basis == "yes" else None
+        if not lost:
+            break
+    if cited:
+        if lost and not seen.strip():
+            raise _no_ask("nothing was shown to him before this yes in its session")
+        if lost and "listed" in cited:
+            raise _no_ask("the question he answered does not show %s" % lost)
+        if lost:
+            raise _no_ask("the text he saw before his yes does not show %s" % lost,
+                          "write what was shown; or show him the draft with it, each entry on a line of its own with its place and `priority A`, and write after his yes")
+        said.append("basis: %s, his words: %s" % (basis, " ".join(asked.split())))
     if changed and cited:
-        _mark_used(root, used, cited)
+        _mark_used(root, used, cited["ids"])
     text = "\n".join(said + _shown(root, list(dict.fromkeys(touched.values()))))
     if plan:
         text = "\n".join("plan: " + ln[len("wrote "):] if ln.startswith("wrote ") else ln for ln in text.split("\n"))
@@ -2771,7 +3078,8 @@ def _main(argv=None):
     li.add_argument("--json", action="store_true", dest="lint_json", help="print the findings as JSON")
     wr = sub.add_parser("write", help=WRITE_HELP, description=WRITE_HELP, epilog=_write_epilog(), formatter_class=argparse.RawDescriptionHelpFormatter)
     wr.add_argument("--ops", required=True, help="the operations as JSON, or `-` to read them from standard input")
-    wr.add_argument("--asked", help="the operator's words this write rests on, word for word")
+    wr.add_argument("--asked", help="words of his latest message, word for word; `yes` alone is enough when that is what he wrote")
+    wr.add_argument("--basis", help="what the words are: `ask` when his message itself asks for this, `yes` when it approves what you showed him just before it")
     wr.add_argument("--plan", action="store_true", help="show what would be written; writes nothing and uses no message")
     a = ap.parse_args(argv)
     try:
@@ -2784,7 +3092,7 @@ def _main(argv=None):
         except ValueError as e:
             print("refused: the operations are not JSON: %s" % clean(str(e), 120))
             return 2
-        ok, msg = write(a.root, ops, asked=a.asked, plan=a.plan)
+        ok, msg = write(a.root, ops, asked=a.asked, basis=a.basis, plan=a.plan)
         print(msg)
         return 0 if ok else 2 if msg.startswith("refused:") else 3
     if a.cmd == "lint":
