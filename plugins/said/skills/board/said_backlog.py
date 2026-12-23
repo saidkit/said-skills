@@ -3169,6 +3169,9 @@ OUT_STEMS = REMOVE_STEMS + ("\u043f\u0435\u0440\u0435\u043d", "\u0432\u044b\u043
 NOT_WORDS = ("not", "t", "never", "no", "without", "\u043d\u0435", "\u0431\u0435\u0437")
 JOINT_WORDS = ("and", "or", "then", "\u0438", "\u0430", "\u0438\u043b\u0438")
 ALL_WORDS = frozenset("both all it this these they them below following entry entries \u043d\u0438\u0436\u0435 \u043e\u0431\u0430 \u043e\u0431\u0435 \u0432\u0441\u0435 \u0438\u0445 \u0435\u0433\u043e \u0435\u0451 \u0435\u0435 \u044d\u0442\u043e \u044d\u0442\u0438 \u044d\u0442\u0443 \u044d\u0442\u043e\u0442 \u0437\u0430\u043f\u0438\u0441\u044c \u0437\u0430\u043f\u0438\u0441\u0438".split())  # a sentence about the entries shown
+CHANGE_WORDS = frozenset("raise lower set put reword rename rewrite move add promote".split())
+STATE_WORDS = frozenset("to as down the state status \u0432 \u043a\u0430\u043a \u0441\u0442\u0430\u0442\u0443\u0441 \u043e\u0442\u043c\u0435\u0442\u043a\u0443".split())
+CHANGE_STEMS = ("\u043f\u043e\u0434\u043d\u044f", "\u043f\u043e\u0434\u043d\u0438\u043c", "\u043f\u043e\u0441\u0442\u0430\u0432", "\u043f\u0435\u0440\u0435\u0438\u043c", "\u043f\u0435\u0440\u0435\u043d\u0435\u0441", "\u0434\u043e\u0431\u0430\u0432")
 NOTE_STEMS = ("note", "\u0437\u0430\u043c\u0435\u0442")
 DOCUMENT_WORDS, DOCUMENT_STEMS = frozenset("document documents doc".split()), ("\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442",)
 QUOTES = (('"', '"'), ("`", "`"), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"))
@@ -3389,9 +3392,9 @@ def _tied(shown, names, others, wanted, other):
 def _shown_closed(shown, names, others):
     """Whether the shown text says of the entry `names` that it is closed. A sentence that names it decides first, by the
     words that lead it or follow it, entries joined by `and` or a comma being one; then a line under it; then the heading
-    over it; then a question, a sentence with `both`, `it` or `the entry`, or a line after it that is short or opens with the word. `others`: the names of the other entries."""
+    over it; then a sentence that names it and proposes another change; then a question, a sentence with `both`, `it` or `the entry`, or a line after it that is short or opens with the word. `others`: the names of the other entries."""
     wants = sorted([(_atoms(n)[0], "\0") for n in names] + [(_atoms(n)[0], "\1") for n in others], key=lambda w: -len(w[0]))
-    own = head = lead = wide = at = None
+    own = head = lead = wide = at = apart = None
     used = seen = False
     for line, indent, item, heading in _rows(shown):
         body, box = _unlisted(line)[0], None
@@ -3435,9 +3438,15 @@ def _shown_closed(shown, names, others):
             joint = lambda i, j, none: max([k for k in range(i, j) if not part[k][0].isalnum() or part[k].lower() in JOINT_WORDS], default=none)
             for k, (first, last, mine) in enumerate(runs):
                 if mine:
+                    change = any(w.lower() in CHANGE_WORDS or w.lower().startswith(CHANGE_STEMS) for w in part[joint(0, first, -1) + 1:first])
                     says = _closes(part[joint(runs[k - 1][1], first, first) if k else 0:first], last=True)
                     if says is None:
-                        says = _closes(part[last:joint(last, runs[k + 1][0], last) if k + 1 < len(runs) else len(part)])
+                        after = part[last:joint(last, runs[k + 1][0], last) if k + 1 < len(runs) else len(part)]
+                        says = _closes(after)
+                        if says and change:  # `raise it to A and close it` closes, `set it to done` too, `raise it, now that the log is done` does not
+                            says = any(_closes(after[n:n + 1]) and (after[n - 1].lower() in JOINT_WORDS or {w.lower() for w in after[:n]} <= STATE_WORDS) for n in range(1, len(after))) or None
+                    if says is None and change:
+                        apart = False
                     own = own if says is None else says
             seen = seen or "\0" in part
             says = None if runs else _closes(part)
@@ -3447,7 +3456,7 @@ def _shown_closed(shown, names, others):
                 own = says if own is None else own
             elif sign == ["?"] or ALL_WORDS & {w.lower() for w in part} or seen and (sum(w[0].isalnum() for w in part) <= 3 or _closes(part[:1]) is not None):
                 wide = says
-    return bool(next((x for x in (own, head, wide) if x is not None), None))
+    return bool(next((x for x in (own, head, apart, wide) if x is not None), None))
 
 
 def _position(text, names, to):
@@ -3480,6 +3489,19 @@ def _unshown(root, writes, shown, said):
         for what in [o.get("text"), o.get("reason")] + (o.get("notes") or []) + [o.get(k) for k in DOC_PARTS] + list(other.values()) + [o.get("attach") and os.path.basename(o["attach"]), o.get("item")]:
             if what and not has(what):
                 return "`%s`" % what
+        if o["op"] in ("supersede", "note") and _find(his, _atoms(o["text"])) < 0:
+            rest = [x for e in _open_list(root, o.get("lane"))[2] for x in (e["text"], e["id"]) if x and x not in names]
+            of, at, holds = [], None, lambda ln, n: _find(_atoms(ln), _atoms(n), whole=not _is_id(n)) >= 0
+            for ln, indent, _, _ in _rows(shown):  # whose line shows the new words: the entry it names, else the one it stands under
+                bare = ln.replace(o["text"], "")
+                if any(holds(bare, n) for n in names + rest):
+                    at = (indent, any(holds(bare, n) for n in names))
+                elif at and indent <= at[0]:
+                    at = None
+                if holds(ln, o["text"]):
+                    of.append(at is None or at[1])
+            if of and not any(of):
+                return "`%s` for `%s`" % (o["text"], names[0])
         for what in [o.get("slug"), o.get("feature"), o.get("kind"), o.get("task")]:
             if what and not named(what):
                 return "`%s`" % what
