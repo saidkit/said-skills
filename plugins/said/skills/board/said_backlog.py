@@ -50,12 +50,39 @@ import todo_md  # noqa: E402  the format's reader (the package copy); every read
 import said_todo  # noqa: E402  said's own rules over the package
 from todo_md import (  # noqa: E402,F401
     FORMAT, PRIORITY_LETTERS, STATES, bracket_words, clean, norm_priority, stable_key, stamp_date, take_tags)
+from todo_md.blocks import fence_closes, fence_open  # noqa: E402
 from todo_md.reader import BIDI, FORMER_STAGES, TEXT_CAP, bracket_spans  # noqa: E402,F401
 from said_todo import FORMER_FORMATS, FORMER_KEYS, MIDDOT  # noqa: E402,F401
 
 PRIORITY_WORDS = said_status.PRIORITY_WORDS
 STAGES = ("Entry", "Record", "Promoted")
-RECORD_KINDS = ("idea", "handover", "bugfix")
+RECORD_KINDS = ("idea", "handover", "bugfix")  # the kinds a reader knows
+NEW_KINDS = ("idea", "bugfix")  # the kinds a write may make
+HTML_TAGS = ("br", "hr", "b", "i", "u", "em", "strong", "code", "kbd", "sub", "sup", "details", "summary", "p", "div", "span", "img", "a",
+             "table", "thead", "tbody", "tr", "td", "th", "ul", "ol", "li")
+DOC_PARTS = ("need", "findings", "proposal", "sources")  # what the caller gives of an idea document
+TEMPLATE = """# <title>
+
+**Date:** <day>
+**Status:** <state>
+**Trigger:** <who raised it>
+**Scope of this doc:** <what it covers>
+**Backlog entry:** <entry>
+
+---
+
+## 1. The item
+
+## 2. What and why
+
+## 3. Proposal
+
+## 4. Feature
+
+## 5. References
+
+## Resolution
+""".split("\n")  # for a workspace with no backlog/template-idea.md
 
 
 class Refused(Exception):
@@ -433,6 +460,22 @@ def read_backlog(root, docs_root, findings, path=None, lines=None):
     return out
 
 
+def _unfenced(lines):
+    """([(number, line)] of the lines outside a fenced code block, whether the last block is closed)."""
+    out, fence = [], None
+    for n, ln in enumerate(lines, 1):
+        s = ln.strip()
+        if fence:
+            fence = None if fence_closes(s, *fence) else fence
+            continue
+        opened = fence_open(s)
+        if opened:
+            fence = opened[:2]
+        else:
+            out.append((n, ln))
+    return out, fence is None
+
+
 def read_records(root, docs_root, findings):
     bdir = os.path.join(root, docs_root, "backlog")
     records = []
@@ -459,12 +502,12 @@ def read_records(root, docs_root, findings):
             continue
         lines = read_lines(os.path.join(p, "idea.md"))
         sec = ""
-        for i, ln in enumerate(lines, 1):
+        for i, ln in _unfenced(lines)[0]:
             s = ln.strip()
             if ln.startswith("# ") and not rec["title"]:
                 rec["title"] = clean(ln[2:].strip(), 200)
                 continue
-            if i <= 40:
+            if i <= 40 and not sec:  # the head of the document, never a text it carries
                 word = said_todo.priority_head(s)
                 if word is not None and rec["priority_line"] is None:
                     rec["priority_line"] = i
@@ -1207,8 +1250,8 @@ def _exact(value, what, grammar):
     if len(value) > ARG_CAP[what] or not grammar(value):
         raise Refused("%s `%s` is not in its grammar" % (what, clean(value, 40).replace("\n", " ")))
     return value
-KIND_TITLE = {"idea": "Idea", "handover": "Handover", "bugfix": "Bugfix"}
-KIND_STATUS = {"idea": "Idea / pre-scope", "handover": "owed reply", "bugfix": "Bugfix / not started"}
+KIND_TITLE = {"idea": "Idea", "bugfix": "Bugfix"}
+KIND_STATUS = {"idea": "Idea / pre-scope", "bugfix": "Bugfix / not started"}
 
 
 def lint(root):
@@ -1319,49 +1362,134 @@ def _code(text):
     return fence + pad + text + pad + fence
 
 
-def _fill_template(tpl, kind, entry, notes, section, rel_backlog):
-    """idea.md from the template: the head lines filled, the item and the notes carried word for word."""
-    out, sec, wrote_notes, wrote_item = [], "", False, False
-    if not any(ln.startswith("## 1.") for ln in tpl):
-        raise Refused("the template has no `## 1. The item` section")
-    head_line = "[%s] %s" % (entry["date"], entry["text"])
+def _is_own_heading(line):
+    """Whether a line reads as a heading of an idea document itself: `## 1.` to `## 5.`, `## Resolution`."""
+    return line[:3] == "## " and (line[3:4] in tuple("12345") and line[4:5] == "." or line[3:].startswith("Resolution"))
+
+
+def _text_of_part(value, name):
+    """A part of the document as the caller gives it: any text of several lines, kept as it is. A text that would change
+    how the document around it reads is refused."""
+    if not isinstance(value, str) or not value.strip():
+        raise Refused("the document's part `%s` is empty; give it from the sources, `none yet` when there is none" % name)
+    if "\0" in value:
+        raise Refused("the document's part `%s` is no plain text" % name)
+    lines = value.rstrip("\n").split("\n")
+    outside, closed = _unfenced(lines)
+    if not closed:
+        raise Refused("the document's part `%s` opens a code fence and does not close it" % name)
+    head = next((ln for _, ln in outside if _is_own_heading(ln)), None)
+    if head:
+        raise Refused("the document's part `%s` holds the line `%s`, a heading of the document itself; make its headings deeper%s" % (
+            name, clean(head, 60), "" if name == "note" else ", or give the whole text as a file with `attach`"))
+    return lines
+
+
+def _as_note(lines):
+    """A note's lines as a document holds them: a bullet; a text that opens with a code fence stands as it is, since a bullet would hide the fence."""
+    return list(lines) if lines[0].lstrip()[:3] in ("```", "~~~") else ["- " + lines[0]] + lines[1:]
+
+
+def _unfilled(line):
+    """A template line that still waits for words: it holds a `<the need>` outside a code span. A comment, a web address and an HTML tag are none."""
+    text = todo_md.masked(line)
+    at = text.find("<")
+    while at >= 0:
+        if text.startswith("<!--", at):
+            at = text.find("<", text.find("-->", at)) if "-->" in text[at:] else -1
+            continue
+        inner, end, _ = text[at + 1:].partition(">")
+        if end and inner[:1].isalpha() and "://" not in inner and "@" not in inner and "=" not in inner and inner.rstrip("/ ").lower() not in HTML_TAGS:
+            return True
+        at = text.find("<", at + 1)
+    return False
+
+
+def _fill_template(tpl, kind, entry, notes, section, rel_backlog, parts, author, report):
+    """idea.md from the template: the head lines, the item and the notes word for word, each of the DOC_PARTS, and what `other`
+    gives for a part of the workspace's own. A part left without words is refused by its name."""
+    other = parts.get("other") or {}
+    if not isinstance(other, dict):
+        raise Refused("`other` must be an object: the name of a part and its text")
+    head, secs, used = [], [], set()
     for ln in tpl:
         body = ln.rstrip("\r")
-        if body.startswith("# ") and not out:
-            out.append("# %s: %s" % (KIND_TITLE[kind], entry["text"]))
-            continue
         if body.startswith("## "):
-            sec = body[3:]
-            out.append(body)
-            continue
-        if body.startswith("**Date:**"):
-            out.append("**Date:** %s" % entry["date"])
-        elif body.startswith("**Status:**"):
-            out.append("**Status:** %s" % KIND_STATUS[kind])
-        elif body.startswith("**Scope of this doc:**"):
-            out.append("**Scope of this doc:** carried over from %s word for word" % rel_backlog)
-        elif body.startswith("**Backlog entry:**"):
-            out.append("**Backlog entry:** `%s` section `# %s` - %s" % (rel_backlog, section, _code(head_line)))
-        elif sec.startswith("1.") and body.strip() and not wrote_item:
-            out.append(entry["text"])
-            wrote_item = True
-        elif sec.startswith("2.") and body.lstrip().startswith("- "):
-            if not wrote_notes:
-                out.extend("- %s" % n for n in notes) if notes else out.append(body)
-                wrote_notes = True
+            secs.append((body, []))
         else:
+            (secs[-1][1] if secs else head).append(body)
+    out, front = ["# %s: %s" % (KIND_TITLE[kind], entry["text"])], 0
+    fixed = {"Date": entry["date"], "Status": KIND_STATUS[kind], "Trigger": "raised by %s on %s" % (author, entry["date"]),
+             "Scope of this doc": "the context of this entry: the need, what was found, what is proposed and where it comes from",
+             "Backlog entry": "`%s` section `# %s` - %s" % (rel_backlog, section, _code("[%s] %s" % (entry["date"], entry["text"])))}
+    asked = lambda name: used.add(name) or _text_of_part(other.get(name), name)
+    own = [h[3:].strip() for h, _ in secs if _is_own_heading(h)] + list(fixed)
+    for k in other:
+        if k in own:
+            raise Refused("the part `%s` is filled by the operation; `other` is for a part of the workspace's own" % k)
+    if head[:1] == ["---"] and "---" in head[1:]:  # front matter stays the first thing in the file
+        front = head.index("---", 1) + 1
+        for n, body in enumerate(head[:front]):
+            key = body.partition(":")[0].strip()
+            if key in fixed and _unfilled(body):
+                head[n] = "%s: %s" % (key, fixed[key])
+            elif key in other or _unfilled(body):
+                head[n] = "%s: %s" % (key, " ".join(asked(key)))
+        out = head[:front] + out
+    titled = False
+    for body in head[front:]:
+        name = body[2:].partition(":**")[0] if body.startswith("**") and ":**" in body else None
+        if body.startswith("# ") and not titled:
+            titled = True
+        elif name in other or name and name not in fixed and _unfilled(body.partition(":**")[2]):
+            out.append("**%s:** %s" % (name, " ".join(asked(name))))
+        elif name in fixed:
+            out.append("**%s:** %s" % (name, fixed[name]))
+        elif not _unfilled(body):
             out.append(body)
-    if notes and not wrote_notes:
-        raise Refused("the template's `## 2.` section has no `- ` line to carry the notes")
+    text = {k: _text_of_part(parts.get(k), k) for k in DOC_PARTS}
+    whole = {"1.": [entry["text"]], "2.": notes + [""] * bool(notes) + text["need"] + [""] + text["findings"],
+             "3.": text["proposal"], "4.": ["- none yet"], "5.": text["sources"] + ([""] + ["- the attached report: [%s](%s)" % (report, "<%s>" % report if " " in report else report)] if report else []),
+             "Re": []}
+    lost = [k for k in ("1.", "2.", "3.", "5.") if not any(h[3:5] == k for h, _ in secs)]
+    if lost:
+        raise Refused("the template has no `## %s` section" % lost[0])
+    for h, body in secs:
+        name = h[3:].strip()
+        mine = whole[name[:2]] if _is_own_heading(h) else asked(name) if name in other or any(_unfilled(ln) for _, ln in _unfenced(body)[0]) else None
+        if mine is None:
+            out += [h] + body
+        else:
+            out += [h, ""] + (mine + [""] if mine else [])
+    odd = [k for k in other if k not in used]
+    if odd:
+        raise Refused("the template has no part `%s`" % clean(str(odd[0]), 60))
     return out
 
 
+def _report(root, path):
+    """(the name, the bytes) of a report to copy beside a document."""
+    path = _text(path, "the report", 1000)
+    full = os.path.realpath(os.path.join(root, os.path.expanduser(path)))
+    name = os.path.basename(path.rstrip("/"))  # the name he was shown, not the one a link points to
+    if not _isfile(full):
+        raise Refused("no report file at %s" % path)
+    if name.lower() == "idea.md" or name != clean(name, 200) or any(c in name for c in "[]()<>"):
+        raise Refused("the report's name `%s` cannot stand beside the document; rename a copy of it" % clean(name, 60))
+    return name, _bytes(full)
+
+
 @_writer()
-def record(root, key, line, kind, slug, *, author):
-    """Move an entry's notes into a new record folder `backlog/<stamp>-<kind>-<slug>/idea.md` built from
-    `backlog/template-idea.md`; the entry keeps its first line and one link sub-bullet. (ok, message)."""
-    if not isinstance(kind, str) or kind not in RECORD_KINDS:
-        raise Refused("the kind `%s` is not idea, handover or bugfix" % clean(str(kind), 20).replace("\n", " "))
+def record(root, key, line, kind, slug, parts, *, author, extra=()):
+    """Give an entry its idea document, a new folder `backlog/<stamp>-<kind>-<slug>/` with `idea.md` from the workspace's
+    `backlog/template-idea.md`, else from the built-in one; the entry's notes move in, it keeps its first line, one link
+    and its `after:`, `wait:` and `done:` notes, which the board reads there.
+    `parts`: a text for each of the DOC_PARTS, `other` for parts of the workspace's own, `attach`, a report to copy beside it;
+    `extra`: the lines of one more note, put after the entry's. (ok, message)."""
+    if kind == "handover":
+        raise Refused("no new `handover` is made: an owed reply belongs in a todo list; write it there")
+    if not isinstance(kind, str) or kind not in NEW_KINDS:
+        raise Refused("the kind `%s` is not idea or bugfix" % clean(str(kind), 20).replace("\n", " "))
     slug = _exact(slug, "the slug", said_todo.is_slug)
     path, bom, lines, at, entries = _backlog_entry(root, key, line)
     if at["record"] or at["feature"] or any(lk["kind"] in ("record", "feature") for lk in at["links"]):
@@ -1373,19 +1501,22 @@ def record(root, key, line, kind, slug, *, author):
     name = "%s-%s-%s" % (at["stamp"], kind, slug)
     bdir = os.path.join(os.path.dirname(path), "backlog")
     tpl_path = os.path.join(bdir, "template-idea.md")
-    if not _isfile(tpl_path):
-        raise Refused("no template %s" % rel(tpl_path, root))
-    tpl_path = _inside(tpl_path, _docs_home(root))
+    tpl = _read_raw(_inside(tpl_path, _docs_home(root)))[1] if _isfile(tpl_path) else TEMPLATE
     folder = os.path.join(bdir, name)
     if _lexists(folder):
         raise Refused("the record folder %s exists" % rel(folder, root))
     if len(_block_lines(lines, at)) != len(at["sub_bullets"]):
         raise Refused("the entry's block holds more than its sub-bullets; fix the file first")
     _block_last(entries, [e for e in entries if e.get("parent") is None], at, lines)
-    _, tpl = _read_raw(tpl_path)
-    notes = [_raw_sub(lines, sb) for sb in at["sub_bullets"]]  # the file's own bytes, never the reader's capped text
+    stay, service = [], False
+    for sb in at["sub_bullets"]:
+        service = todo_md.note_kind(sb["text"]) in todo_md.COLON_KINDS if sb["depth"] == 0 else service
+        if service:
+            stay.append(sb["line"])
+    notes = [_raw_sub(lines, sb) for sb in at["sub_bullets"] if sb["line"] not in stay]  # the file's own bytes, never the reader's capped text
     rel_backlog = rel(path, root)
-    idea = _fill_template(tpl, kind, dict(at, text=_raw_text(lines, at)), notes, at["section"], rel_backlog)
+    report = _report(root, parts["attach"]) if parts.get("attach") else None
+    idea = _fill_template(tpl, kind, dict(at, text=_raw_text(lines, at)), ["- " + n for n in notes] + list(extra), at["section"], rel_backlog, parts, author, report and report[0])
     cr, terminated = _eol(lines)
     ind = " " * (at["indent"] + 2)
     link = "%s- [%s](backlog/%s/idea.md)" % (ind, name, name)
@@ -1393,14 +1524,68 @@ def record(root, key, line, kind, slug, *, author):
     last = max([first] + [sb["line"] for sb in at["sub_bullets"]])
     was = list(lines)
     lines[first - 1] = _authored(lines[first - 1], author)
-    lines[first:last] = [link]
+    lines[first:last] = [link] + [was[n - 1] for n in stay]
     _inside(bdir, _docs_home(root))
     _step().makedirs(folder)
     _write_raw(os.path.join(folder, "idea.md"), False, "\n".join(idea).rstrip("\n").split("\n") + [""])
-    _guard(root, path, was, lines, (first, first + 1))
+    if report:
+        _step().write(os.path.join(folder, report[0]), report[1])
+    _guard(root, path, was, lines, range(first, first + 2 + len(stay)))
     _write_raw(path, bom, _apply_eol(lines, cr, terminated))
-    return True, "wrote %s:%d: the notes moved to %s; the entry keeps its first line and the link" % (
-        rel_backlog, first, rel(os.path.join(folder, "idea.md"), root))
+    return True, "wrote %s:%d: the entry has a document, %s%s; it keeps its first line and the link" % (
+        rel_backlog, first, rel(os.path.join(folder, "idea.md"), root), ", and a copy of the report %s" % report[0] if report else "")
+
+
+@_writer()
+def note(root, key, line, text, parts, *, author):
+    """Add a note to an entry: into its document when it has one, else as a line under it; a third one makes the document,
+    with `kind`, `slug` and the document's parts from `parts`. The entry's words, date and id stay. (ok, message)."""
+    path, bom, lines, at, entries = _backlog_entry(root, key, line)
+    if at["feature"]:
+        raise Refused("the entry at line %d is promoted (%s); its feature owns it" % (at["line"], at["feature"]))
+    if at["state"] == "done":
+        raise Refused("the entry at line %d is done; a new entry can name it" % at["line"])
+    service = isinstance(text, str) and not todo_md.plain_count([text.strip()])  # `after:`, `wait:`, `done:` stand under the entry, where the board reads them
+    need = "`slug` and %s" % ", ".join("`%s`" % p for p in DOC_PARTS)
+    if at["record"] and not service:
+        doc = _inside(os.path.join(os.path.dirname(path), "backlog", at["record"], "idea.md"), _docs_home(root))
+        if not _isfile(doc):
+            raise Refused("the entry's document %s is not there" % rel(doc, root))
+        if any(parts.get(k) for k in DOC_PARTS + ("slug", "kind", "attach", "other")):
+            raise Refused("the entry has its document already; the note goes into it, give the text only")
+        new = _text_of_part(text, "note")
+        dbom, was = _read_raw(doc)
+        cr, terminated = _eol(was)
+        body = [ln.rstrip("\r") for ln in was]
+        heads = [n - 1 for n, ln in _unfenced(body)[0] if _is_own_heading(ln)]  # any other heading is the text's own
+        two = next((i for i in heads if body[i].startswith("## 2.")), None)
+        end = next((i for i in heads if (i > two if two is not None else body[i][3:].startswith("Resolution"))), len(body))
+        while end > 1 and not body[end - 1].strip():
+            end -= 1
+        out = was[:end] + [""] + _as_note(new) + (was[end:] if any(b.strip() for b in body[end:]) else [""])
+        _write_raw(doc, dbom, _apply_eol(out, cr, out[-1] == ""))
+        return True, "wrote %s: the note stands in the entry's document" % rel(doc, root)
+    plain = todo_md.plain_count(b["text"] for b in at["sub_bullets"] if b["depth"] == 0)
+    if parts.get("slug") and not service:
+        return record(root, at["key"], at["line"], parts.get("kind") or "idea", parts["slug"], parts, author=author,
+                      extra=_as_note(_text_of_part(text, "note")))
+    if any(parts.get(k) for k in DOC_PARTS + ("kind", "attach", "other")):
+        raise Refused("a note under the entry takes the text only; a document takes %s" % need)
+    if plain >= 2 and not service:
+        raise Refused("the entry has two notes, and a third makes its document: give %s too" % need)
+    if isinstance(text, str) and (len(text.strip()) > 300 or "\n" in text.strip()):
+        raise Refused("the note runs over one line of 300 characters; give %s too, and it goes into a document" % need)
+    words = _words(text, "the note")
+    last = _block_last(entries, [e for e in entries if e.get("parent") is None], at, lines)
+    cr, terminated = _eol(lines)
+    old = list(lines)
+    if last == len(lines):  # the file ends without a newline
+        lines.append("")
+        terminated = True
+    lines[last:last] = ["  - " + words]
+    _guard(root, path, old, lines, (last + 1,))
+    _write_raw(path, bom, _apply_eol(lines, cr, terminated))
+    return True, "wrote %s:%d: a note under the entry" % (rel(path, root), last + 1)
 
 
 def _raw_sub(lines, sb):
@@ -2687,7 +2872,8 @@ def _unshown(root, writes, shown, said):
         others = [x for _, n, _, _ in writes if n and n[0] != (names or [None])[0] for x in n]
         if names and not made and not any(named(n) if _is_id(n) else has(n) for n in names):
             return "the entry `%s`" % names[0]
-        for what in [o.get("text")] + (o.get("notes") or []):
+        other = o.get("other") or {}
+        for what in [o.get("text")] + (o.get("notes") or []) + [o.get(k) for k in DOC_PARTS] + list(other.values()) + [o.get("attach") and os.path.basename(o["attach"])]:
             if what and not has(what):
                 return "`%s`" % what
         for what in [o.get("slug"), o.get("feature"), o.get("kind")]:
@@ -2925,7 +3111,9 @@ ENTRY = ("entry", "line")
 OPERATIONS = {  # name -> (the fields it needs, the fields it may have, the writer over (root, fields, entry, author))
     "add": (("section", "text", "today"), ("topic", "subtopic", "notes"),
             lambda r, o, e, by: add(r, o["section"], o.get("topic"), o.get("subtopic"), o["text"], o["today"], o.get("notes"), author=by)),
-    "record": (("entry", "kind", "slug"), ("line",), lambda r, o, e, by: record(r, e["key"], e["line"], o["kind"], o["slug"], author=by)),
+    "record": (("entry", "kind", "slug") + DOC_PARTS, ("line", "attach", "other"),
+               lambda r, o, e, by: record(r, e["key"], e["line"], o["kind"], o["slug"], o, author=by)),
+    "note": (("entry", "text"), ("line", "kind", "slug", "attach", "other") + DOC_PARTS, lambda r, o, e, by: note(r, e["key"], e["line"], o["text"], o, author=by)),
     "supersede": (("entry", "text", "today"), ("line",), lambda r, o, e, by: supersede(r, e["key"], e["line"], o["text"], o["today"], author=by)),
     "done": (("entry",), ("line",), lambda r, o, e, by: done(r, e["key"], e["line"], author=by)),
     "promote": (("entry", "lane", "feature"), ("line",), lambda r, o, e, by: promote(r, e["key"], e["line"], o["lane"], o["feature"], author=by)),
@@ -3007,7 +3195,7 @@ def write(root, ops, asked=None, basis=None, *, plan=False):
         words[n] = o["text"] if o["op"] == "add" else words[o["entry"]] if made else at and at["text"]
         names = [o["record"], o["record"].split("-", 2)[-1]] if "record" in o else [x for x in (words[n], at and at["id"]) if x]
         writes.append((o, names, made, out))
-        words[n] = o.get("text") or words[n]
+        words[n] = o["text"] if o["op"] == "supersede" else words[n]
     changed = bool(step.todo)
     cited = lost = None
     for cited, seen in cites:

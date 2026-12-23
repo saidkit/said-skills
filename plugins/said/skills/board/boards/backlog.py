@@ -102,7 +102,7 @@ def next_step(row):
                                                   % (esc(row["feature"]), esc(row["feature"])))
     if row["record"]:
         return "/said:backlog promote " + who(row), "plans its move to a feature of a lane, then asks you to confirm once"
-    return "/said:backlog move " + who(row), "gives it a record folder (idea, handover or bugfix) and moves its notes there"
+    return "/said:backlog move " + who(row), "gives it a record folder (idea or bugfix) and moves its notes there"
 
 
 def _sheet(row, path, today):
