@@ -210,6 +210,16 @@ class _Step(object):
             self.held[d] = DIR
             self.todo.append(["mkdir", d])
 
+    def remove(self, path):
+        path = os.path.realpath(path)
+        self.todo.append(["remove", path, self.bytes(path)])
+        self.held[path] = None
+
+    def rmdir(self, path):
+        path = os.path.realpath(path)
+        self.todo.append(["rmdir", path])
+        self.held[path] = None
+
     def move(self, src, dst):
         src, dst = _own_place(src), _own_place(dst)
         self.held = {(dst + p[len(src):] if _under(p, src) else p): v for p, v in self.held.items()}
@@ -252,6 +262,19 @@ class _Step(object):
                 raise Refused("the destination %s exists" % name)
             os.rename(t[1], t[2])
             back.append(("the folder %s (from %s)" % (name, rel(t[1], root)), lambda: os.rename(t[2], t[1])))
+        elif t[0] == "remove":
+            self._same(t[1], t[2], root)
+            mode = os.stat(t[1]).st_mode & 0o7777
+            os.unlink(t[1])
+            back.append(("%s, removed" % name, lambda: _put(t[1], t[2], True, mode)))
+        elif t[0] == "rmdir":
+            mode = os.stat(t[1]).st_mode & 0o7777
+            os.rmdir(t[1])
+
+            def again():
+                os.mkdir(t[1])
+                os.chmod(t[1], mode)
+            back.append(("the folder %s, removed" % name, again))
         else:
             _, path, data, before = t
             self._same(path, before, root)
@@ -1629,11 +1652,79 @@ def _entry_line(today, words, tokens=()):
     return " ".join(["- [ ] [%s]" % today, words] + list(tokens))
 
 
+def _make_heading(path, level, title, end):
+    """A new heading of `level` before the line numbered `end` (0-based, the file's end included), in this step's file."""
+    bom, lines = _read_raw(path)
+    cr, terminated = _eol(lines)
+    lines += [] if terminated else [""]  # the last line of a file with no newline at its end stays a line
+    at = min(end, len(lines))
+    while at and not lines[at - 1].strip():
+        at -= 1
+    new = ([""] if at else []) + ["#" * level + " " + title] + (["=" * 78, ""] if level == 1 else [])
+    lines[at:] = new + (lines[at:] if any(ln.strip() for ln in lines[at:]) else [""])
+    if at + len(new) < len(lines) - 1 and lines[at + len(new)].strip():
+        lines.insert(at + len(new), "")
+    _write_raw(path, bom, _apply_eol(lines, cr, True))
+
+
+def _declare_section(root, path, title):
+    """Name a new section under `targets:` in the front matter, unless it is a lane's token."""
+    if title in {token for token, _ in lane_rows(root)} or title in read_backlog(root, docs_root_of(root), Findings())["targets"]:
+        return
+    bom, lines = _read_raw(path)
+    cr, terminated = _eol(lines)
+    body = [ln.rstrip("\r") for ln in lines]
+    end = body.index("---", 1) if body[0] == "---" and "---" in body[1:] else 0
+    if not end:
+        raise Refused("the backlog has no front matter to name the section `%s` in; fix the file first" % title)
+    at = next((i for i in range(1, end) if body[i].rstrip() == "targets:"), None)
+    if at is None:
+        lines[end:end] = ["targets:", "  %s: external" % title]
+    else:
+        at += 1
+        while at < end and body[at][:1] in (" ", "#", ""):
+            at += 1
+        lines.insert(at, "  %s: external" % title)
+    _write_raw(path, bom, _apply_eol(lines, cr, terminated))
+    if title not in read_backlog(root, docs_root_of(root), Findings())["targets"]:
+        raise Refused("the section `%s` cannot be named under `targets:`; choose a plainer name" % title)
+
+
+def _make_place(root, path, titles):
+    """Make the backlog file, the section, the topic and the subtopic of `titles` that are missing. The headings made."""
+    home, made = os.path.dirname(path), []
+    if not _isfile(path):
+        if not _isdir(home) and _lexists(os.path.join(root, docs_root_of(root).rstrip("/"))):
+            raise Refused("the docs folder %s is a link to nothing, or no folder; mend it, then run the same command again" % docs_root_of(root))
+        _step().makedirs(home)
+        _write_raw(path, False, ["---", "format: %s" % FORMAT, "---", ""])
+    for n, (title, kids) in enumerate(zip(titles, ("sections", "topics", "subtopics"))):
+        bl = read_backlog(root, docs_root_of(root), Findings())
+        box, end = bl, float("inf")
+        for above, inner in zip(titles[:n], ("sections", "topics")):
+            same = [b for b in box[inner] if b["title"] == above]
+            if len(same) != 1:
+                return made  # named twice: the write itself refuses it
+            end = min([end] + [b["line"] - 1 for b in box[inner] if b["line"] > same[0]["line"]])
+            box = same[0]
+        if not any(b["title"] == title for b in box[kids]):
+            if n == 0:
+                _declare_section(root, path, title)
+            _make_heading(path, n + 1, title, end)
+            made.append(title)
+    return made
+
+
 @_writer(1)
-def add(root, section, topic, subtopic, text, today, notes=None, *, author):
+def add(root, section, topic, subtopic, text, today, notes=None, *, author, after=None, make=False):
     """Append one open, stamped entry, with at most two note sub-bullets (typed ones not counted), at the end of a section, a topic
-    or a subtopic that exists. (ok, message, written): the message names the new entry's key and line, `written` is {key, line} (None on a refusal)."""
-    section = _words(section, "the section")
+    or a subtopic, or right under the entry `after` names. With `make` a named heading that is missing is made, and so is
+    a missing backlog file; without it neither is.
+    (ok, message, written): the message names the new entry's key and line, `written` is {key, line}, the headings `made` and the new `file` (None on a refusal)."""
+    if after is not None and any(x is not None for x in (section, topic, subtopic)):
+        raise Refused("`after` names the place; leave the section, the topic and the subtopic out")
+    if after is None:
+        section = _words(section, "the section")
     topic = None if topic is None else _words(topic, "the topic")
     subtopic = None if subtopic is None else _words(subtopic, "the subtopic")
     if subtopic is not None and topic is None:
@@ -1644,20 +1735,31 @@ def add(root, section, topic, subtopic, text, today, notes=None, *, author):
     if todo_md.plain_count(notes) > 2:
         raise Refused("%d notes; an entry carries at most two sub-bullets besides `after:`, `wait:` and `done:`" % todo_md.plain_count(notes))
     stamp = _stamp_of(today)
+    path = _inside(os.path.join(root, docs_root_of(root), "backlog.md"), _docs_home(root))
+    old, fresh = _read_raw(path)[1] if _isfile(path) else [""], not _isfile(path)
+    made = _make_place(root, path, [x for x in (section, topic, subtopic) if x is not None]) if make and after is None else []
     bl = read_backlog(root, docs_root_of(root), Findings())  # a backlog write reads no todo file
     if not bl["exists"]:
-        raise Refused("no backlog file at %s" % bl["path"])
-    secs = [s for s in bl["sections"] if s["title"] == section]
-    if len(secs) != 1:
-        raise Refused("%s sections titled `%s`; name one that exists once" % ("no" if not secs else len(secs), section))
-    box, where = secs[0], "section `%s`" % section
-    if topic is None:
+        raise Refused("no backlog file at %s; with a section and `make` the call makes both" % bl["path"])
+    hint = lambda found: "" if found else ", or give `make` to make it"
+    box, beside = None, None
+    if after is not None:
+        beside = _pick(bl["entries"], after)
+        if beside.get("parent") or beside["indent"] != 0:
+            raise Refused("`%s` is no top-level entry; name one" % clean(str(after), 80))
+        where = "%s, under the entry `%s`" % (_container_of(_open_list(root, None)[3], beside)[0], clean(beside["text"], 80))
+    else:
+        secs = [s for s in bl["sections"] if s["title"] == section]
+        if len(secs) != 1:
+            raise Refused("%s sections titled `%s`; name one that exists once%s" % ("no" if not secs else len(secs), section, hint(secs)))
+        box, where = secs[0], "section `%s`" % section
+    if box and topic is None:
         if box["topics"]:
             raise Refused("section `%s` holds topics; name the topic" % section)
-    else:
+    elif box:
         tps = [t for t in box["topics"] if t["title"] == topic]
         if len(tps) != 1:
-            raise Refused("%s topics titled `%s` in section `%s`" % ("no" if not tps else len(tps), topic, section))
+            raise Refused("%s topics titled `%s` in section `%s`%s" % ("no" if not tps else len(tps), topic, section, hint(tps)))
         box, where = tps[0], "topic `%s` of section `%s`" % (topic, section)
         if subtopic is None:
             if box["subtopics"]:
@@ -1665,15 +1767,14 @@ def add(root, section, topic, subtopic, text, today, notes=None, *, author):
         else:
             us = [u for u in box["subtopics"] if u["title"] == subtopic]
             if len(us) != 1:
-                raise Refused("%s subtopics titled `%s` in topic `%s`" % ("no" if not us else len(us), subtopic, topic))
+                raise Refused("%s subtopics titled `%s` in topic `%s`%s" % ("no" if not us else len(us), subtopic, topic, hint(us)))
             box, where = us[0], "subtopic `%s` of topic `%s`" % (subtopic, topic)
     key = stable_key("backlog", "[%s] %s" % (today, words))
     if any(e["key"] == key for e in bl["entries"]):
         raise Refused("an entry with these words is already in the backlog (key %s)" % key)
     ident = mint_id({e["id"] for e in bl["entries"]})
-    path = _inside(os.path.join(root, bl["path"]), _docs_home(root))
     bom, lines = _read_raw(path)
-    top = [e for e in box["entries"] if e.get("parent") is None]
+    top = [beside] if beside else [e for e in box["entries"] if e.get("parent") is None]
     if top:
         last = top[-1]
         _verify_raw(lines, "backlog", last["key"], last["line"])
@@ -1682,15 +1783,16 @@ def add(root, section, topic, subtopic, text, today, notes=None, *, author):
         after = (box.get("note") or {}).get("last") or box["line"]
         while after < len(lines) and todo_md.rule_line(lines[after].rstrip("\r")):
             after += 1
-        if after < len(lines) - 1 and not lines[after].strip():
+        if after < len(lines) - 1 and not lines[after].strip() and not (made and (topic or subtopic)):
             after += 1
     cr, terminated = _eol(lines)
     new = [_entry_line(today, words, [_author_word(author), ident])] + ["  - %s" % nt for nt in notes]
-    old = list(lines)
     lines[after:after] = new
     _guard(root, path, old, lines, range(after + 1, after + len(new) + 1))
     _write_raw(path, bom, _apply_eol(lines, cr, terminated))
-    return True, "wrote %s:%d: a new open entry in %s; key %s line %d" % (rel(path, root), after + 1, where, key, after + 1), {"key": key, "line": after + 1}
+    news = ["the file"] * fresh + ["the heading `%s`" % x for x in made]
+    return True, "wrote %s:%d: a new open entry in %s; key %s line %d%s" % (
+        rel(path, root), after + 1, where, key, after + 1, "; made: %s" % ", ".join(news) if news else ""), dict({"key": key, "line": after + 1}, **dict({"made": made} if made else {}, **({"file": rel(path, root)} if fresh else {})))
 
 
 EDIT_OPS = ("text", "note", "note-add", "note-del", "tag-add", "tag-del", "restore", "restore-note")
@@ -1729,20 +1831,47 @@ def _compose(pre, words):
     return line
 
 
-def _edit_entry(op, body, text, author):
-    """The entry line after a text or tag operation: its box, stamp, token and trailing id kept, the author written."""
+def _clause_at(words):
+    """(from, to) of the `- supersedes [<day>]` or `- supersedes "<the old words>"` in an entry's words, else None."""
+    for i in range(len(words) - 3, -1, -1):
+        if words[i:i + 2] == ["-", "supersedes"]:
+            w = words[i + 2]
+            if w[:1] == "[" and w[-1:] == "]" and said_todo.is_day(w[1:-1]):
+                return i, i + 3
+            ends = [k for k in range(i + 2, len(words)) if words[k].endswith('"')]
+            if w.startswith('"') and ends:
+                return i, ends[-1] + 1
+    return None
+
+
+def _edit_entry(op, body, text, author, today):
+    """The entry line after a text or tag operation: its box, token and trailing id kept, the author written. New words
+    get the stamp `today` and the clause `supersede` writes, which names the day of the words replaced."""
     bx = todo_md.box_of(body)
     pre = body[:bx[4]]
     lead, rest, ident = _entry_parts(bx[2])
     ident = _author_word(author) + (" " + ident if ident else "")
     if op == "text":
+        a = _clause_at(rest)
+        clause, own = (rest[a[0]:a[1]], rest[:a[0]] + rest[a[1]:]) if a else ([], rest)
+        plain = lambda ws: [w for w in ws if not _is_tag(w)]
+        if clause and isinstance(text, str) and "\n" not in text and "\r" not in text:  # the editor sends the clause back with the words
+            sent = text.split()
+            b = _clause_at(sent)
+            if b and plain(sent[b[0]:b[1]]) == plain(clause):
+                text = " ".join(sent[:b[0]] + sent[b[1]:])
         words = _words(text, "the words").split()
         if any(todo_md.id_start(w) for w in words):
             raise Refused("the words carry an id token; the board writes those")
         if not any(not _is_tag(w) for w in words):
             raise Refused("the words are only tags; the entry needs words of its own")
         typed = {w for w in words if _is_tag(w)}
-        return _compose(pre, lead + words + [w for w in rest if _is_tag(w) and w not in typed] + [ident])
+        if plain(words) != plain(own):
+            stamped = bool(lead) and said_todo.is_day(lead[0][1:-1])
+            if not (clause and stamped and lead[0] == "[%s]" % today):  # a second change on one day keeps the older day
+                clause = ["-", "supersedes", lead[0] if stamped else '"%s"' % " ".join(own)]
+            lead = ["[%s]" % today] + lead[stamped:]
+        return _compose(pre, lead + words + [w for w in own if _is_tag(w) and w not in typed] + clause + [ident])
     tag = _text(text, "the tag", 60)
     if take_tags("#" + tag)[0] != [tag]:
         raise Refused("`%s` is not a tag: a letter first, then letters, digits, `-` or `_`" % clean(tag, 40))
@@ -1756,7 +1885,7 @@ def _edit_entry(op, body, text, author):
 
 
 @_writer(1)
-def edit(root, op, line, expected, text=None, depth=None, *, author):
+def edit(root, op, line, expected, text=None, depth=None, *, author, today=None):
     """Replace line `line` of the backlog if it still reads `expected`, by one operation: `text` (the entry's words),
     `note` (a note's words), `note-add` (a note of `depth` after the entry's or a note's last line), `note-del`,
     `tag-add`, `tag-del`, and the two Undo forms `restore` (an entry line as it was) and `restore-note` (a removed note,
@@ -1790,7 +1919,9 @@ def edit(root, op, line, expected, text=None, depth=None, *, author):
                 raise Refused("the line to restore is not an entry line")
             new = _authored(new, author)
         else:
-            new = _edit_entry(op, was, text, author)
+            day = today or datetime.date.today().isoformat()
+            _stamp_of(day)
+            new = _edit_entry(op, was, text, author, day)
         out = [new]
     elif op in ("note", "note-del"):
         if sub is None:
@@ -1983,8 +2114,14 @@ def supersede(root, key, line, text, today, *, author):
 
 
 @_writer()
-def done(root, key, line, *, author):
-    """Tick the entry done in place: its box becomes `[X]` and its author the write's, every other byte kept. (ok, message)."""
+def done(root, key, line, reason=None, today=None, *, author):
+    """Tick the entry done in place: its box becomes `[X]` and its author the write's, every other byte kept. With a
+    `reason` it is cancelled: a `done:` note of the day `today` says so and why. (ok, message)."""
+    if (reason is None) != (today is None):
+        raise Refused("a cancelled entry takes `reason` and `today`, a finished one takes neither")
+    if reason is not None:
+        _stamp_of(today)
+        note = "  - done: [%s] cancelled, %s" % (today, _words(reason, "the reason"))
     path, bom, lines, at, entries = _backlog_entry(root, key, line)
     if at["state_char"] == "X":  # a lowercase [x] reads as done and is ticked to [X]
         raise Refused("the entry at line %d is already done" % at["line"])
@@ -1994,9 +2131,102 @@ def done(root, key, line, *, author):
     bx = todo_md.box_of(body)
     was = list(lines)
     lines[at["line"] - 1] = _authored(body[:bx[3]] + "X" + body[bx[3] + 1:], author) + cr
-    _guard(root, path, was, lines, (at["line"],))
-    _write_raw(path, bom, lines)
-    return True, "wrote %s:%d: the entry is done [X]" % (rel(path, root), at["line"])
+    if reason is None:
+        _guard(root, path, was, lines, (at["line"],))
+        _write_raw(path, bom, lines)
+        return True, "wrote %s:%d: the entry is done [X]" % (rel(path, root), at["line"])
+    eol, terminated = _eol(was)
+    last = max([at["line"]] + [b["line"] for b in at["sub_bullets"]])
+    if last == len(lines):  # the file ends without a newline
+        lines.append("")
+        terminated = True
+    lines[last:last] = [note]
+    _guard(root, path, was, lines, (at["line"], last + 1))
+    _write_raw(path, bom, _apply_eol(lines, eol, terminated))
+    return True, "wrote %s:%d: the entry is cancelled, done [X] with the reason under it" % (rel(path, root), at["line"])
+
+
+def _own_document(at, entries, lines, last):
+    """The document's folder name that goes with an entry: the one link that is a whole note right under it. A link among other words
+    names a document that stands beside the entry; one that no other entry holds is refused, since nobody can tell whose it is."""
+    def linked(text):
+        """[(folder name, whether the link is the whole text)] of the links to a document."""
+        out = []
+        for label, target in todo_md.links_in(text):
+            box, _, rest = target.partition("/")
+            doc, _, leaf = rest.partition("/")
+            if box == "backlog" and todo_md.record_folder(doc) and "\\" not in doc:
+                out.append((doc, leaf == "idea.md" and text == "[%s](%s)" % (label, target)))
+        return out
+    own = [doc for sb in at["sub_bullets"] if sb["depth"] == 0 for doc, whole in linked(_raw_sub(lines, sb).strip()) if whole]
+    if len(set(own)) > 1:
+        raise Refused("the entry at line %d has %d documents (%s); take out the link that is not its own first" % (at["line"], len(set(own)), ", ".join(sorted(set(own)))))
+    rest = [(n, ln) for n, ln in enumerate(lines, 1) if not at["line"] <= n <= last]
+    holds = lambda ln, doc: any(not (p[:1].isalnum() or p[:1] in ("-", "_")) for p in ln.rstrip("\r").split("backlog/" + doc)[1:])
+    mine = own[0] if own else None
+    held = next((n for n, ln in rest if mine and holds(ln, mine)), None)
+    if held:
+        raise Refused("another entry links the document %s (line %d); mend that link first" % (mine, held))
+    for doc in [doc for ln in lines[at["line"] - 1:last] for doc, _ in linked(ln)]:
+        if doc != mine and not any(holds(ln, doc) for _, ln in rest):
+            raise Refused("the entry at line %d names the document %s among other words, and no other entry links it; make the link a note of its own, "
+                          "or give it to the entry it belongs to" % (at["line"], doc))
+    return mine
+
+
+@_writer(1)
+def remove(root, key, line, *, author):
+    """Take an entry out that was never his: its line, its notes and its document's folder. The message holds every word
+    removed. (ok, message, {document}: the folder's name, None when the entry had none)."""
+    path, bom, lines, at, entries = _backlog_entry(root, key, line)
+    if at["feature"]:
+        raise Refused("the entry at line %d is promoted (%s); its feature owns it" % (at["line"], at["feature"]))
+    last = _block_last(entries, [e for e in entries if e.get("parent") is None], at, lines)
+    if any(e.get("parent") == at["key"] and at["line"] < e["line"] <= last for e in entries):
+        raise Refused("the entry at line %d has boxes under it; close or remove those by hand first" % at["line"])
+    said, gone = [_split_cr(ln)[0] for ln in lines[at["line"] - 1:last]], ""
+    doc = _own_document(at, entries, lines, last)
+    if doc:
+        folder = os.path.join(os.path.dirname(path), "backlog", doc)
+        if _isdir(folder):
+            if _own_place(folder) != _inside(folder, _docs_home(root)):
+                raise Refused("the document's folder %s is a link; a write never removes through one" % rel(folder, root))
+            files, dirs = _under_folder(folder, root)
+            for f in files:
+                data = _bytes(f)
+                said += ["", "%s:" % rel(f, root), data.decode("utf-8") if _is_text(data) else "(%d bytes, no text)" % len(data)]
+                _step().remove(f)
+            for d in dirs:
+                _step().rmdir(d)
+            gone = " and its document %s" % rel(folder, root)
+    was = list(lines)
+    cr, terminated = _eol(lines)
+    del lines[at["line"] - 1:last]
+    _guard(root, path, was, lines, ())
+    _write_raw(path, bom, _apply_eol(lines, cr, terminated))
+    return True, "\n".join(["wrote %s:%d: the entry%s is removed; the words removed:" % (rel(path, root), at["line"], gone)] + said), {"document": doc if gone else None}
+
+
+def _is_text(data):
+    try:
+        return "\0" not in data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+
+
+def _under_folder(folder, root):
+    """(every file, every folder deepest first, `folder` itself last) of a folder to remove; a link in it refuses the removal."""
+    files, dirs = [], []
+    for name in sorted(_listdir(folder)):
+        p = os.path.join(folder, name)
+        if os.path.islink(p) or not (_isfile(p) or _isdir(p)):
+            raise Refused("%s is a link or no plain file; take it out by hand first" % rel(p, root))
+        if _isdir(p):
+            more = _under_folder(p, root)
+            files, dirs = files + more[0], dirs + more[1]
+        else:
+            files.append(p)
+    return files, dirs + [folder]
 
 
 def _lane_paths(root, token, feature):
@@ -2315,10 +2545,15 @@ def migrate(root, target, lane=None, file=None, full=False, *, author, plan=Fals
     With `plan` it lists every line it would change. (ok, message, the numbers of the lines the plan lists)."""
     if target not in ("backlog", "todo"):
         raise Refused("the target is `backlog` or `todo`")
+    if file is not None and target == "backlog":
+        raise Refused("the backlog is one fixed file, %sbacklog.md; `file` is for a todo list" % docs_root_of(root))
     if file is not None:
         if not os.path.isabs(file) or os.path.realpath(file) != file:
             raise Refused("the file must be an absolute, physical path (no symlink in it)")
         path = _inside(file, root)
+        own = os.path.join(root, docs_root_of(root), "backlog.md")
+        if _isfile(path) and _isfile(own) and os.path.samefile(path, own):
+            raise Refused("%s is the backlog; its target is `backlog`" % rel(path, root))
     elif target == "backlog":
         path = os.path.join(root, docs_root_of(root), "backlog.md")
     else:
@@ -2674,6 +2909,11 @@ ASK_SESSIONS = 5  # his message is looked up in the newest session files of the 
 QUESTION_TOOL = "AskUserQuestion"
 BASES = ("ask", "yes")
 PRIORITY_WORDS = ("prior", "\u043f\u0440\u0438\u043e\u0440")  # the stems, English and Russian, a letter follows
+REMOVE_WORDS = frozenset("remove removes removed removing removal delete deletes deleted deleting deletion drop drops dropped dropping".split())
+REMOVE_STEMS = ("\u0443\u0434\u0430\u043b", "\u0443\u0431\u0435\u0440", "\u0443\u0431\u0440\u0430", "\u0443\u0431\u0438\u0440", "\u0441\u043d\u0435\u0441")
+KEEP_WORDS, KEEP_STEMS = frozenset("keep keeps kept keeping leave leaves left stay stays".split()), ("\u043e\u0441\u0442\u0430\u0432", "\u043e\u0441\u0442\u0430\u0451")
+NOT_WORDS = ("not", "t", "never", "no", "without", "\u043d\u0435", "\u0431\u0435\u0437")
+DOCUMENT_WORDS, DOCUMENT_STEMS = frozenset("document documents doc".split()), ("\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442",)
 QUOTES = (('"', '"'), ("`", "`"), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"))
 CLOSE_WORDS = frozenset("done close closes closed closing tick ticks ticked ticking complete completes completed completing finish finishes finished finishing "
                         "cancel cancels canceled cancelled canceling cancelling cancellation".split())  # one of them stands in a text that closes an entry
@@ -2749,10 +2989,33 @@ def _is_id(name):
     return name[:1] == "@" and name[1:].isdigit()
 
 
+def _says(text, whole, stems):
+    """Whether a text holds one of the words `whole`, or a word that opens with one of `stems`."""
+    words = "".join(c if c.isalnum() else " " for c in text.lower()).split()
+    return any(w in whole or w.startswith(stems) for w in words)
+
+
 def _closes(text):
     """Whether a text says that something is closed: a ticked box or a whole word for it."""
-    words = "".join(c if c.isalnum() else " " for c in text.lower()).split()
-    return "[x]" in text.lower() or any(w in CLOSE_WORDS or w.startswith(CLOSE_STEMS) for w in words)
+    return "[x]" in text.lower() or _says(text, CLOSE_WORDS, CLOSE_STEMS)
+
+
+def _run(words):
+    """The end of a list of words that no sign breaks."""
+    cut = max([i for i, w in enumerate(words) if not w[0].isalnum()], default=-1)
+    return words[cut + 1:]
+
+
+def _keeps(text):
+    """Whether a part of a text says something else of an entry than its removal: it stays, it is closed, or a `not` stands close before the word."""
+    a = [x.lower() for x in text[0]]
+    return any(x in KEEP_WORDS or x in CLOSE_WORDS or x.startswith(KEEP_STEMS + CLOSE_STEMS)
+               or any(w in NOT_WORDS for w in _run(a[max(0, i - 3):i])) and (x in REMOVE_WORDS or x.startswith(REMOVE_STEMS)) for i, x in enumerate(a))
+
+
+def _removes(text):
+    """Whether a part of a text says that something is removed, and nothing else of it."""
+    return any(x.lower() in REMOVE_WORDS or x.lower().startswith(REMOVE_STEMS) for x in text[0]) and not _keeps(text)
 
 
 def _letters(text, his=False):
@@ -2873,19 +3136,25 @@ def _unshown(root, writes, shown, said):
         if names and not made and not any(named(n) if _is_id(n) else has(n) for n in names):
             return "the entry `%s`" % names[0]
         other = o.get("other") or {}
-        for what in [o.get("text")] + (o.get("notes") or []) + [o.get(k) for k in DOC_PARTS] + list(other.values()) + [o.get("attach") and os.path.basename(o["attach"])]:
+        for what in [o.get("text"), o.get("reason")] + (o.get("notes") or []) + [o.get(k) for k in DOC_PARTS] + list(other.values()) + [o.get("attach") and os.path.basename(o["attach"])]:
             if what and not has(what):
                 return "`%s`" % what
         for what in [o.get("slug"), o.get("feature"), o.get("kind")]:
             if what and not named(what):
                 return "`%s`" % what
-        if o["op"] == "add":
+        if o["op"] == "add" and o.get("after"):
+            by = next((e for e in _open_list(root, None)[2] if o["after"] in (e["key"], e["id"])), None)
+            if not named(o["after"]) and not (by and has(by["text"])):
+                return "the place under `%s` for `%s`" % (by["text"] if by else o["after"], names[0])
+        elif o["op"] == "add":
             place = [o[k] for k in ("section", "topic", "subtopic") if o.get(k)]
-            need = place if sum(c[-1] == place[-1] for c in places) > 1 else place[-1:]
+            need = place if out[2].get("made") or sum(c[-1] == place[-1] for c in places) > 1 else place[-1:]
             wanted = lambda p: all(_find(p, _atoms(x)) >= 0 for x in need)
             rivals = {c[-1] for c in places} - set(place)
             if not wanted(his) and not _tied(shown, names, others, wanted, lambda p: any(_find(p, _atoms(x), exact=True) >= 0 for x in rivals)):
                 return "the place `%s` for `%s`" % (", ".join(place), names[0])
+            if out[2].get("file") and "backlog.md" not in shown + "\n" + said:
+                return "the new file `%s`" % out[2]["file"]
         if o["op"] == "set-priority":
             letter = _check_letter(o["letter"])
             wanted = (lambda p: letter in _letters(p)) if letter else (lambda p: _find(p, _atoms("none")) >= 0)
@@ -2901,6 +3170,12 @@ def _unshown(root, writes, shown, said):
             return "the new position of `%s`" % names[0]
         if o["op"] == "done" and not (_closes(shown) or _closes(said)):
             return "that `%s` is closed" % names[0]
+        if o["op"] == "remove":
+            if not _removes(his) and not _tied(shown, names, others, _removes, _keeps):
+                return "that `%s` is removed" % names[0]
+            doc = out[2]["document"]
+            if doc and not named(doc) and not any(_says(x, DOCUMENT_WORDS, DOCUMENT_STEMS) for x in (shown, said)):
+                return "that its document `%s` is removed too" % doc
         if o["op"] == "migrate":
             for x in [o["target"]] + ["line %d" % n for n in out[2]]:
                 if not has(x, False):
@@ -3100,7 +3375,9 @@ def _mark_used(root, used, ids):
         step.makedirs(home)  # a workspace with a todo list only may have no docs folder yet
         had = used.get(path, [])
         _write_raw(path, False, had + [x for x in dict.fromkeys(ids) if x not in had] + [""])
-    step.todo[:] = step.todo[n:] + step.todo[:n]  # first on disk: a process killed half way leaves a used message, never one to use again
+    marks, rest = step.todo[n:], step.todo[:n]
+    homes = [t for t in rest if t[0] == "mkdir" and any(_under(m[1], t[1]) for m in marks)]  # the docs folder this call makes for its file
+    step.todo[:] = homes + marks + [t for t in rest if t not in homes]  # first on disk: a process killed half way leaves a used message, never one to use again
 
 
 def _id_or_key(e):
@@ -3109,13 +3386,15 @@ def _id_or_key(e):
 
 ENTRY = ("entry", "line")
 OPERATIONS = {  # name -> (the fields it needs, the fields it may have, the writer over (root, fields, entry, author))
-    "add": (("section", "text", "today"), ("topic", "subtopic", "notes"),
-            lambda r, o, e, by: add(r, o["section"], o.get("topic"), o.get("subtopic"), o["text"], o["today"], o.get("notes"), author=by)),
+    "add": (("text", "today"), ("section", "topic", "subtopic", "after", "make", "notes"),
+            lambda r, o, e, by: add(r, o.get("section"), o.get("topic"), o.get("subtopic"), o["text"], o["today"], o.get("notes"), author=by,
+                                    after=o.get("after"), make=o.get("make") is True)),
     "record": (("entry", "kind", "slug") + DOC_PARTS, ("line", "attach", "other"),
                lambda r, o, e, by: record(r, e["key"], e["line"], o["kind"], o["slug"], o, author=by)),
     "note": (("entry", "text"), ("line", "kind", "slug", "attach", "other") + DOC_PARTS, lambda r, o, e, by: note(r, e["key"], e["line"], o["text"], o, author=by)),
     "supersede": (("entry", "text", "today"), ("line",), lambda r, o, e, by: supersede(r, e["key"], e["line"], o["text"], o["today"], author=by)),
-    "done": (("entry",), ("line",), lambda r, o, e, by: done(r, e["key"], e["line"], author=by)),
+    "done": (("entry",), ("line", "reason", "today"), lambda r, o, e, by: done(r, e["key"], e["line"], o.get("reason"), o.get("today"), author=by)),
+    "remove": (("entry",), ("line",), lambda r, o, e, by: remove(r, e["key"], e["line"], author=by)),
     "promote": (("entry", "lane", "feature"), ("line",), lambda r, o, e, by: promote(r, e["key"], e["line"], o["lane"], o["feature"], author=by)),
     "set-priority": (("letter",), ENTRY + ("lane", "record"),
                      lambda r, o, e, by: set_priority(r, o["letter"], key=e and e["key"], line=e and e["line"], lane=o.get("lane"), record=o.get("record"), author=by)),
@@ -3144,6 +3423,10 @@ def _operations(ops, plan):
             raise Refused("operation %d (%s): %s" % (n, name, "no `%s`" % lost[0] if lost else "no such field `%s`" % clean(str(odd[0]), 20)))
         if o.get("entry") is not None and o.get("record") is not None:
             raise Refused("operation %d (%s): name the entry or the record folder, not both" % (n, name))
+        if name == "add" and o.get("section") is None and o.get("after") is None:
+            raise Refused("operation %d (add): no `section`, and no `after` that names the entry it goes under" % n)
+        if name == "remove" and len(ops) > 1:
+            raise Refused("operation %d (remove): a removal stands alone in its call, one entry a message" % n)
         if o.get("notes") is not None and not isinstance(o["notes"], list):
             raise Refused("operation %d (%s): `notes` must be a list" % (n, name))
         out.append(dict({k: v for k, v in o.items() if v is not None}, **({"plan": plan} if name == "migrate" else {})))

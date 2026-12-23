@@ -645,7 +645,7 @@ class Handler(BaseHTTPRequestHandler):
                                           text=payload.get("text"), author=au)
         if kind == "edit":
             return said_backlog.edit(CFG["root"], payload.get("op"), payload.get("line"), payload.get("expected"),
-                                     text=payload.get("text"), depth=payload.get("depth"), author=au)
+                                     text=payload.get("text"), depth=payload.get("depth"), author=au, today=CFG.get("today"))
         if kind == "add":
             return said_backlog.add(CFG["root"], payload.get("section"), payload.get("topic"), payload.get("subtopic"),
                                     payload.get("text"), CFG.get("today") or date.today().isoformat(), author=au)
