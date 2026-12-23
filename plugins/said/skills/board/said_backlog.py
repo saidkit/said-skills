@@ -2042,68 +2042,6 @@ def _makedirs_tracked(path, made):
         made.append(d)
 
 
-ASK_MIN = 12  # a quote shorter than this names no ask
-ASK_NOT_TYPED = ("<cross-session-message", "<agent-message", "<task-notification", "<system-reminder")
-ASK_OUTPUT = ("<bash-stdout>", "<bash-stderr>", "<local-command-stdout>", "<local-command-stderr>", "<local-command-caveat>")
-
-
-ASK_SESSIONS = 5  # an ask is read in the newest session files of the store only
-ASK_COMMAND = "/said:backlog"
-
-
-def _typed_text(rec):
-    """The text of one transcript record when the operator typed it, else None: a tool result, a meta, peer,
-    notification or summary record, a scripted or accepted-suggestion prompt and anything an assistant wrote never count."""
-    if (not isinstance(rec, dict) or rec.get("type") != "user" or rec.get("isMeta") or rec.get("isSidechain")
-            or rec.get("isCompactSummary") or rec.get("toolUseResult") is not None):
-        return None
-    if "sdk" in (str(rec.get("promptSource")), str(rec.get("turnOrigin"))) or str(rec.get("entrypoint", "")).startswith("sdk"):
-        return None  # a scripted prompt
-    if rec.get("promptSource") == "suggestion_accepted":
-        return None  # model words the operator accepted, not typed
-    origin = rec.get("origin")
-    if origin is not None and (not isinstance(origin, dict) or origin.get("kind") != "human"):
-        return None
-    c = (rec.get("message") or {}).get("content")
-    if isinstance(c, list):
-        if not c or any(not isinstance(b, dict) or b.get("type") == "tool_result" for b in c):
-            return None
-        c = "\n".join(str(b.get("text", "")) for b in c if b.get("type") == "text")  # an attached image is no words
-    if not isinstance(c, str):
-        return None
-    while "<system-reminder>" in c and "</system-reminder>" in c.split("<system-reminder>", 1)[1]:  # a hook's note is not typed
-        head, rest = c.split("<system-reminder>", 1)
-        c = head + " " + rest.split("</system-reminder>", 1)[1]
-    if any(m in c for m in ASK_NOT_TYPED) or c.lstrip().startswith(ASK_OUTPUT):
-        return None
-    return c
-
-
-def _between(text, open_tag, close_tag):
-    if open_tag not in text:
-        return None
-    rest = text.split(open_tag, 1)[1]
-    return rest.split(close_tag, 1)[0] if close_tag in rest else None
-
-
-def _command_words(rec):
-    """The argument words of a `/said:backlog` command the operator typed, whitespace folded, else None."""
-    c = _typed_text(rec)
-    if c is None:
-        return None
-    name = _between(c, "<command-name>", "</command-name>")
-    if name is not None:
-        if name.strip() != ASK_COMMAND:
-            return None
-        c = _between(c, "<command-args>", "</command-args>") or ""
-    else:
-        c = c.strip()
-        if not (c == ASK_COMMAND or c.startswith(ASK_COMMAND + " ") or c.startswith(ASK_COMMAND + "\n")):
-            return None
-        c = c[len(ASK_COMMAND):]
-    return " ".join(c.split())
-
-
 def _slug(path):
     return "".join(ch if ch.isascii() and ch.isalnum() else "-" for ch in os.path.realpath(os.path.abspath(path)))
 
@@ -2121,15 +2059,289 @@ def _store_folders(root):
     return out
 
 
+def _fold(text):
+    return " ".join(str(text or "").split()).lower()
+
+
+# --- whose message a row of the transcript is: his, unless a mark says it is someone else's ---
+
+OWN_COMMAND = "/said:backlog"  # this skill's own slash command: its words are a message
+SENT_BY_HAND = ("typed", "queued")  # labels of a person's prompt; none is needed
+PASTE = "<pasted_content"
+CITATIONS, CITATIONS_END = "<assistant_citations>", "</assistant_citations>"
+NOTE, NOTE_END = "<system-reminder>", "</system-reminder>"
+OPENINGS = (("<bash-", "a shell command or its output"), ("<local-command-", "a local command's output"),
+            ("<task-notification", "a notification"), ("<cross-session-message", "a message from another session"),
+            ("Another Claude session sent a message", "a message from another session"),
+            ("<agent-message", "a message from another agent"), ("Delegated task node:", "a delegated agent's report"),
+            ("The thread you launched, [", "a host's note on another session"),
+            ("Context handoff (", "a host's summary of the conversation"))  # rows stored as the user's, known by their opening
+
+
+def paste_blocks(text):
+    """[(start, content start, content end, end)] of the pasted blocks. A block opens at a tag that carries an id and
+    closes only at the closing tag with the same id, else it runs to the end; a tag with no id, and one inside a block
+    or inside the citations a host appends, is text."""
+    out, i = [], 0
+    while True:
+        k = text.find(PASTE, i)
+        if k < 0:
+            return out
+        c = text.find(CITATIONS, i, k)
+        e = text.find(CITATIONS_END, c) if c >= 0 else -1
+        if e >= 0:
+            i = e
+            continue
+        g = text.find(">", k)
+        head = text[k:g + 1] if g >= 0 else ""
+        q = head.find('id="')
+        pid = head[q + 4:head.find('"', q + 4)] if q >= 0 and head.find('"', q + 4) > 0 else None
+        if not pid:
+            i = k + len(PASTE)
+            continue
+        close = '</pasted_content id="%s">' % pid
+        e = text.find(close, g + 1)
+        if e < 0:
+            return out + [(k, g + 1, len(text), len(text))]
+        i = e + len(close)
+        out.append((k, g + 1, e, i))
+
+
+def outside_pastes(text):
+    """The text, same length, each pasted block blanked by NULs: a tag or an opening line inside a paste is text."""
+    out, i = [], 0
+    for start, _, _, end in paste_blocks(text):
+        out.append(text[i:start] + "\0" * (end - start))
+        i = end
+    return "".join(out) + text[i:]
+
+
+def without_paste_tags(text):
+    """The text with the tags of its pasted blocks dropped, and the line break each tag stands on; the content stays."""
+    out, i = [], 0
+    for start, a, b, end in paste_blocks(text):
+        inner = text[a:b]
+        inner = inner[1:] if inner.startswith("\n") else inner
+        out.append(text[i:start] + (inner[:-1] if b < end and inner.endswith("\n") else inner))
+        i = end
+    return "".join(out) + text[i:]
+
+
+def without_notes(text):
+    """The text without the notes a hook put into it, each kept when it stands inside a paste."""
+    at = 0
+    while True:
+        bare = outside_pastes(text)
+        i = bare.find(NOTE, at)
+        j = bare.find(NOTE_END, i) if i >= 0 else -1
+        if j < 0:
+            return text
+        text, at = text[:i] + " " + text[j + len(NOTE_END):], i
+
+
+def message_text(content):
+    """The text of a message's content, or None when it holds a tool result or no text."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list) or any(isinstance(x, dict) and x.get("type") == "tool_result" for x in content):
+        return None
+    parts = [x.get("text") or "" for x in content if isinstance(x, dict) and x.get("type") == "text"]
+    return "\n".join(parts) if parts else None
+
+
+def is_command(text):
+    return "<command-name>" in text and text.lstrip().startswith(("<command-message>", "<command-name>"))
+
+
+def own_command_words(text):
+    """The words after this skill's own slash command, in either stored form (the host's tags, or the line as typed),
+    else None. A tag or a command inside a paste is text."""
+    bare = outside_pastes(text)
+    if not is_command(bare):
+        t = text.strip()
+        return t[len(OWN_COMMAND):].strip() if t == OWN_COMMAND or t.startswith((OWN_COMMAND + " ", OWN_COMMAND + "\n")) else None
+    open_, close, a, b = "<command-name>", "</command-name>", "<command-args>", "</command-args>"
+    i = bare.find(open_)
+    j = bare.find(close, i)
+    if j < 0 or bare.count(open_) != 1 or bare[i + len(open_):j].strip() != OWN_COMMAND or bare.count(a) != 1:
+        return None
+    k = bare.find(a) + len(a)
+    m = bare.find(b, k)
+    m = m if m >= 0 else text.rfind(b, k)  # an unclosed paste runs over the closing tag
+    return text[k:m].strip() if m >= 0 else None
+
+
+def by_script(rec):
+    """True for a prompt the record marks as a script's: a script's entry point, or an SDK source and no entry point."""
+    entry = rec.get("entrypoint")
+    return entry.startswith("sdk") if isinstance(entry, str) and entry else rec.get("promptSource") == "sdk"
+
+
+def names_an_agent(text):
+    """True when a message opens with a host's line: a bracket that says an agent sent it, not the user."""
+    line = text.lstrip().split("\n", 1)[0].lower()
+    if not line.startswith("["):
+        return False
+    for words in ("not the user", "not by the user", "not from the user"):
+        k = line.find(words)
+        while k > 0:  # a thread title in the line may hold the words too
+            if line[k + len(words):].lstrip(" .!").startswith("]") and "agent" in line[:k]:
+                return True
+            k = line.find(words, k + 1)
+    return False
+
+
+def opening_mark(text):
+    """What a row is by the way it opens, when it is not a message, else None."""
+    t = text.strip()
+    if t.startswith("[Request interrupted by user") and t.endswith("]") and "\n" not in t:
+        return "an interrupt notice"
+    return next((what for start, what in OPENINGS if t.startswith(start)), None)
+
+
+def split_citations(text):
+    """(the message, [the quoted excerpts], whether it holds words of its own): pastes without their tags, and each
+    `[<id>]` marker of a quoted reply followed by the comment on that quote when it carries one."""
+    bare = outside_pastes(text)
+    i = bare.find(CITATIONS)
+    head, quotes = text, []
+    end = bare.find(CITATIONS_END, i) if i >= 0 else -1
+    body = text[i + len(CITATIONS):end if end >= 0 else len(text)] if i >= 0 else ""
+    if "[" in body and "]" in body:  # else the tag is only named, and is text
+        head = text[:i].rstrip()
+        tail = text[end + len(CITATIONS_END):].strip() if end >= 0 else ""
+        if tail:  # words typed after the block are his too
+            head = "%s\n%s" % (head, tail) if head else tail
+        try:
+            items = json.loads(body[body.index("["):body.rindex("]") + 1])
+        except (ValueError, RecursionError):
+            items = []
+        for x in items if isinstance(items, list) else []:
+            c = x.get("citation") if isinstance(x, dict) else None
+            if not isinstance(c, dict) or not isinstance(x.get("id"), str):
+                continue
+            mark = "[%s]" % x["id"]
+            if isinstance(c.get("text"), str):
+                quotes.append(c["text"].strip())
+            if isinstance(c.get("comment"), str) and c["comment"].strip():
+                k = outside_pastes(head).find(mark)
+                k = k + len(mark) if k >= 0 else -1
+                head = "%s %s%s" % (head[:k], c["comment"].strip(), head[k:]) if k >= 0 \
+                    else "%s\n%s %s" % (head, mark, c["comment"].strip())
+    own = any(not (w.startswith("[") and w.endswith("]")) for w in outside_pastes(head).split())
+    message = without_paste_tags(head).strip()
+    return message, quotes, own and bool(message)
+
+
+def queued_message(rec):
+    """The attachment of a row that holds a message queued while the assistant worked, else None."""
+    a = rec.get("attachment")
+    return a if rec.get("type") == "attachment" and isinstance(a, dict) and a.get("type") == "queued_command" else None
+
+
+def not_his(rec, text, queued):
+    """Why a row's text is not the operator's, by a mark in the record or the host's opening line; None when nothing
+    marks it. A missing label is no mark, and nothing inside a paste is one."""
+    held = queued or rec
+    origin = held.get("origin")
+    kind = origin.get("kind") if isinstance(origin, dict) else origin
+    if rec.get("isSidechain"):
+        return "part of a subagent's exchange"
+    if rec.get("isCompactSummary"):
+        return "a summary of the conversation"
+    if kind == "peer":
+        return "a message from another session"
+    if kind == "task-notification" or queued and held.get("commandMode") == "task-notification":
+        return "a notification"
+    if origin is not None and kind != "human":
+        return "a message of another origin"
+    if rec.get("isMeta") or held.get("isMeta") or rec.get("promptSource") == "system" \
+            or queued and held.get("commandMode") != "prompt":
+        return "text the tool added"
+    by_hand = kind == "human" and rec.get("promptSource") in SENT_BY_HAND
+    if by_script(rec) and not by_hand:
+        return "a prompt a script sent"
+    bare = outside_pastes(text)
+    if names_an_agent(bare):
+        return "a message an agent sent, as its first line says"
+    if is_command(bare):
+        return None if own_command_words(text) else "a command, not a message"
+    return None if by_hand else opening_mark(bare)
+
+
+def read_message(rec):
+    """(the operator's words, None), (another's text, the mark that says so) or (None, None) for a row with no message.
+    The words are whole: pastes without their tags, the comments on quoted replies, never the quotes themselves; for
+    this skill's own command, the words after it."""
+    try:
+        queued = queued_message(rec)
+        if not queued and rec.get("type") != "user":
+            return None, None
+        t = message_text(queued.get("prompt") if queued else (rec.get("message") or {}).get("content"))
+        if not queued and (t is None or rec.get("toolUseResult") is not None):
+            return t or "", "a tool's result"
+        if t is None:
+            return None, None
+        t = without_notes(t)
+        if not t.strip():
+            return t, "text the tool added"
+        why = not_his(rec, t, queued)
+        if why:
+            return t, why
+        words = own_command_words(t)
+        message, _, own = split_citations(t if words is None else words)
+        return message, None if own else "quoted text only, with no words of his"
+    except (AttributeError, TypeError):  # a record of another shape
+        return None, None
+
+
+def message_ids(rec):
+    """The ids a message is known by: a queued one is stored again as a row of its own, under the id it came from."""
+    q = queued_message(rec) or {}
+    return [x for x in (q.get("source_uuid"), rec.get("uuid")) if isinstance(x, str) and x]
+
+
+def session_messages(rows):
+    """[{ids, at, row, text, why}] of a session's rows in order, one item a message: a queued message and the row the
+    host stored for it again are one."""
+    out, queued = [], []
+    for i, rec in enumerate(rows):
+        text, why = read_message(rec) if isinstance(rec, dict) else (None, None)
+        if text is None:
+            continue
+        q = queued_message(rec)
+        at = (q or {}).get("timestamp") or rec.get("timestamp") or ""
+        m = {"ids": message_ids(rec), "at": at, "row": i, "text": text, "why": why}
+        twin = None if q else next((x for x in queued if set(x["ids"]) & set(m["ids"]) or at and (x["at"], x["text"]) == (at, text)), None)
+        if twin:
+            twin["ids"] += [x for x in m["ids"] if x not in twin["ids"]]
+            queued.remove(twin)
+            continue
+        out.append(m)
+        if q:
+            queued.append(m)
+    return out
+
+
+ASK_MIN = 12  # a quote shorter than this names no ask
+ASK_SESSIONS = 5  # an ask is read in the newest session files of the store only
+
+
+def _command_words(rec):
+    """The words of a `/said:backlog` command the operator sent, whitespace folded, else None."""
+    text, why = read_message(rec)
+    if text is None or why:
+        return None
+    q = queued_message(rec)
+    raw = without_notes(message_text(q.get("prompt") if q else rec["message"]["content"]))
+    return " ".join(text.split()) if own_command_words(raw) is not None else None
+
+
 ASK_VERBS = {"add": ("add",), "record": ("move", "record"), "supersede": ("supersede",), "set-priority": ("set-priority",),
              "promote": ("promote",), "migrate": ("migrate",), "done": ("done",)}  # the operation word the typed command opens with
 ASK_FORMS = {"add": "add <text>[; <note>]", "record": "move <key or id>", "supersede": "supersede <key or id> ; <new words>",
              "set-priority": "set-priority <key or id>, or set-priority <record name or slug>", "promote": "promote <key or id>",
              "migrate": "migrate backlog, or migrate todo", "done": "done <key or id>"}  # the typed form a refusal names: shapes only, never the quote
-
-
-def _fold(text):
-    return " ".join(str(text or "").split()).lower()
 
 
 def _ask_binding(root, a):
@@ -2173,7 +2385,7 @@ def _ask_binding(root, a):
 
 def operator_asked(root, quote, verbs=None, binds=None):
     """True when `quote` (whitespace folded, at least ASK_MIN characters) sits in the argument words of a
-    `/said:backlog` command the operator typed, in one of the ASK_SESSIONS newest session files of the root's
+    `/said:backlog` command the operator sent, in one of the ASK_SESSIONS newest session files of the root's
     Claude Code transcript store: <config>/projects/<slug>/*.jsonl, the slug of the root or of a folder above it up to
     its git toplevel; the cwd never counts. With `verbs` the command opens with one of them, and `binds` must hold
     on the words after it, so one typed command authorizes the one write it names."""
@@ -2195,7 +2407,7 @@ def operator_asked(root, quote, verbs=None, binds=None):
         try:
             with open(p, encoding="utf-8", errors="replace") as h:
                 for line in h:
-                    if ASK_COMMAND not in line:
+                    if OWN_COMMAND not in line:
                         continue
                     try:
                         w = _command_words(json.loads(line))

@@ -546,15 +546,46 @@ HOST_FIELDS = ("turnOrigin", "entrypoint")  # a turn counts whatever host it cam
 OPEN_CITE, CLOSE_CITE = "<assistant_citations>", "</assistant_citations>"
 
 
+NOT_TYPED = ("<cross-session-message", "<agent-message", "<task-notification", "<system-reminder")
+PROGRAM_OUTPUT = ("<bash-stdout>", "<bash-stderr>", "<local-command-stdout>", "<local-command-stderr>", "<local-command-caveat>")
+
+
+def _typed_text(rec):
+    """The text of one transcript record when the operator typed it, else None: a tool result, a meta, peer,
+    notification or summary record, a scripted or accepted-suggestion prompt and anything an assistant wrote never count."""
+    if (not isinstance(rec, dict) or rec.get("type") != "user" or rec.get("isMeta") or rec.get("isSidechain")
+            or rec.get("isCompactSummary") or rec.get("toolUseResult") is not None):
+        return None
+    if "sdk" in (str(rec.get("promptSource")), str(rec.get("turnOrigin"))) or str(rec.get("entrypoint", "")).startswith("sdk"):
+        return None  # a scripted prompt
+    if rec.get("promptSource") == "suggestion_accepted":
+        return None  # model words the operator accepted, not typed
+    origin = rec.get("origin")
+    if origin is not None and (not isinstance(origin, dict) or origin.get("kind") != "human"):
+        return None
+    c = (rec.get("message") or {}).get("content")
+    if isinstance(c, list):
+        if not c or any(not isinstance(b, dict) or b.get("type") == "tool_result" for b in c):
+            return None
+        c = "\n".join(str(b.get("text", "")) for b in c if b.get("type") == "text")  # an attached image is no words
+    if not isinstance(c, str):
+        return None
+    while "<system-reminder>" in c and "</system-reminder>" in c.split("<system-reminder>", 1)[1]:  # a hook's note is not typed
+        head, rest = c.split("<system-reminder>", 1)
+        c = head + " " + rest.split("</system-reminder>", 1)[1]
+    if any(m in c for m in NOT_TYPED) or c.lstrip().startswith(PROGRAM_OUTPUT):
+        return None
+    return c
+
+
 def _operator_text(rec):
-    """The text the operator typed in one transcript record, else None: the backlog engine's typed-turn reading with
-    no rule by host, and assistant words quoted into the turn removed."""
-    import said_backlog
+    """The text the operator typed in one transcript record, else None: the typed-turn reading with no rule
+    by host, and assistant words quoted into the turn removed."""
     if isinstance(rec, dict):
         rec = {k: v for k, v in rec.items() if k not in HOST_FIELDS}
         if rec.get("promptSource") == "sdk":  # the host's mark; an accepted suggestion keeps its refusal
             rec.pop("promptSource")
-    text = said_backlog._typed_text(rec)
+    text = _typed_text(rec)
     while text is not None and OPEN_CITE in text:  # quoted assistant words are not typed
         head, rest = text.split(OPEN_CITE, 1)
         comments, tail = _citation_comments(rest)
