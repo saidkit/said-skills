@@ -33,8 +33,10 @@ import functools
 import glob
 import json
 import os
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -3772,7 +3774,7 @@ def write(root, ops, asked=None, basis=None, *, plan=False):
     if plan:
         text = "\n".join("plan: " + ln[len("wrote "):] if ln.startswith("wrote ") else ln for ln in text.split("\n"))
         if changed:
-            text += "\nconfirm: nothing is written yet; run the same command without --plan"
+            text += "\n" + CONFIRM
     return True, text
 
 
@@ -3799,6 +3801,46 @@ def main(argv=None):
         return 2
 
 
+CONFIRM = "confirm: nothing is written yet; run the same command without --plan"
+CONFIRM_FILE = "confirm: nothing is written yet; write the same operations into the file again and run the command without --plan"
+OPS_CAP = 1000000  # bytes of a file with operations
+
+
+def _ops_text(root, path):
+    """(the text of the file `path` with the operations, a note when it could not be taken away). The file is read once and
+    removed at once, so none is left whatever becomes of the call. Only a file made for this goes: `backlog-ops.json` or
+    `backlog-ops-<number>.json`, plain, the user's own, in the workspace or in the machine's temp folder, wherever the links of its path lead."""
+    name = os.path.basename(path)
+    shown = clean(path.encode("utf-8", "replace").decode(), 200)
+    number = name[len("backlog-ops-"):-len(".json")]
+    if name != "backlog-ops.json" and not (name.startswith("backlog-ops-") and number.isascii() and number.isdigit()):
+        raise Refused("the operations stand in `%s`; put them into a new file `backlog-ops.json` in the working folder, the engine removes it" % shown)
+    home = os.path.realpath(os.path.dirname(path) or ".")
+    full = os.path.join(home, name)
+    if not any(home == h or home.startswith(h.rstrip(os.sep) + os.sep) for h in [os.path.realpath(d) for d in (root, tempfile.gettempdir(), "/tmp")]):
+        raise Refused("the file `%s` stands outside the workspace and the temp folder; put it into the working folder" % shown)
+    if not os.path.lexists(full):
+        raise Refused("no file `%s`; write the operations into it first, a file is read once and removed" % shown)
+    at = os.lstat(full)
+    if not stat.S_ISREG(at.st_mode) or at.st_nlink > 1 or hasattr(os, "getuid") and at.st_uid != os.getuid():
+        raise Refused("`%s` is a link, no plain file or another user's; write the operations into a new file" % shown)
+    raw, bad, note = b"", "", ""
+    try:
+        with os.fdopen(os.open(full, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as fh:
+            raw = fh.read(OPS_CAP + 1)
+    except OSError as e:
+        bad = "cannot read `%s`: %s" % (shown, clean(e.strerror or type(e).__name__, 80))
+    try:
+        os.unlink(full)
+    except OSError as e:
+        note = "\nnote: `%s` could not be removed (%s); remove it" % (shown, clean(e.strerror or type(e).__name__, 80))
+    if len(raw) > OPS_CAP:
+        bad = "`%s` is over %d bytes" % (shown, OPS_CAP)
+    if bad:
+        raise Refused(bad + note)
+    return raw.decode("utf-8-sig", "replace"), note
+
+
 WRITE_HELP = "one write: a list of operations, all or none, on the operator's words"
 
 
@@ -3820,7 +3862,7 @@ def _main(argv=None):
     li = sub.add_parser("lint", help="check the backlog against its frontmatter grammar plus the priority grammar; writes nothing")
     li.add_argument("--json", action="store_true", dest="lint_json", help="print the findings as JSON")
     wr = sub.add_parser("write", help=WRITE_HELP, description=WRITE_HELP, epilog=_write_epilog(), formatter_class=argparse.RawDescriptionHelpFormatter)
-    wr.add_argument("--ops", required=True, help="the operations as JSON, or `-` to read them from standard input")
+    wr.add_argument("--ops", required=True, help="the file with the operations, `backlog-ops.json` in the working folder: read once and removed; or `-` for standard input, or the JSON itself")
     wr.add_argument("--asked", help="words of his latest message, word for word; `yes` alone is enough when that is what he wrote")
     wr.add_argument("--basis", help="what the words are: `ask` when his message itself asks for this, `yes` when it approves what you showed him just before it")
     wr.add_argument("--plan", action="store_true", help="show what would be written; writes nothing and uses no message")
@@ -3830,13 +3872,18 @@ def _main(argv=None):
     except Exception:
         pass
     if a.cmd == "write":
+        note, filed = "", a.ops.endswith(".json")
         try:
-            ops = json.loads(sys.stdin.read() if a.ops == "-" else a.ops)
-        except ValueError as e:
-            print("refused: the operations are not JSON: %s" % clean(str(e), 120))
+            text, note = _ops_text(a.root, a.ops) if filed else (sys.stdin.read() if a.ops == "-" else a.ops, "")
+            ops = json.loads(text)
+        except Refused as e:
+            print("refused: %s" % e)
+            return 2
+        except (ValueError, RecursionError) as e:
+            print("refused: the operations are not JSON: %s%s" % (clean(str(e), 120), note))
             return 2
         ok, msg = write(a.root, ops, asked=a.asked, basis=a.basis, plan=a.plan)
-        print(msg)
+        print((msg.replace(CONFIRM, CONFIRM_FILE) if filed else msg) + note)
         return 0 if ok else 2 if msg.startswith("refused:") else 3
     if a.cmd == "lint":
         data, code = lint(a.root)
