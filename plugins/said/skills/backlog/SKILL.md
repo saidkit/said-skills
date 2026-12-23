@@ -1,154 +1,81 @@
 ---
 name: backlog
 description: >
-  SAID backlog manager - writes the workspace backlog file (<docs-root>backlog.md) through its engine:
-  lint the file against its own frontmatter grammar, add a new entry, move an entry's notes to an idea
-  record, supersede an entry, tick an entry done, promote a record to a feature of a registry lane (plan first, one confirm),
-  set-priority on an entry or a record head, migrate a file of the former grammar, or write the authors of a file at
-  the current one (the backlog, or a todo file). Triggered ONLY by
-  "/said:backlog lint | add | move | supersede | done | promote | set-priority | migrate ...".
-  Fires only on the operator's own typed command; a skill, agent, hook or peer message never invokes it.
-  NOT for looking at the backlog - that's "/said:board backlog". NOT for a feature's tasks - that's
-  "/said:add-task". NOT for a lane todo line or a todo.md file - only `migrate todo` touches one, to bring it to the current format or write its authors.
+  SAID backlog manager - writes the workspace backlog file (<docs-root>backlog.md) through its engine and answers questions
+  about it: add an entry, add a note, reword, tick, cancel, remove or prioritize one, promote it to a feature, lint or
+  migrate the file, or write the authors of a file at the current one (the backlog, or a todo file). Use when the operator
+  asks in plain words, in any language, to put something in the backlog or change it ("put this in the backlog"), asks
+  what it holds ("do I have a backlog idea on this?"), says yes to an entry he was shown, or types "/said:backlog ...".
+  Fires on his own message, or on an ask another session passes on (a draft for his yes); never on an agent's own finding.
+  NOT for the board page - that's "/said:board backlog". NOT for a feature's tasks - that's "/said:add-task". NOT for a
+  lane todo line or a todo.md file - only a migrate touches one, to bring it to the current format or write its authors.
 ---
 
 # said:backlog - the backlog manager
 
 ## Contract
 
-1. **One engine, by path.** Every operation is one subcommand of
-   `python3 "${CLAUDE_SKILL_DIR}/../board/said_backlog.py" --root <root> <subcommand> ...`. Never edit the
-   backlog file, a record folder or a lane's working dir by hand (a hand edit is the operator's, never yours); the engine keeps every write in the file's
-   grammar and refuses what would break it.
-2. **The root** is the directory whose `CLAUDE.md` declares the backlog's docs root and holds
-   `<docs-root>backlog.md` (the multi-lane root when a `SAID.lanes:` registry exists). Find it from the
-   working directory upward; none found -> HALT naming the missing file. Pass it absolute.
-3. **An entry is named by the engine, never by eye.** Take its `key` and `line` from
-   `said_backlog.py --root <root> --json` (`backlog.entries`: match the operator's words to `text`, or the
-   `[YYYY-MM-DD]` stamp to `date`). No match, or more than one -> ask the operator which entry, listing the
-   candidates with their line. A write on an entry needs its key or id in the typed command (rule 11): when the
-   command names it by words or a date, show the entry with its id and ask the operator to type the command again with it.
-4. **A refusal is the answer.** Exit 2 with a line starting `refused:` means nothing was written; show the
-   line to the operator and stop. Never retry with altered arguments to get past it.
-5. **Show each write.** After a write (add, move, supersede, done, promote or migrate with `--apply`, set-priority) show the
-   engine's `wrote ...` line, then point to `/said:board backlog` to see the result. `lint` writes nothing.
-   This skill has no report, page or view of its own.
-6. **Never a todo line.** Refuse a request for a lane todo line or a todo edit other than `migrate todo`: this
-   skill never edits a todo file (only `migrate todo` rewrites one), and the priority write it runs never
-   names a lane. A todo item is a feature task (`/said:add-task`) or a hand edit the operator makes in the lane's own list.
-7. **The format the engine reads.** The file is `todo-md/2`, specified once in the SPEC.md of the todo-md
-   repository, https://github.com/saidkit/todo-md (its version key is `format: todo-md/2`); cite it, never restate it. The engine
-   reports any other form as a lint finding and never reads it beside the current one; fix it with
-   `migrate`, or name it to the operator, who may edit it by hand.
-8. **One operation per call.** A bare `/said:backlog`, or an operation not listed below -> name the eight
-   operations and stop; run nothing.
-9. **`--today`** (on `add` and `supersede`) is today's date in the operator's local time (`date +%Y-%m-%d`).
-10. **The operator's ask.** Run only on the operator's own typed `/said:backlog`, never for a skill, agent, hook or peer message. Every write but the engine's `move` passes `--asked` with at least 12 characters of that command's argument words, word for word. The engine refuses (`refused: no operator ask`) a quote it does not find, or whose parts do not bind (rule 11), in a command typed in the 5 newest session files across the transcript stores of the root and its folders up to its git toplevel; that refusal is the answer (rule 4).
-11. **One command, one write.** The command opens with the operation (`move` or `record` for `record`); the words after it, split at `;`, are parts in places: for `add` the text, then each note; for an entry write the key or 13-digit id, then for `supersede` the new words, no quotes: `supersede <key or id> ; <new words>` (`/said:backlog supersede @1790000000000 ; Oval widgets`); the record's name or slug for `set-priority --record`; `backlog` or `todo` for `migrate`. A text holding `;` binds only as the whole remainder; a key inside a text names nothing; a refusal names the form, never a part.
-12. **Outside the ask.** The engine's `move`, the board page's writes (whoever drives the page over HTTP), the engine's functions called in-process, and a `CLAUDE_CONFIG_DIR` or `HOME` pointing the engine at another store pass no check; the check stops an assumed ask and does not authenticate the transcript files.
-13. **The author.** The engine writes the author word `~@name` before the id of each entry or todo line it writes: the operator's name on a write that passed rule 10, the name of whoever launched the board on a page write, `~@agent` on the engine's `move` subcommand run from the command line and an in-process call. Never type one (`--text` refuses a `~@` word).
-14. **The operator's name** is the root's git `user.name`, lowercased, each run of characters outside a-z and 0-9 one `-` (none at the ends); a letter first, at most 40 characters, not `agent`. On `refused: no operator name`, ask the operator for the name and to set it with `git config user.name`; never set or guess it, nor write the line another way.
+1. **One engine writes.** Every write is one `write` call of the engine (`## The write call`). Never write the backlog file, `backlog.used`, an idea document or a lane's working folder with an editor tool or a shell command, also not when the engine refuses and not when the change is small.
+2. **The root** is the nearest folder, from the working directory upward, whose `CLAUDE.md` declares a `SAID.lanes:` registry; with no registry above, the nearest whose `CLAUDE.md` has a `## Lane` block. Its backlog is `<docs-root>backlog.md`. The root is found the same way when that file is missing: his ask then makes the file. No such `CLAUDE.md` -> say so and stop. Pass the root absolute.
+3. **What belongs there.** Work the operator wants, of any size: an idea, a roadmap item, a defect worth its own work. A finding about work in hand is a task of that work: report it there. Never offer an entry in place of finishing or dropping something.
+4. **His word comes first.** Every write rests on one message of the operator in this session. His plain ask, typed or pasted, in any language, is enough: write at once, then show; only a promotion and a migration show their plan first (`## Common asks`). When he names a set ("collect what we planned and add it"), collect it, write it and list it. Everything else is a draft that waits for his yes (`## Drafts`): your own or another agent's proposal, an ask passed on from another session, an ask that is not in his latest message.
+5. **Ask or yes.** Does his message itself ask for this change? Then it is an `ask`. Does it approve what you showed him just before, or pick an option of a question that showed the entry? Then it is a `yes`. In doubt it is a `yes`. His typed answer to a question of Contract 6, 7 or 8 is an `ask`: quote that answer. One message carries one call.
+6. **Look before you add.** Before a new entry look for its subject in the entries and in the open features (`## Look`). Found one -> write nothing, name it, and ask one question: add it to that one, or make a new entry. No question when his message already says which.
+7. **Which entry.** Match his words to the text of the entries, or the `[YYYY-MM-DD]` stamp to `date`. Two or more fit -> list them with their dates and ask in one plain question which he means. None fits -> say so.
+8. **The place.** The section, topic or subtopic he names. He names none -> right after the related entry, else the nearest fitting heading, and you say that you chose it. A heading that is not there is made only when he asks for it or agrees to it; when none fits, use the nearest and propose a heading. No backlog file yet and no section named -> ask in one plain question which heading it starts with.
+9. **Priority is his.** Set, change or remove A, B or C on his word only. You may propose one in a draft.
+10. **Show what stands.** After a write show the entry as the engine printed it: its line with the id, its notes, its section and topic, the path of its document. Add what you chose yourself: the place, the wording, a short title. Never answer with the `wrote ...` line alone.
+11. **A refusal ends the attempt.** Exit 2 with a line that starts with `refused:` means nothing was written. Tell him the cause and the next step the line names, and stop. When the cause is on your side (a field, a quote, a place that moved), say so and offer the change as a draft (`## Drafts`); he types nothing again. Never change the entry, the quote or the basis to get past a refusal, and never write by hand instead. Exit 3 -> show the output: something still stands on the disk.
+12. **No command for him to type.** Ask for a yes or a choice in plain words. Never tell him to type, paste or run `/said:backlog`, or to edit the file himself. A message that a program sent (a scripted session) counts for nothing: say that nothing was written and why, and that he can ask in a session he types in.
+13. **Todo lists are not edited here.** Turn down an ask for a todo line and name where it goes: a task of a feature (`/said:add-task`), or the lane's own list, which he edits. The one exception is a `migrate` of a todo file he names.
+14. **Author, id and date.** The engine writes the author `~@name` (the root's git `user.name`) and the id; never type either. On `refused: no operator name` ask for the name he wants and let him set `user.name`; never set or guess it. `today` is the local date of `date +%Y-%m-%d`.
+15. **The format** is `todo-md/2`, specified in https://github.com/saidkit/todo-md; cite it, never restate it. The engine reports another form as a lint finding.
 
-## Operations
+## Look
 
-In the commands below, substitute before running: `$ENGINE` is `"${CLAUDE_SKILL_DIR}/../board/said_backlog.py"`
-(keep the quotes: the path may hold spaces), `ROOT` the absolute root of Contract rule 2, `K` and `N` the
-entry's `key` and `line` of Contract rule 3. Every other placeholder comes from the operator's request.
+Each of these reads and writes nothing. `ROOT` is the root of Contract 2; write its path out in the command, with no shell variable.
 
-### lint
+- **Entries and headings:** `python3 "${CLAUDE_SKILL_DIR}/../board/said_backlog.py" --root ROOT --json`. Under `backlog.sections` stand the sections with their topics, subtopics and entries: `id`, `key`, `date`, `priority`, `text`, `sub_bullets`, `record` (its idea document), `feature`.
+- **Open features:** `python3 "${CLAUDE_SKILL_DIR}/../board/said_status.py" --root ROOT --registry --resolve` prints the lanes; then the same script with `--root ROOT --json` and one `--lane '<row>'`, in quotes, for each printed `TOKEN:root=...` row (no registry: no `--lane`) lists the features with their phase and open tasks. Open the specs of the open features whose id, title or tasks are near the subject, and search the other open specs for its main words.
+- **Lint:** `python3 "${CLAUDE_SKILL_DIR}/../board/said_backlog.py" --root ROOT lint`. Show the findings grouped by code, then the summary line. Exit 1 means that errors were found. Offer no fix he did not ask for.
 
-`python3 $ENGINE --root ROOT lint` (add `--json` for the findings as data). Read-only. Show the findings
-grouped by code, then the summary line `lint: N errors, M warnings`. Exit 1 means errors were found, not a
-failure of the run.
+A question about the backlog is answered in chat from this output: the entries by subject, priority or feature, each with its date and place. He wants the page -> `/said:board backlog`. A bare `/said:backlog` -> say in one or two lines what the skill does, and stop.
 
-- `stamp-missing` and `id-missing` are warnings: a legacy entry is kept, and a file not yet migrated shows many `id-missing`, which is expected.
-- `id-malformed` and `id-duplicate` are errors.
-- `author-missing` (a line with no author) and `author-agent` (a line whose author is `~@agent`, last written by the engine's `move` or an in-process call) are warnings; `migrate` writes the missing authors. `author-malformed` and `author-duplicate` are errors.
-- Offer no fix the operator did not ask for; each fix is one of the operations below or a hand edit the operator makes.
+## The write call
 
-### add (a new entry)
+One call holds all that one message asks for: all of it is written, or nothing. Give it as one plain command, with the paths written out and the operations on standard input:
 
-`python3 $ENGINE --root ROOT add --section "<section>" [--topic "<topic>" [--subtopic "<subtopic>"]] --text "<words>" --today YYYY-MM-DD [--note "<note>"]... --asked "<the command's words>"`.
-The operator types the text right after `add`, then each note, split by `;` (`add <text>; <note>`); the section, topic and subtopic come after the notes or from asking. Relay the text and notes as typed; a command quoting them as `--text "..."` is refused.
-The engine appends one open entry, stamped today, at the end of the named section, topic or subtopic (a
-section that holds topics needs `--topic`, a topic that holds subtopics needs `--subtopic`), with at most two
-notes as its sub-bullets, `after:` and `wait:` notes not counted. It creates no section, topic or subtopic. `<section>`, `<topic>` and `<subtopic>`
-are titles as `--json` prints them (`backlog.sections`); ask for them when the operator did not name them.
-A `#word` in `--text` becomes a tag. `--text` and each `--note` are one line of at most
-300 characters, with no middle dot, stamp, priority token or id; words an entry already has are refused. The engine
-mints the entry's id (`@` and 13 digits, the clock in Unix milliseconds) at the end of the line text, after the author
-(rule 13). Both count in the 300, so `--text` holds 285 characters less the author word (and its space:
-272 for `~@jane-smith`). The
-`wrote ...` line names the new entry's `key` and `line`, ready for a move of its notes to an idea record.
+```bash
+python3 "${CLAUDE_SKILL_DIR}/../board/said_backlog.py" --root ROOT write --ops - --asked 'HIS WORDS' --basis ask <<'EOF'
+[{"op": "add", "section": "Product", "topic": "Reports", "text": "Weekly report by mail", "today": "YYYY-MM-DD", "notes": ["asked for by two clients"]},
+ {"op": "set-priority", "entry": 1, "letter": "B"}]
+EOF
+```
 
-### move (an entry's notes to an idea record)
+- **`--asked`** is a run of words from his latest message, word for word, enough to know it by and with no `'` in it; the whole message when it is short (`yes`). Of a typed command it is the words after `/said:backlog`. Of a pick it is the label he picked.
+- **`--basis`** is `ask` or `yes` (Contract 5).
+- **`entry`** is an entry's id from `--json`, its `key` when the id is empty, or the number of an earlier operation in the same list.
+- **`--plan`** added to the call shows what would be written; it writes nothing and uses no message.
+- **The operations** are `add`, `record`, `note`, `supersede`, `done`, `remove`, `promote`, `set-priority`, `move` and `migrate`. Read `references/operations.md` for the fields of each before the first call.
 
-The skill's move is the engine's `record` subcommand. Never run the engine's `move`: that reorders an entry
-within its section, topic or subtopic and is the board page's write.
+## Drafts
 
-`python3 $ENGINE --root ROOT record --key K --line N --kind idea|handover|bugfix --slug <slug> --asked "<the command's words>"`.
-The engine makes `backlog/<YYMMDD>-<kind>-<slug>/idea.md` from `backlog/template-idea.md`, carries the
-entry's notes word for word, and leaves the entry its first line plus one link sub-bullet. Ask for the kind
-when the operator did not name it; derive the slug from the entry's words (lowercase, `-` between words, a
-few words) and show it before running.
+Show the draft in this chat, in full, then stop and wait:
 
-### supersede
+1. Each entry on a line of its own: its words, its section, topic and subtopic, or `under "<the words of the entry above it>"`, in the quotes, when the call uses `after`, and `priority A` when it has one; under it each note as it would stand.
+2. For an idea document: its kind and slug, and the text of each part. For a change of an entry: its words, and what becomes of it; the engine reads a closing or a removal only in English or Russian, so say `done`, `cancelled` or `removed`, with its document when that goes too. For a missing backlog: that the file `backlog.md` is made.
+3. What was found on the subject (Contract 6), and for an ask from another session, who passed it on.
+4. The line that nothing is written yet, and a question for his yes.
 
-`python3 $ENGINE --root ROOT supersede --key K --line N --text "<new words>" --today YYYY-MM-DD --asked "<the command's words>"`.
-The entry's line is replaced in place: open, stamped today, the new words, then ` - supersedes [<old stamp>]`
-(or the old text quoted when it had no stamp), then the author and the entry's own id (one is minted only for a line that had none), so a cite of the id still resolves; its sub-bullets stay. A done entry is
-refused: it is ticked in place, never replaced.
-The operator types the entry's key or id, then `;`, then the new words, with no quotes (rule 11): `/said:backlog supersede @1790000000000 ; Oval widgets for PROJ-01`. Relay the words as typed.
+His yes covers that draft word for word: write it with `--basis yes`, in one call, and nothing he was not shown. He changes something in his answer -> write what he says when his answer holds the words, else show the new draft. A yes to a question that did not show the entry gets a draft first. With the question tool, the question or the option itself must show the entry, its place and its priority.
 
-### done (tick an entry)
+## Common asks
 
-`python3 $ENGINE --root ROOT done --key K --line N --asked "<the command's words>"`.
-The operator types the entry's key or id after `done` (`/said:backlog done @1790000000000`). The engine turns the entry's box to `[X]` and writes the operator's author (rule 13); every other byte of the line and its sub-bullets stay, and its key and id do not change. An entry already done, or promoted (its feature owns it), is refused. A hand-typed lowercase `[x]` reads as done and lint lists it as the error `state-lowercase`; tick the entry with this operation, or the operator writes `[X]`.
-
-### promote (a record to a feature, one confirm)
-
-1. Plan: `python3 $ENGINE --root ROOT promote --key K --line N --target-lane <TOKEN> --feature <FEAT-NN>`.
-   `<TOKEN>` is a lane token of the root's `SAID.lanes:` registry; `<FEAT-NN>` the feature id the operator
-   names, `<PREFIX>-<NN>` (for example `PROJ-01`); ask for either when it is missing. The
-   engine prints the plan (the record folder's move into the lane's working dir for the feature, the entry
-   going `[+]`, the new feature link, and, when the entry has a priority and the feature's spec exists, the
-   `**Priority:**` line the spec's head gets) and writes nothing. A spec that does not exist yet is not created; the
-   plan says so, and the priority is set from the features board once it exists.
-2. Show the plan and ask the operator to confirm it. This is the one confirm.
-3. On yes, run the same command with `--apply --asked "<the command's words>"`. One invocation writes in both roots (the backlog's and the
-   lane's). On no, stop; nothing was written.
-
-### set-priority
-
-`python3 $ENGINE --root ROOT set-priority --letter A|B|C|none --key K --line N --asked "<the command's words>"` for an entry line, or
-`--letter A|B|C|none --record <YYMMDD>-<kind>-<slug>` in place of `--key` and `--line` for a record head's `**Priority:**` line. `none`
-removes the token. The letter and the target come from the operator; ask when either is missing. Never
-pass `--lane`.
-
-### migrate (a former-grammar file to grammar v2, or the authors of a v2 file, one confirm)
-
-1. Ask which file: the workspace backlog (`backlog`), or one lane's todo file (`todo`, which also needs the lane token from the registry, or the file path). Never choose for the
-   operator, and never run it on any file the operator did not name.
-2. Plan: `python3 $ENGINE --root ROOT migrate backlog`, or `python3 $ENGINE --root ROOT migrate todo --lane <TOKEN>`
-   (`--file <absolute physical path>` names another file under the root). The engine prints each changed line and each removed line
-   (`-> (removed)`) and writes nothing; a long plan is capped at 40 rows with a last row counting what is not shown, and `--full` prints it all. The mapping:
-   - The backlog target maps the former top-level heads to sections (a lane token or a name the frontmatter
-     declares), numbered groups to topics, former stage words to `#word` tags, `[P1]` and `[P2]` to `[#A]` and
-     `[#B]`, and `[@YYMMDD]` to `[20YY-MM-DD]`, adds `format: todo-md/2` and drops the frontmatter `structure:` block.
-   - The todo target adds the frontmatter with that key, drops the todo format comment and rewrites stamps.
-   - Both targets keep an existing id, rewrite the former `@B` and `@T` letter forms bare, and give every other
-     entry line an id of the migration time, unique in its file.
-   - Both targets write the operator's author (rules 13 and 14) before the id of every entry line that has none; a line
-     with an author keeps it. On a file already at version 2 that is the whole plan; when every line has an author
-     the engine prints `nothing to migrate` and writes nothing.
-3. Show the plan and ask the operator to confirm it. This is the one confirm.
-4. On yes, run the same command with `--apply --asked "<the command's words>"`. On no, stop; nothing was written.
-5. A former-grammar file of the other kind, and any form the engine cannot map are refused with the
-   line named and the file unchanged. Show the refusal and stop; the fix is a hand edit by the operator, then a new plan.
-
-## Anti-patterns
-
-- Don't open `backlog.md` in an editor tool to make the change yourself: the engine is the one writer.
-- Don't guess a `--line` from a file read; the engine refuses a stale position, so read it from `--json`.
-- Don't run promote or migrate with `--apply` before the operator has seen the plan.
-- Don't route a todo line or todo edit here (except `migrate todo`); say it is refused and where it goes.
+- **Add:** `add`, in the place of Contract 8. The sources he names (a commit, a session, a report) go with it as a note or in the document.
+- **More than a line and two notes can hold.** An entry's words take at most 285 characters less the author word and its space, a note 300. Longer than that, never cut the text: a short title as the entry and an idea document (`record`) in the same call. Take the need, the findings, the proposal and the sources from the source itself, never from memory, and drop nothing for length. Attach a report he names.
+- **An entry that a feature lists, or an item or task that leaves a feature for the backlog:** one `add` with `feature` and `lane`, and `item` or `task` for what leaves. The engine writes both sides and their links. Show both as they stand, and the lines that were taken out. A draft of it names the feature and the lane, quotes every line that leaves, and says that it is taken out of the feature.
+- **Add to an entry:** `note`. The engine puts it into the entry's document when there is one.
+- **Reword:** `supersede`. **Finished:** `done`. **No longer wanted:** `done` with `reason` and `today`; the entry stays, ticked, with the reason under it.
+- **An entry an agent added without his word:** `remove`, when he says so. It stands alone in its call; show him the removed words the engine prints.
+- **A typed `move <entry>`, as the board page prints it,** asks for an idea document: write a `record`. The `move` operation only changes the order.
+- **Promote, or migrate a file:** run the call with `--plan`, show the whole plan and ask for his yes; on it run the same call without `--plan`, with `--basis yes`. Promote needs the lane, the feature id and an idea document: ask for the id or lane he did not name, and when the entry has no document put a `record` before it in the call and show that document too, as in `## Drafts` 2. Migrate only the file he names; plan it with `full: true`.
