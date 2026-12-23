@@ -1,6 +1,6 @@
 # The operations of the write call
 
-The fields of each operation in the `--ops` list. A field with `?` may be left out. `entry` is an entry's id, its `key` from `--json` when it has no id, or the number of an earlier operation of the same list. `today` is `YYYY-MM-DD`.
+The fields of each operation in the file of the `write` call, one JSON list. A field with `?` may be left out. What `entry` holds stands in `## The write call` of `SKILL.md`. `today` is `YYYY-MM-DD`.
 
 ## Fields
 
@@ -30,7 +30,7 @@ One line of plain words: no line break, middle dot, link, date stamp, priority t
 
 ## What a yes must have shown
 
-With `--basis yes` the engine compares the call with the text he saw just before his yes, and refuses what was not in it: the words of each entry and note, its place, its priority, the kind, slug and every part of a document, the name of an attached report, the lane and feature of a promotion or of an entry that names one, each line taken out of a feature's spec and that it leaves, that an entry is closed or removed and its document with it, the new position of a moved entry, the target and every line number of a migration, and `backlog.md` when the file is new.
+With `--basis yes` the engine compares the call with the text he saw just before his yes, and refuses what was not in it: the words of each entry and note, its place, its priority (`priority none` when it is taken away), the kind, slug and every part of a document, the name of an attached report, the lane and feature of a promotion or of an entry that names one, each line taken out of a feature's spec and that it leaves, that an entry is closed or removed and its document with it, the reason of a cancelled one, the new position of a moved entry, the target and every line number of a migration, and `backlog.md` when the file is new.
 
 ## Lint findings
 
