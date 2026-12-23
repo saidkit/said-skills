@@ -3167,6 +3167,9 @@ KEEP_WORDS, KEEP_STEMS = frozenset("keep keeps kept keeping leave leaves left st
 OUT_WORDS = REMOVE_WORDS | frozenset("out move moves moved moving take takes taking taken cancel cancels canceled cancelled".split())
 OUT_STEMS = REMOVE_STEMS + ("\u043f\u0435\u0440\u0435\u043d", "\u0432\u044b\u043d\u0435\u0441", "\u0432\u044b\u043d\u043e\u0441", "\u043e\u0442\u043c\u0435\u043d")
 NOT_WORDS = ("not", "t", "never", "no", "without", "\u043d\u0435", "\u0431\u0435\u0437")
+JOINT_WORDS = ("and", "or", "then", "\u0438", "\u0430", "\u0438\u043b\u0438")
+ALL_WORDS = frozenset("both all it this these they them below following entry entries \u043d\u0438\u0436\u0435 \u043e\u0431\u0430 \u043e\u0431\u0435 \u0432\u0441\u0435 \u0438\u0445 \u0435\u0433\u043e \u0435\u0451 \u0435\u0435 \u044d\u0442\u043e \u044d\u0442\u0438 \u044d\u0442\u0443 \u044d\u0442\u043e\u0442 \u0437\u0430\u043f\u0438\u0441\u044c \u0437\u0430\u043f\u0438\u0441\u0438".split())  # a sentence about the entries shown
+NOTE_STEMS = ("note", "\u0437\u0430\u043c\u0435\u0442")
 DOCUMENT_WORDS, DOCUMENT_STEMS = frozenset("document documents doc".split()), ("\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442",)
 QUOTES = (('"', '"'), ("`", "`"), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"))
 CLOSE_WORDS = frozenset("done close closes closed closing tick ticks ticked ticking complete completes completed completing finish finishes finished finishing "
@@ -3249,11 +3252,6 @@ def _says(text, whole, stems):
     return any(w in whole or w.startswith(stems) for w in words)
 
 
-def _closes(text):
-    """Whether a text says that something is closed: a ticked box or a whole word for it."""
-    return "[x]" in text.lower() or _says(text, CLOSE_WORDS, CLOSE_STEMS)
-
-
 def _run(words):
     """The end of a list of words that no sign breaks."""
     cut = max([i for i, w in enumerate(words) if not w[0].isalnum()], default=-1)
@@ -3270,6 +3268,19 @@ def _keeps(text):
 def _removes(text):
     """Whether a part of a text says that something is removed, and nothing else of it."""
     return any(x.lower() in REMOVE_WORDS or x.lower().startswith(REMOVE_STEMS) for x in text[0]) and not _keeps(text)
+
+
+def _closes(words, last=False):
+    """What a part of a text, the atoms of it, says of an entry: True, a word for a close; False, it stays or a `not`
+    stands close before the word; None, neither. The first of them decides, `cancelled, it stays in the file` closes; with
+    `last`, the last one: `keep the notes and close` leads what closes."""
+    a = [x.lower() for x in words]
+    for i, x in list(enumerate(a))[::-1 if last else 1]:
+        if x in KEEP_WORDS or x.startswith(KEEP_STEMS):
+            return False
+        if x in CLOSE_WORDS or x.startswith(CLOSE_STEMS):
+            return not any(w in NOT_WORDS for w in _run(a[max(0, i - 3):i]))
+    return None
 
 
 def _stays(text):
@@ -3375,6 +3386,70 @@ def _tied(shown, names, others, wanted, other):
     return wanted(whole) and not other(whole)
 
 
+def _shown_closed(shown, names, others):
+    """Whether the shown text says of the entry `names` that it is closed. A sentence that names it decides first, by the
+    words that lead it or follow it, entries joined by `and` or a comma being one; then a line under it; then the heading
+    over it; then a question, a sentence with `both`, `it` or `the entry`, or a line after it that is short or opens with the word. `others`: the names of the other entries."""
+    wants = sorted([(_atoms(n)[0], "\0") for n in names] + [(_atoms(n)[0], "\1") for n in others], key=lambda w: -len(w[0]))
+    own = head = lead = wide = at = None
+    used = seen = False
+    for line, indent, item, heading in _rows(shown):
+        body, box = _unlisted(line)[0], None
+        if body[:3].lower() in ("[x]", "[ ]"):
+            body, box = body[3:], body[1:2] != " "
+        a = _atoms(body.replace("[X]", "done").replace("[x]", "done"))[0]
+        low = [x.lower() for x in a]
+        for want, mark in wants:
+            n, want = len(want), [x.lower() for x in want]
+            for i in range(len(a) - n + 1) if n else ():
+                if low[i:i + n] == want:
+                    a[i:i + n] = low[i:i + n] = [mark] * n
+        if not a:
+            continue
+        if not {"\0", "\1"} & set(a):
+            if heading or a[-1:] == [":"] or not seen and len(a) <= 2 and a[-1][0].isalnum() or body[:2] == "**" == body.rstrip()[-2:]:
+                says = _closes(a)
+                if says is not None or used:
+                    lead, used = says, False
+                at = None
+                continue
+            if box is not None or low[:1] and low[0].startswith(NOTE_STEMS):
+                continue
+        elif "\0" in a:
+            at, head = indent, lead
+            own = True if box else own
+        else:
+            at = None if at is not None and indent <= at else at
+        used = used or "\0" in a or "\1" in a
+        ends = [i for i, x in enumerate(a) if x in (".", "?", "!", ";")]
+        for x, y in zip([0] + [i + 1 for i in ends], ends + [len(a)]):
+            part, sign = a[x:y], a[y:y + 1]
+            runs = []  # [first, last + 1, whether the entry is in it] of the entries, the joined ones as one
+            for i, w in enumerate(part):
+                if w in ("\0", "\1"):
+                    gap = part[runs[-1][1]:i] if runs else [":"]
+                    if all(g in (",", "/", "&", "(", ")") or g.lower() in JOINT_WORDS + ("also", "plus", "as", "well", "the", "entry", "\u0437\u0430\u043f\u0438\u0441\u044c") for g in gap):
+                        runs[-1][1:] = [i + 1, runs[-1][2] or w == "\0"]
+                    else:
+                        runs.append([i, i + 1, w == "\0"])
+            joint = lambda i, j, none: max([k for k in range(i, j) if not part[k][0].isalnum() or part[k].lower() in JOINT_WORDS], default=none)
+            for k, (first, last, mine) in enumerate(runs):
+                if mine:
+                    says = _closes(part[joint(runs[k - 1][1], first, first) if k else 0:first], last=True)
+                    if says is None:
+                        says = _closes(part[last:joint(last, runs[k + 1][0], last) if k + 1 < len(runs) else len(part)])
+                    own = own if says is None else says
+            seen = seen or "\0" in part
+            says = None if runs else _closes(part)
+            if says is None:
+                continue
+            if at is not None and indent > at:
+                own = says if own is None else own
+            elif sign == ["?"] or ALL_WORDS & {w.lower() for w in part} or seen and (sum(w[0].isalnum() for w in part) <= 3 or _closes(part[:1]) is not None):
+                wide = says
+    return bool(next((x for x in (own, head, wide) if x is not None), None))
+
+
 def _position(text, names, to):
     """Whether a text gives the place `to` in an order: `to 2`, `position 2`, `2nd`, or the entry as item 2 of a list."""
     for line in text.split("\n"):
@@ -3442,8 +3517,10 @@ def _unshown(root, writes, shown, said):
         if o["op"] == "move" and not (_position(shown, names, o["to"]) or _position(said, names, o["to"]) if "to" in o
                                       else named(o["before"]) or any(has(e["text"]) for e in _open_list(root, o.get("lane"))[2] if o["before"] in (e["key"], e["id"]))):
             return "the new position of `%s`" % names[0]
-        if o["op"] == "done" and not (_closes(shown) or _closes(said)):
-            return "that `%s` is closed" % names[0]
+        if o["op"] == "done" and not _closes(his[0]):
+            rest = [x for e in _open_list(root, o.get("lane"))[2] for x in (e["text"], e["id"]) if x and x not in names]
+            if not _shown_closed(shown.replace(o.get("reason") or "\0", ""), names, rest):
+                return "that `%s` is closed" % names[0]
         if o["op"] == "remove":
             if not _removes(his) and not _tied(shown, names, others, _removes, _keeps):
                 return "that `%s` is removed" % names[0]
