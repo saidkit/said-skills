@@ -2647,6 +2647,7 @@ def _fold(text):
 
 OWN_COMMAND = "/said:backlog"  # this skill's own slash command: its words are a message
 SENT_BY_HAND = ("typed", "queued")  # labels of a person's prompt; none is needed
+HOST_KEY, HOST_KEY_SINCE = "turnAttributionKey", (2, 1, 319)  # on what a host itself sends, and the first version seen to store it
 PASTE = "<pasted_content"
 CITATIONS, CITATIONS_END = "<assistant_citations>", "</assistant_citations>"
 NOTE, NOTE_END = "<system-reminder>", "</system-reminder>"
@@ -2757,6 +2758,21 @@ def by_script(rec):
     return entry.startswith("sdk") if isinstance(entry, str) and entry else rec.get("promptSource") == "sdk"
 
 
+def lacks_host_key(rec):
+    """True for a prompt sent through the SDK under a host's entry point without the key a host's own messages carry: a
+    program started inside a host session inherits that entry point. A record of an older version, or of none, says nothing."""
+    entry = rec.get("entrypoint")
+    if rec.get("type") != "user" or rec.get("promptSource") != "sdk" or not (isinstance(entry, str) and entry) or by_script(rec) or rec.get(HOST_KEY):
+        return False
+    version = str(rec.get("version") or "").split("-")[0].split(".")
+    return all(x.isascii() and x.isdigit() for x in version) and tuple(int(x) for x in version) >= HOST_KEY_SINCE
+
+
+def copied(rec):
+    """True for a row a fork of the session copied: the copy loses the key, so whose it was stands in the original only."""
+    return lacks_host_key(rec) and isinstance(rec.get("forkedFrom"), dict)
+
+
 def names_an_agent(text):
     """True when a message opens with a host's line: a bracket that says an agent sent it, not the user."""
     line = text.lstrip().split("\n", 1)[0].lower()
@@ -2839,7 +2855,7 @@ def not_his(rec, text, queued):
             or queued and held.get("commandMode") != "prompt":
         return "text the tool added"
     by_hand = kind == "human" and rec.get("promptSource") in SENT_BY_HAND
-    if by_script(rec) and not by_hand:
+    if (by_script(rec) or lacks_host_key(rec) and not copied(rec)) and not by_hand:
         return "a prompt a script sent"
     bare = outside_pastes(text)
     if names_an_agent(bare):
@@ -2884,12 +2900,16 @@ def message_ids(rec):
 def session_messages(rows):
     """[{ids, at, row, text, why}] of a session's rows in order, one item a message: a queued message and the row the
     host stored for it again are one."""
-    out, queued = [], []
+    out, queued, script = [], [], False
     for i, rec in enumerate(rows):
         text, why = read_message(rec) if isinstance(rec, dict) else (None, None)
         if text is None:
             continue
         q = queued_message(rec)
+        if rec.get("promptSource") == "sdk" and why in (None, "a prompt a script sent"):
+            script = lacks_host_key(rec) and not copied(rec)
+        if q and script:  # a queued row never has the key: it is of whoever sent the prompt before it
+            why = why or "a prompt a script sent"
         at = (q or {}).get("timestamp") or rec.get("timestamp") or ""
         m = {"ids": message_ids(rec), "at": at, "row": i, "text": text, "why": why}
         twin = None if q else next((x for x in queued if set(x["ids"]) & set(m["ids"]) or at and (x["at"], x["text"]) == (at, text)), None)
@@ -3254,8 +3274,8 @@ def _session(rows):
     out.sort(key=lambda m: m["row"])
     now = True
     for m in reversed(out):
-        m["citable"] = now and not m["why"]
-        if m["citable"] and not _sent_while_working(m, rows):
+        m["citable"] = now and not m["why"] and not copied(rows[m["row"]])
+        if now and not m["why"] and not _sent_while_working(m, rows):  # a copy is not cited, and still displaces what is older
             now = False
     return out
 
