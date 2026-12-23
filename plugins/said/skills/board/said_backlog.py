@@ -26,14 +26,23 @@ bounded plain text. Roots are made absolute before anything derives from them.
 """
 import argparse
 from collections import Counter
+import contextlib
 import datetime
+import errno
+import functools
 import glob
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
+
+try:
+    import fcntl
+except ImportError:  # no flock here: one process at a time only
+    fcntl = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import said_status  # noqa: E402  the registry and lane-block readers live in the analyzer
@@ -49,9 +58,280 @@ STAGES = ("Entry", "Record", "Promoted")
 RECORD_KINDS = ("idea", "handover", "bugfix")
 
 
+class Refused(Exception):
+    """A write that must not happen; the message says why. Nothing was written."""
+
+
+class Stands(Exception):
+    """A write that failed and could not be taken back whole; the message names what is still on disk."""
+
+
+# ---------------------------------------------------------------- one step on the disk
+#
+# A writer runs inside a step. What it writes, makes or moves is held in memory, and the reads below see it there; the
+# disk is touched only once every check has passed. Each file is then compared with what was read, and a part that
+# fails takes back the parts before it.
+
+DIR = object()  # a folder held by a step
+LOCK_WAIT = 10  # seconds a write waits for the one before it
+_LOCAL = threading.local()
+_THREADS = threading.Lock()
+
+
+def _step():
+    return getattr(_LOCAL, "step", None)
+
+
+def _own_place(path):
+    """The physical path of `path` itself: its folder resolved, a link in the last place left as it is."""
+    head, name = os.path.split(os.path.abspath(path))
+    return os.path.join(os.path.realpath(head), name)
+
+
+def _under(path, top):
+    return path == top or path.startswith(top.rstrip(os.sep) + os.sep)
+
+
+def _on_disk(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return None
+
+
+def _put(path, data, new, mode=None):
+    """Write `data` at `path` through a temp file beside it: a new file is never put over another, an old one keeps its mode."""
+    if not new:
+        mode = os.stat(path).st_mode & 0o7777
+    tmp = os.path.join(os.path.dirname(path), ".writing-%d-%d" % (os.getpid(), time.time_ns()))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if mode is not None:
+            os.chmod(tmp, mode)
+        if new and os.path.lexists(path):
+            raise Refused("%s was made by someone else meanwhile" % os.path.basename(path))
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+class _Step(object):
+    def __init__(self):
+        self.read = {}   # physical path -> its bytes when first read
+        self.held = {}   # path -> bytes, DIR, or None for one taken away
+        self.moves = []  # (from, to), in order
+        self.todo = []   # what to do on disk: ["write", path, bytes, bytes before or None], ["mkdir", path], ["move", from, to]
+
+    def look(self, path):
+        """What stands at `path` for this step: (what it holds, None), or (None, the path on disk to ask)."""
+        path = os.path.realpath(path)
+        if path in self.held:
+            return self.held[path], None
+        for src, dst in reversed(self.moves):
+            if _under(path, dst):
+                path = src + path[len(dst):]
+            elif _under(path, src):
+                return None, None
+        return None, path
+
+    def bytes(self, path):
+        held, disk = self.look(path)
+        if disk is not None:
+            if disk not in self.read:
+                with open(disk, "rb") as fh:
+                    self.read[disk] = fh.read()
+            return self.read[disk]
+        if held is None or held is DIR:
+            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path)
+        return held
+
+    def write(self, path, data):
+        path = os.path.realpath(path)
+        held, disk = self.look(path)
+        if disk is not None and os.path.lexists(disk):
+            if not os.access(disk, os.W_OK):
+                raise Refused("%s is read-only; a write never replaces a file it may not write" % os.path.basename(path))
+            before = self.bytes(path)
+        else:
+            before = held
+        for i in range(len(self.todo) - 1, -1, -1):  # a second write of a file replaces the first, unless a move stands between
+            t = self.todo[i]
+            if t[0] == "move" and (_under(path, t[1]) or _under(path, t[2])):
+                break
+            if t[0] == "write" and t[1] == path:
+                before = t[3]
+                del self.todo[i]
+                break
+        self.held[path] = data
+        self.todo.append(["write", path, data, before])
+
+    def makedirs(self, path):
+        new, probe = [], os.path.realpath(path)
+        while not _lexists(probe):
+            new.append(probe)
+            probe = os.path.dirname(probe)
+        for d in reversed(new):
+            self.held[d] = DIR
+            self.todo.append(["mkdir", d])
+
+    def move(self, src, dst):
+        src, dst = _own_place(src), _own_place(dst)
+        self.held = {(dst + p[len(src):] if _under(p, src) else p): v for p, v in self.held.items()}
+        self.moves.append((src, dst))
+        self.todo.append(["move", src, dst])
+
+    def commit(self, root):
+        """Do it all on disk, or nothing: a part that fails takes back the parts before it."""
+        for t in self.todo:
+            if t[0] == "write" and t[3] is not None and os.path.exists(t[1]):
+                self._same(t[1], t[3], root)
+        back = []
+        try:
+            for t in self.todo:
+                self._do(t, back, root)
+        except BaseException as e:
+            left = []
+            for what, undo in reversed(back):
+                try:
+                    undo()
+                except (OSError, Refused):
+                    left.append(what)
+            if left:
+                raise Stands("the write failed (%s) and could not be taken back whole; still on disk: %s"
+                             % (clean(str(e) or type(e).__name__, 120), ", ".join(left)))
+            raise
+
+    @staticmethod
+    def _same(path, data, root):
+        if _on_disk(path) != data:
+            raise Refused("stale: %s changed since it was read; nothing was written" % rel(path, root))
+
+    def _do(self, t, back, root):
+        name = rel(t[-1] if t[0] == "move" else t[1], root)
+        if t[0] == "mkdir":
+            os.mkdir(t[1])
+            back.append(("the folder " + name, lambda: os.rmdir(t[1])))
+        elif t[0] == "move":
+            if os.path.lexists(t[2]):
+                raise Refused("the destination %s exists" % name)
+            os.rename(t[1], t[2])
+            back.append(("the folder %s (from %s)" % (name, rel(t[1], root)), lambda: os.rename(t[2], t[1])))
+        else:
+            _, path, data, before = t
+            self._same(path, before, root)
+            _put(path, data, before is None)
+
+            def undo():
+                self._same(path, data, root)  # a change made on top of ours is not lost
+                if before is None:
+                    os.unlink(path)
+                else:
+                    _put(path, before, False)
+            back.append((name, undo))
+
+
+def _bytes(path):
+    step = _step()
+    if step:
+        return step.bytes(path)
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def _asks(on_disk):
+    def ask(path):
+        step = _step()
+        if step:
+            if on_disk is os.path.lexists and os.path.islink(path) and _own_place(path) not in step.held:
+                return True  # a link stands there, wherever it points
+            held, path = step.look(path)
+            if path is None:
+                return held is DIR if on_disk is os.path.isdir else held is not None and (on_disk is not os.path.isfile or held is not DIR)
+        return on_disk(path)
+    return ask
+
+
+_isfile, _isdir, _exists, _lexists = (_asks(f) for f in (os.path.isfile, os.path.isdir, os.path.exists, os.path.lexists))
+
+
+def _listdir(path):
+    step = _step()
+    if not step:
+        return os.listdir(path)
+    top = os.path.realpath(path)
+    held, disk = step.look(top)
+    if disk is None and held is not DIR:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path)
+    names = set(os.listdir(disk)) if disk else set()
+    names |= {os.path.basename(p) for p in list(step.held) + [dst for _, dst in step.moves] if os.path.dirname(p) == top}
+    return [n for n in names if _lexists(os.path.join(top, n))]
+
+
+@contextlib.contextmanager
+def _lock(folder):
+    """One write at a time on a workspace, over every process: its folder itself is locked, so no file is left
+    behind, and the system frees it when the process ends in any way."""
+    if fcntl is None:
+        with _THREADS:
+            yield
+        return
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        end = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    raise Refused("another write on this workspace is still running; run the same command again")
+                time.sleep(0.02)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _writer(extra=0):
+    """A writer `fn(root, ...)` that returns (ok, message) and `extra` more: run in one locked step, a refusal turned into
+    (False, "refused: ...") and None for the rest. Called inside another writer's step it only adds to that step."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def run(root, *a, **kw):
+            if _step():
+                return fn(root, *a, **kw)
+            none = (None,) * extra
+            try:
+                root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
+                with _lock(_store_folders(root)[-1]):  # the topmost root of the repo: a backlog below it takes the same lock
+                    _LOCAL.step = step = _Step()
+                    try:
+                        out = fn(root, *a, **kw)
+                        if not kw.get("plan"):
+                            step.commit(root)
+                        return out
+                    finally:
+                        _LOCAL.step = None
+            except Refused as e:
+                return (False, "refused: %s" % e) + none
+            except Stands as e:
+                return (False, str(e)) + none
+            except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+                return (False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)) + none
+        return run
+    return deco
+
+
 def read_lines(path):
-    with open(path, encoding="utf-8-sig", errors="replace") as fh:
-        return fh.read().split("\n")
+    return _bytes(path).decode("utf-8-sig", "replace").replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
 def rel(path, root):
@@ -125,18 +405,18 @@ class _Ctx(object):
     def exists(self, target):
         """Whether a relative link target exists; a promoted feature link also when the feature's working dir does."""
         tpath = self.path(target)
-        if os.path.exists(tpath):
+        if _exists(tpath):
             return True
         parts = target.replace("\\", "/").split("/")
         ident = todo_md.feature_head(parts[-1]) if "features" in parts and parts[-1].endswith(".md") else ""
         lane_root = os.path.normpath(os.path.join(os.path.dirname(tpath), "..", ".."))
-        return bool(ident) and os.path.isdir(os.path.join(lane_root, "docs", "working", ident))
+        return bool(ident) and _isdir(os.path.join(lane_root, "docs", "working", ident))
 
 
 def read_backlog(root, docs_root, findings, path=None, lines=None):
     """The backlog at `path` (default: the root's), read from `lines` when given (a rewrite checked before it is written)."""
     path = path or os.path.join(root, docs_root, "backlog.md")
-    out = {"path": rel(path, root), "exists": os.path.isfile(path), "targets": {}, "sections": [], "entries": [], "records": []}
+    out = {"path": rel(path, root), "exists": _isfile(path), "targets": {}, "sections": [], "entries": [], "records": []}
     if not out["exists"]:
         return out
     ctx = _Ctx(findings, out["path"], {token for token, _ in lane_rows(root)}, os.path.dirname(path), root)
@@ -156,17 +436,17 @@ def read_backlog(root, docs_root, findings, path=None, lines=None):
 def read_records(root, docs_root, findings):
     bdir = os.path.join(root, docs_root, "backlog")
     records = []
-    if not os.path.isdir(bdir):
+    if not _isdir(bdir):
         return records
-    for d in sorted(os.listdir(bdir)):
+    for d in sorted(_listdir(bdir)):
         p = os.path.join(bdir, d)
-        if not os.path.isdir(p) or d.startswith("."):
+        if not _isdir(p) or d.startswith("."):
             continue
         fm = todo_md.record_folder(d)
         if not fm:
             continue  # a folder outside the record grammar (a generator, a map) is not a record
         rec = {"folder": clean(d, 200), "path": clean(rel(os.path.join(p, "idea.md"), root), 300), "stamp": fm[0], "date": stamp_date(fm[0]),
-               "kind": clean(fm[1], 40), "slug": clean(fm[2], 160), "exists": os.path.isfile(os.path.join(p, "idea.md")),
+               "kind": clean(fm[1], 40), "slug": clean(fm[2], 160), "exists": _isfile(os.path.join(p, "idea.md")),
                "title": "", "status": "", "status_class": "unrecorded", "priority": "", "priority_line": None,
                "resolution": "", "feature_line": "", "feature": None, "trail": []}
         known = rec["kind"] in RECORD_KINDS
@@ -240,7 +520,7 @@ def entry_trail(e, rec, root):
         for kind, path in (("scope", os.path.join(docs, "working", fid, "scope.md")),
                            ("spec", os.path.join(docs, "features", fid + ".md")),
                            ("tasks", os.path.join(docs, "features", fid + ".tasks.md"))):
-            trail.append({"kind": kind, "path": rel(path, root), "exists": os.path.isfile(path)})
+            trail.append({"kind": kind, "path": rel(path, root), "exists": _isfile(path)})
     return trail
 
 
@@ -249,7 +529,7 @@ def entry_trail(e, rec, root):
 def read_lane_todo(token, lane_root, root, findings):
     docs_root = docs_root_of(lane_root)
     path = os.path.join(lane_root, docs_root, "todo.md")
-    out = {"lane": token, "root": rel(lane_root, root), "path": rel(path, root), "exists": os.path.isfile(path),
+    out = {"lane": token, "root": rel(lane_root, root), "path": rel(path, root), "exists": _isfile(path),
            "sections": [], "entries": []}
     if not out["exists"]:
         return out
@@ -270,7 +550,7 @@ def known_features(rows):
         docs = os.path.join(lane_root, docs_root_of(lane_root))
         for sub, tail in (("features", ".md"), ("working", "")):
             try:
-                names = os.listdir(os.path.join(docs, sub))
+                names = _listdir(os.path.join(docs, sub))
             except OSError:
                 continue
             ids.update(n[:len(n) - len(tail)] for n in names if n.endswith(tail) and todo_md.is_feature_id(n[:len(n) - len(tail)]))
@@ -511,13 +791,6 @@ def render_todo_text(view):
 # the lane root) it was read from. Every argument is treated as untrusted: an odd value is a refusal,
 # never an exception.
 
-import tempfile  # noqa: E402  (the writers' temp file)
-
-
-class Refused(Exception):
-    """A write that must not happen; the message says why."""
-
-
 def _text(value, what, cap=200):
     if not isinstance(value, str):
         raise Refused("%s must be text" % what)
@@ -534,8 +807,7 @@ def _int(value, what):
 
 
 def _read_raw(path):
-    with open(path, "rb") as fh:
-        text = fh.read().decode("utf-8", "surrogateescape")
+    text = _bytes(path).decode("utf-8", "surrogateescape")
     bom = text.startswith("\ufeff")
     return bom, (text[1:] if bom else text).split("\n")
 
@@ -559,25 +831,8 @@ def _apply_eol(lines, cr, terminated):
 
 
 def _write_raw(path, bom, lines):
-    """Replace `path` (a real file) with `lines`, through a fresh temp file beside it; mode kept."""
-    if not os.access(path, os.W_OK):
-        raise Refused("%s is read-only; a write never replaces a file it may not write" % os.path.basename(path))
-    data = (("\ufeff" if bom else "") + "\n".join(lines)).encode("utf-8", "surrogateescape")
-    mode = os.stat(path).st_mode & 0o7777
-    fd, tmp = tempfile.mkstemp(prefix=".writing-", dir=os.path.dirname(path))
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    """`path` holds `lines` from here on in this step."""
+    _step().write(path, (("\ufeff" if bom else "") + "\n".join(lines)).encode("utf-8", "surrogateescape"))
 
 
 def _docs_home(lane):
@@ -603,48 +858,61 @@ def _check_letter(letter):
     return letter
 
 
-def _locate(root, key, line, lane):
-    """The reader's view of the file holding `key` at `line`: (real file path, key prefix, entries,
-    top-level containers, the entry)."""
-    key = _text(key, "the key", 80)
-    line = _int(line, "the line")
+def _open_list(root, lane):
+    """The reader's view of the backlog, or of `lane`'s todo list: (real file path, key prefix, entries, top-level containers)."""
+    containers = []
     if lane is None:
-        if not key.startswith("backlog:"):
-            raise Refused("`%s` is not a backlog key; a todo key needs --lane <token>" % key)
         bl = read_backlog(root, docs_root_of(root), Findings())  # a backlog write reads no todo file
         if not bl["exists"]:
             raise Refused("no backlog file at %s" % bl["path"])
-        containers = []
         for sec in bl["sections"]:
             containers.append(("section `%s`" % sec["title"], sec["entries"]))
             for tp in sec["topics"]:
                 containers.append(("topic `%s` of section `%s`" % (tp["title"], sec["title"]), tp["entries"]))
                 for u in tp["subtopics"]:
                     containers.append(("subtopic `%s` of topic `%s`" % (u["title"], tp["title"]), u["entries"]))
-        path, entries, prefix = _inside(os.path.join(root, bl["path"]), _docs_home(root)), bl["entries"], "backlog"
-    else:
-        data = read_all(root)
-        lane = _text(lane, "the lane token", 40)
-        t = next((t for t in data["todo"] if t["lane"] == lane), None)
-        if t is None:
-            raise Refused("no lane `%s` in the registry" % lane)
-        if not t["exists"]:
-            raise Refused("lane `%s` has no todo file (%s)" % (lane, t["path"]))
-        if not key.startswith("todo-%s:" % lane):
-            raise Refused("`%s` is not a key of lane `%s`" % (key, lane))
-        containers = []
-        for sec in t["sections"]:
-            containers.append(("section `%s`" % sec["title"], sec["entries"]))
-            for sub in sec["subsections"]:
-                containers.append(("sub-section `%s` of section `%s`" % (sub["title"], sec["title"]), sub["entries"]))
-        lane_root = os.path.realpath(os.path.join(root, t["root"]))
-        path, entries, prefix = _inside(os.path.join(root, t["path"]), _docs_home(lane_root)), t["entries"], "todo-" + lane
-    at = next((e for e in entries if e["line"] == line), None)
-    if at is None or at["key"] != key:
-        now = next((e["line"] for e in entries if e["key"] == key), None)
-        where = ("it is now at line %d" % now) if now else "it is not in the file"
-        raise Refused("stale position: line %d does not hold the entry `%s` (%s)" % (line, key, where))
-    return path, prefix, entries, containers, at
+        return _inside(os.path.join(root, bl["path"]), _docs_home(root)), "backlog", bl["entries"], containers
+    data = read_all(root)
+    lane = _text(lane, "the lane token", 40)
+    t = next((t for t in data["todo"] if t["lane"] == lane), None)
+    if t is None:
+        raise Refused("no lane `%s` in the registry" % lane)
+    if not t["exists"]:
+        raise Refused("lane `%s` has no todo file (%s)" % (lane, t["path"]))
+    for sec in t["sections"]:
+        containers.append(("section `%s`" % sec["title"], sec["entries"]))
+        for sub in sec["subsections"]:
+            containers.append(("sub-section `%s` of section `%s`" % (sub["title"], sec["title"]), sub["entries"]))
+    lane_root = os.path.realpath(os.path.join(root, t["root"]))
+    return _inside(os.path.join(root, t["path"]), _docs_home(lane_root)), "todo-" + lane, t["entries"], containers
+
+
+def _pick(entries, who, line=None):
+    """The entry `who` names, its id or its key, at `line` when one is given."""
+    who = _text(who, "the entry", 80)
+    same = [e for e in entries if who and who in (e["key"], e["id"])]
+    if line is not None:
+        line = _int(line, "the line")
+        at = next((e for e in same if e["line"] == line), None)
+        if at is None:
+            where = ("it is now at line %d" % same[0]["line"]) if same else "it is not in the file"
+            raise Refused("stale position: line %d does not hold the entry `%s` (%s)" % (line, who, where))
+        return at
+    if len(same) != 1:
+        raise Refused("no entry `%s` in the file" % who if not same else "`%s` names %d entries; give the line too" % (who, len(same)))
+    return same[0]
+
+
+def _locate(root, key, line, lane):
+    """`_open_list` and the entry `key` at `line` in it."""
+    key = _text(key, "the key", 80)
+    line = _int(line, "the line")
+    if lane is None and not key.startswith("backlog:"):
+        raise Refused("`%s` is not a backlog key; a todo key needs its lane" % key)
+    path, prefix, entries, containers = _open_list(root, lane)
+    if not key.startswith(prefix + ":"):
+        raise Refused("`%s` is not a key of lane `%s`" % (key, lane))
+    return path, prefix, entries, containers, _pick(entries, key, line)
 
 
 def _verify_raw(lines, prefix, key, line):
@@ -760,36 +1028,31 @@ def _new_codes(before, after):
     return {c: n for c, n in added.items() if c not in OWN_CODES}
 
 
+@_writer()
 def set_priority(root, letter, key=None, line=None, lane=None, record=None, author=AGENT):
     """Write, replace or remove (`none`) the priority token of one entry line (`key` + `line`, with
     `lane` for a todo line) or of one record head (`record`, the folder name). (ok, message)."""
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        letter = _check_letter(letter)
-        if record is not None:
-            return True, _set_record_priority(root, _text(record, "the record folder"), letter)
-        if key is None or line is None:
-            raise Refused("name the target: --key and --line (with --lane for a todo line), or --record")
-        path, prefix, entries, containers, at = _locate(root, key, line, lane)
-        bom, lines = _read_raw(path)
-        _verify_raw(lines, prefix, at["key"], at["line"])
-        new = _token_line(lines[at["line"] - 1], letter)
-        if new == lines[at["line"] - 1]:
-            return True, "same %s:%d already %s" % (rel(path, root), at["line"], letter or "none")
-        lines[at["line"] - 1] = _authored(new, author)
-        _write_raw(path, bom, lines)
-        return True, "wrote %s:%d priority %s -> %s" % (rel(path, root), at["line"], at["priority"] or "none", letter or "none")
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
+    letter = _check_letter(letter)
+    if record is not None:
+        return True, _set_record_priority(root, _text(record, "the record folder"), letter)
+    if key is None or line is None:
+        raise Refused("name the entry, or the record folder")
+    path, prefix, entries, containers, at = _locate(root, key, line, lane)
+    bom, lines = _read_raw(path)
+    _verify_raw(lines, prefix, at["key"], at["line"])
+    new = _token_line(lines[at["line"] - 1], letter)
+    if new == lines[at["line"] - 1]:
+        return True, "same %s:%d already %s" % (rel(path, root), at["line"], letter or "none")
+    lines[at["line"] - 1] = _authored(new, author)
+    _write_raw(path, bom, lines)
+    return True, "wrote %s:%d priority %s -> %s" % (rel(path, root), at["line"], at["priority"] or "none", letter or "none")
 
 
 def _set_record_priority(root, folder, letter):
     if not todo_md.record_folder(folder) or "/" in folder or "\\" in folder or folder in (".", ".."):
         raise Refused("`%s` is not a record folder name (<YYMMDD>-<kind>-<slug>)" % folder)
     path = os.path.join(root, docs_root_of(root), "backlog", folder, "idea.md")
-    if not os.path.isfile(path):
+    if not _isfile(path):
         raise Refused("no record %s" % rel(path, root))
     path = _inside(path, _docs_home(root))
     bom, lines = _read_raw(path)
@@ -860,91 +1123,81 @@ def _spec_in(spec, lane_root):
         return _inside(spec, _docs_home(lane_root))
 
 
-def set_feature_priority(spec, lane_root, letter):
+@_writer()
+def set_feature_priority(root, spec, lane_root, letter):
     """Write, replace or remove (`none`) the `**Priority:**` line on the head of one feature spec, a file inside
-    `lane_root`; a trailing id token on that line stays. (ok, message)."""
-    try:
-        letter = _check_letter(letter)
-        lane_root = os.path.realpath(os.path.abspath(lane_root))
-        path = _spec_in(_text(spec, "the spec path", 1000), lane_root)
-        if not os.path.isfile(path):
-            raise Refused("no spec at %s" % rel(path, lane_root))
-        bom, lines = _read_raw(path)
-        now = said_status.head_priority(lines)[0]
-        cr, terminated = _eol(lines)
-        new = _spec_head_lines(lines, letter, cr)
-        if new == lines:
-            return True, "same %s already %s" % (rel(path, lane_root), letter or "none")
-        _write_raw(path, bom, _apply_eol(new, cr, terminated))
-        return True, "wrote %s priority %s -> %s" % (rel(path, lane_root), now or "none", letter or "none")
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
+    `lane_root`; a trailing id token on that line stays. `root` is the workspace. (ok, message)."""
+    letter = _check_letter(letter)
+    lane_root = os.path.realpath(os.path.abspath(lane_root))
+    path = _spec_in(_text(spec, "the spec path", 1000), lane_root)
+    if not _isfile(path):
+        raise Refused("no spec at %s" % rel(path, lane_root))
+    bom, lines = _read_raw(path)
+    now = said_status.head_priority(lines)[0]
+    cr, terminated = _eol(lines)
+    new = _spec_head_lines(lines, letter, cr)
+    if new == lines:
+        return True, "same %s already %s" % (rel(path, lane_root), letter or "none")
+    _write_raw(path, bom, _apply_eol(new, cr, terminated))
+    return True, "wrote %s priority %s -> %s" % (rel(path, lane_root), now or "none", letter or "none")
 
 
+@_writer()
 def move_entry(root, key, line, lane=None, to=None, before=None, author=AGENT):
     """Move the entry `key` at `line` (with `lane` for a todo entry) to position `to` (1-based) among
     the top-level entries of its own section, topic or subtopic, or ahead of the entry `before` (a key in the
     same container); the entry's sub-bullets and nested boxes travel with it. (ok, message)."""
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        if (to is None) == (before is None):
-            raise Refused("name the destination: --to <position> or --before <key>, one of them")
-        path, prefix, entries, containers, at = _locate(root, key, line, lane)
-        if at.get("parent"):
-            raise Refused("`%s` is a nested box; move its top-level entry" % at["key"])
-        name, top = _container_of(containers, at)
-        if name is None:
-            raise Refused("the entry sits in no section")
-        top = sorted(top, key=lambda e: e["line"])
-        others = [e for e in top if e["line"] != at["line"]]
-        if before is not None:
-            before = _text(before, "the key to move before", 80)
-            target = next((e for e in top if e["key"] == before), None)
-            if target is None:
-                if any(e["key"] == before for e in entries):
-                    raise Refused("`%s` is outside the entry's %s; an entry moves within its own section, topic or subtopic" % (before, name))
-                raise Refused("no entry `%s` to move before" % before)
-            if target["line"] == at["line"]:
-                return True, "same %s:%d already there" % (rel(path, root), at["line"])
-            to = next(i + 1 for i, e in enumerate(others) if e["line"] == target["line"])
-        to = _int(to, "the position")
-        if to < 1 or to > len(top):
-            raise Refused("position %d is outside 1..%d of the entry's %s" % (to, len(top), name))
-        if others[:to - 1] + [at] + others[to - 1:] == top:
-            return True, "same %s:%d already at position %d" % (rel(path, root), at["line"], to)
-        bom, lines = _read_raw(path)
-        for e in top:
-            _verify_raw(lines, prefix, e["key"], e["line"])
-        cr, terminated = _eol(lines)
-        last = {e["line"]: _block_last(entries, top, e, lines) for e in top}
-        s = at["line"]
-        moving = lines[s - 1:last[s]]
-        moving[0] = _authored(moving[0], author)
-        del lines[s - 1:last[s]]
+    if (to is None) == (before is None):
+        raise Refused("name the destination: `to`, a position, or `before`, an entry; one of them")
+    path, prefix, entries, containers, at = _locate(root, key, line, lane)
+    if at.get("parent"):
+        raise Refused("`%s` is a nested box; move its top-level entry" % at["key"])
+    name, top = _container_of(containers, at)
+    if name is None:
+        raise Refused("the entry sits in no section")
+    top = sorted(top, key=lambda e: e["line"])
+    others = [e for e in top if e["line"] != at["line"]]
+    if before is not None:
+        before = _text(before, "the key to move before", 80)
+        target = next((e for e in top if before in (e["key"], e["id"])), None)
+        if target is None:
+            if any(before in (e["key"], e["id"]) for e in entries):
+                raise Refused("`%s` is outside the entry's %s; an entry moves within its own section, topic or subtopic" % (before, name))
+            raise Refused("no entry `%s` to move before" % before)
+        if target["line"] == at["line"]:
+            return True, "same %s:%d already there" % (rel(path, root), at["line"])
+        to = next(i + 1 for i, e in enumerate(others) if e["line"] == target["line"])
+    to = _int(to, "the position")
+    if to < 1 or to > len(top):
+        raise Refused("position %d is outside 1..%d of the entry's %s" % (to, len(top), name))
+    if others[:to - 1] + [at] + others[to - 1:] == top:
+        return True, "same %s:%d already at position %d" % (rel(path, root), at["line"], to)
+    bom, lines = _read_raw(path)
+    for e in top:
+        _verify_raw(lines, prefix, e["key"], e["line"])
+    cr, terminated = _eol(lines)
+    last = {e["line"]: _block_last(entries, top, e, lines) for e in top}
+    s = at["line"]
+    moving = lines[s - 1:last[s]]
+    moving[0] = _authored(moving[0], author)
+    del lines[s - 1:last[s]]
 
-        def adj(n):
-            return n - len(moving) if n > s else n
+    def adj(n):
+        return n - len(moving) if n > s else n
 
-        if to - 1 < len(others):
-            idx = adj(others[to - 1]["line"]) - 1
-        else:
-            idx = adj(last[others[-1]["line"]])
-        lines[idx:idx] = moving
-        _write_raw(path, bom, _apply_eol(lines, cr, terminated))
-        return True, "wrote %s: moved line %d (%d lines) to position %d of %s" % (rel(path, root), s, len(moving), to, name)
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
+    if to - 1 < len(others):
+        idx = adj(others[to - 1]["line"]) - 1
+    else:
+        idx = adj(last[others[-1]["line"]])
+    lines[idx:idx] = moving
+    _write_raw(path, bom, _apply_eol(lines, cr, terminated))
+    return True, "wrote %s: moved line %d (%d lines) to position %d of %s" % (rel(path, root), s, len(moving), to, name)
 
 
 # ---------------------------------------------------------------- the manager's operations
 #
-# lint, record, supersede and promote serve the backlog manager skill. They read the backlog file and
-# its record folders only (never a todo file), refuse with exit 2 and a line starting `refused:`, and
-# leave every file unchanged on a refusal.
+# lint, and the operations of `write`, serve the backlog manager skill. A line starting `refused:` means that every
+# file stands as it stood.
 
 ARG_CAP = {"the slug": 60, "the feature id": 40, "the kind": 20, "the date": 10}
 
@@ -1106,65 +1359,51 @@ def _fill_template(tpl, kind, entry, notes, section, rel_backlog):
     return out
 
 
+@_writer()
 def record(root, key, line, kind, slug, author=AGENT):
     """Move an entry's notes into a new record folder `backlog/<stamp>-<kind>-<slug>/idea.md` built from
     `backlog/template-idea.md`; the entry keeps its first line and one link sub-bullet. (ok, message)."""
-    made = None
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        if not isinstance(kind, str) or kind not in RECORD_KINDS:
-            raise Refused("the kind `%s` is not idea, handover or bugfix" % clean(str(kind), 20).replace("\n", " "))
-        slug = _exact(slug, "the slug", said_todo.is_slug)
-        path, bom, lines, at, entries = _backlog_entry(root, key, line)
-        if at["record"] or at["feature"] or any(lk["kind"] in ("record", "feature") for lk in at["links"]):
-            raise Refused("the entry at line %d already carries a record or feature link" % at["line"])
-        if at["state"] == "done":
-            raise Refused("the entry at line %d is done; a done entry is ticked in place" % at["line"])
-        if not at["stamp"]:
-            raise Refused("the entry at line %d has no `[YYYY-MM-DD]` stamp; the folder name needs the day" % at["line"])
-        name = "%s-%s-%s" % (at["stamp"], kind, slug)
-        bdir = os.path.join(os.path.dirname(path), "backlog")
-        tpl_path = os.path.join(bdir, "template-idea.md")
-        if not os.path.isfile(tpl_path):
-            raise Refused("no template %s" % rel(tpl_path, root))
-        tpl_path = _inside(tpl_path, _docs_home(root))
-        folder = os.path.join(bdir, name)
-        if os.path.lexists(folder):
-            raise Refused("the record folder %s exists" % rel(folder, root))
-        if len(_block_lines(lines, at)) != len(at["sub_bullets"]):
-            raise Refused("the entry's block holds more than its sub-bullets; fix the file first")
-        _block_last(entries, [e for e in entries if e.get("parent") is None], at, lines)
-        _, tpl = _read_raw(tpl_path)
-        notes = [_raw_sub(lines, sb) for sb in at["sub_bullets"]]  # the file's own bytes, never the reader's capped text
-        rel_backlog = rel(path, root)
-        idea = _fill_template(tpl, kind, dict(at, text=_raw_text(lines, at)), notes, at["section"], rel_backlog)
-        cr, terminated = _eol(lines)
-        ind = " " * (at["indent"] + 2)
-        link = "%s- [%s](backlog/%s/idea.md)" % (ind, name, name)
-        first = at["line"]
-        last = max([first] + [sb["line"] for sb in at["sub_bullets"]])
-        was = list(lines)
-        lines[first - 1] = _authored(lines[first - 1], author)
-        lines[first:last] = [link]
-        _inside(bdir, _docs_home(root))
-        os.mkdir(folder)
-        made = folder
-        with open(os.path.join(folder, "idea.md"), "w", encoding="utf-8", newline="") as fh:
-            fh.write("\n".join(idea).rstrip("\n") + "\n")
-        _guard(root, path, was, lines, (first, first + 1))
-        _write_raw(path, bom, _apply_eol(lines, cr, terminated))
-        made = None
-        return True, "wrote %s:%d: the notes moved to %s; the entry keeps its first line and the link" % (
-            rel_backlog, first, rel(os.path.join(folder, "idea.md"), root))
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
-    finally:
-        if made:  # the backlog write failed after the folder was made: take the new folder back out
-            for f in os.listdir(made):
-                os.unlink(os.path.join(made, f))
-            os.rmdir(made)
+    if not isinstance(kind, str) or kind not in RECORD_KINDS:
+        raise Refused("the kind `%s` is not idea, handover or bugfix" % clean(str(kind), 20).replace("\n", " "))
+    slug = _exact(slug, "the slug", said_todo.is_slug)
+    path, bom, lines, at, entries = _backlog_entry(root, key, line)
+    if at["record"] or at["feature"] or any(lk["kind"] in ("record", "feature") for lk in at["links"]):
+        raise Refused("the entry at line %d already carries a record or feature link" % at["line"])
+    if at["state"] == "done":
+        raise Refused("the entry at line %d is done; a done entry is ticked in place" % at["line"])
+    if not at["stamp"]:
+        raise Refused("the entry at line %d has no `[YYYY-MM-DD]` stamp; the folder name needs the day" % at["line"])
+    name = "%s-%s-%s" % (at["stamp"], kind, slug)
+    bdir = os.path.join(os.path.dirname(path), "backlog")
+    tpl_path = os.path.join(bdir, "template-idea.md")
+    if not _isfile(tpl_path):
+        raise Refused("no template %s" % rel(tpl_path, root))
+    tpl_path = _inside(tpl_path, _docs_home(root))
+    folder = os.path.join(bdir, name)
+    if _lexists(folder):
+        raise Refused("the record folder %s exists" % rel(folder, root))
+    if len(_block_lines(lines, at)) != len(at["sub_bullets"]):
+        raise Refused("the entry's block holds more than its sub-bullets; fix the file first")
+    _block_last(entries, [e for e in entries if e.get("parent") is None], at, lines)
+    _, tpl = _read_raw(tpl_path)
+    notes = [_raw_sub(lines, sb) for sb in at["sub_bullets"]]  # the file's own bytes, never the reader's capped text
+    rel_backlog = rel(path, root)
+    idea = _fill_template(tpl, kind, dict(at, text=_raw_text(lines, at)), notes, at["section"], rel_backlog)
+    cr, terminated = _eol(lines)
+    ind = " " * (at["indent"] + 2)
+    link = "%s- [%s](backlog/%s/idea.md)" % (ind, name, name)
+    first = at["line"]
+    last = max([first] + [sb["line"] for sb in at["sub_bullets"]])
+    was = list(lines)
+    lines[first - 1] = _authored(lines[first - 1], author)
+    lines[first:last] = [link]
+    _inside(bdir, _docs_home(root))
+    _step().makedirs(folder)
+    _write_raw(os.path.join(folder, "idea.md"), False, "\n".join(idea).rstrip("\n").split("\n") + [""])
+    _guard(root, path, was, lines, (first, first + 1))
+    _write_raw(path, bom, _apply_eol(lines, cr, terminated))
+    return True, "wrote %s:%d: the notes moved to %s; the entry keeps its first line and the link" % (
+        rel_backlog, first, rel(os.path.join(folder, "idea.md"), root))
 
 
 def _raw_sub(lines, sb):
@@ -1208,73 +1447,68 @@ def _entry_line(today, words, tokens=()):
     return " ".join(["- [ ] [%s]" % today, words] + list(tokens))
 
 
+@_writer(1)
 def add(root, section, topic, subtopic, text, today, notes=None, author=AGENT):
     """Append one open, stamped entry, with at most two note sub-bullets (typed ones not counted), at the end of a section, a topic
     or a subtopic that exists. (ok, message, written): the message names the new entry's key and line, `written` is {key, line} (None on a refusal)."""
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        section = _words(section, "the section")
-        topic = None if topic is None else _words(topic, "the topic")
-        subtopic = None if subtopic is None else _words(subtopic, "the subtopic")
-        if subtopic is not None and topic is None:
-            raise Refused("a subtopic is named with its topic: add --topic")
-        words = _words(text, "the words")
-        _room(words, author)
-        notes = [_words(nt, "the note") for nt in (notes or [])]
-        if todo_md.plain_count(notes) > 2:
-            raise Refused("%d notes; an entry carries at most two sub-bullets besides `after:`, `wait:` and `done:`" % todo_md.plain_count(notes))
-        stamp = _stamp_of(today)
-        bl = read_backlog(root, docs_root_of(root), Findings())  # a backlog write reads no todo file
-        if not bl["exists"]:
-            raise Refused("no backlog file at %s" % bl["path"])
-        secs = [s for s in bl["sections"] if s["title"] == section]
-        if len(secs) != 1:
-            raise Refused("%s sections titled `%s`; name one that exists once" % ("no" if not secs else len(secs), section))
-        box, where = secs[0], "section `%s`" % section
-        if topic is None:
-            if box["topics"]:
-                raise Refused("section `%s` holds topics; name the topic with --topic" % section)
+    section = _words(section, "the section")
+    topic = None if topic is None else _words(topic, "the topic")
+    subtopic = None if subtopic is None else _words(subtopic, "the subtopic")
+    if subtopic is not None and topic is None:
+        raise Refused("a subtopic is named with its topic: name the topic too")
+    words = _words(text, "the words")
+    _room(words, author)
+    notes = [_words(nt, "the note") for nt in (notes or [])]
+    if todo_md.plain_count(notes) > 2:
+        raise Refused("%d notes; an entry carries at most two sub-bullets besides `after:`, `wait:` and `done:`" % todo_md.plain_count(notes))
+    stamp = _stamp_of(today)
+    bl = read_backlog(root, docs_root_of(root), Findings())  # a backlog write reads no todo file
+    if not bl["exists"]:
+        raise Refused("no backlog file at %s" % bl["path"])
+    secs = [s for s in bl["sections"] if s["title"] == section]
+    if len(secs) != 1:
+        raise Refused("%s sections titled `%s`; name one that exists once" % ("no" if not secs else len(secs), section))
+    box, where = secs[0], "section `%s`" % section
+    if topic is None:
+        if box["topics"]:
+            raise Refused("section `%s` holds topics; name the topic" % section)
+    else:
+        tps = [t for t in box["topics"] if t["title"] == topic]
+        if len(tps) != 1:
+            raise Refused("%s topics titled `%s` in section `%s`" % ("no" if not tps else len(tps), topic, section))
+        box, where = tps[0], "topic `%s` of section `%s`" % (topic, section)
+        if subtopic is None:
+            if box["subtopics"]:
+                raise Refused("topic `%s` holds subtopics; name the subtopic" % topic)
         else:
-            tps = [t for t in box["topics"] if t["title"] == topic]
-            if len(tps) != 1:
-                raise Refused("%s topics titled `%s` in section `%s`" % ("no" if not tps else len(tps), topic, section))
-            box, where = tps[0], "topic `%s` of section `%s`" % (topic, section)
-            if subtopic is None:
-                if box["subtopics"]:
-                    raise Refused("topic `%s` holds subtopics; name the subtopic with --subtopic" % topic)
-            else:
-                us = [u for u in box["subtopics"] if u["title"] == subtopic]
-                if len(us) != 1:
-                    raise Refused("%s subtopics titled `%s` in topic `%s`" % ("no" if not us else len(us), subtopic, topic))
-                box, where = us[0], "subtopic `%s` of topic `%s`" % (subtopic, topic)
-        key = stable_key("backlog", "[%s] %s" % (today, words))
-        if any(e["key"] == key for e in bl["entries"]):
-            raise Refused("an entry with these words is already in the backlog (key %s)" % key)
-        ident = mint_id({e["id"] for e in bl["entries"]})
-        path = _inside(os.path.join(root, bl["path"]), _docs_home(root))
-        bom, lines = _read_raw(path)
-        top = [e for e in box["entries"] if e.get("parent") is None]
-        if top:
-            last = top[-1]
-            _verify_raw(lines, "backlog", last["key"], last["line"])
-            after = _block_last(bl["entries"], [e for e in bl["entries"] if e.get("parent") is None], last, lines)
-        else:
-            after = (box.get("note") or {}).get("last") or box["line"]
-            while after < len(lines) and todo_md.rule_line(lines[after].rstrip("\r")):
-                after += 1
-            if after < len(lines) - 1 and not lines[after].strip():
-                after += 1
-        cr, terminated = _eol(lines)
-        new = [_entry_line(today, words, [_author_word(author), ident])] + ["  - %s" % nt for nt in notes]
-        old = list(lines)
-        lines[after:after] = new
-        _guard(root, path, old, lines, range(after + 1, after + len(new) + 1))
-        _write_raw(path, bom, _apply_eol(lines, cr, terminated))
-        return True, "wrote %s:%d: a new open entry in %s; key %s line %d" % (rel(path, root), after + 1, where, key, after + 1), {"key": key, "line": after + 1}
-    except Refused as e:
-        return False, "refused: %s" % e, None
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200), None
+            us = [u for u in box["subtopics"] if u["title"] == subtopic]
+            if len(us) != 1:
+                raise Refused("%s subtopics titled `%s` in topic `%s`" % ("no" if not us else len(us), subtopic, topic))
+            box, where = us[0], "subtopic `%s` of topic `%s`" % (subtopic, topic)
+    key = stable_key("backlog", "[%s] %s" % (today, words))
+    if any(e["key"] == key for e in bl["entries"]):
+        raise Refused("an entry with these words is already in the backlog (key %s)" % key)
+    ident = mint_id({e["id"] for e in bl["entries"]})
+    path = _inside(os.path.join(root, bl["path"]), _docs_home(root))
+    bom, lines = _read_raw(path)
+    top = [e for e in box["entries"] if e.get("parent") is None]
+    if top:
+        last = top[-1]
+        _verify_raw(lines, "backlog", last["key"], last["line"])
+        after = _block_last(bl["entries"], [e for e in bl["entries"] if e.get("parent") is None], last, lines)
+    else:
+        after = (box.get("note") or {}).get("last") or box["line"]
+        while after < len(lines) and todo_md.rule_line(lines[after].rstrip("\r")):
+            after += 1
+        if after < len(lines) - 1 and not lines[after].strip():
+            after += 1
+    cr, terminated = _eol(lines)
+    new = [_entry_line(today, words, [_author_word(author), ident])] + ["  - %s" % nt for nt in notes]
+    old = list(lines)
+    lines[after:after] = new
+    _guard(root, path, old, lines, range(after + 1, after + len(new) + 1))
+    _write_raw(path, bom, _apply_eol(lines, cr, terminated))
+    return True, "wrote %s:%d: a new open entry in %s; key %s line %d" % (rel(path, root), after + 1, where, key, after + 1), {"key": key, "line": after + 1}
 
 
 EDIT_OPS = ("text", "note", "note-add", "note-del", "tag-add", "tag-del", "restore", "restore-note")
@@ -1339,91 +1573,86 @@ def _edit_entry(op, body, text, author):
     return _compose(pre, lead + [w for w in rest if w != "#" + tag] + [ident])
 
 
+@_writer(1)
 def edit(root, op, line, expected, text=None, depth=None, author=AGENT):
     """Replace line `line` of the backlog if it still reads `expected`, by one operation: `text` (the entry's words),
     `note` (a note's words), `note-add` (a note of `depth` after the entry's or a note's last line), `note-del`,
     `tag-add`, `tag-del`, and the two Undo forms `restore` (an entry line as it was) and `restore-note` (a removed note,
     after its anchor line). Refused when the line changed or the result breaks the grammar.
     (ok, message, written): `written` is {line, raw} of the line now in the file, None on a refusal."""
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        if op not in EDIT_OPS:
-            raise Refused("the operation `%s` is not one of %s" % (clean(str(op), 20), ", ".join(EDIT_OPS)))
-        line = _int(line, "the line")
-        if not isinstance(expected, str) or len(expected) > LINE_CAP or "\n" in expected:
-            raise Refused("the expected line must be one line of text within %d characters" % LINE_CAP)
-        bl = read_backlog(root, docs_root_of(root), Findings())
-        if not bl["exists"]:
-            raise Refused("no backlog file at %s" % bl["path"])
-        path = _inside(os.path.join(root, bl["path"]), _docs_home(root))
-        bom, lines = _read_raw(path)
-        if line < 1 or line > len(lines) or not _still_reads(lines[line - 1], expected):
-            raise Refused("stale line: line %d changed in the file since it was read" % line)
-        was, cr = _split_cr(lines[line - 1])
-        ent = next((e for e in bl["entries"] if e["line"] == line), None)
-        sub = next(((e, b) for e in bl["entries"] for b in e["sub_bullets"] if b["line"] == line), None)
-        if ent is not None and (ent.get("parent") or ent["indent"] != 0):
-            raise Refused("the entry at line %d sits outside the grammar; fix the file first" % line)
-        out, at = [], line
-        if op in ("text", "tag-add", "tag-del", "restore"):
-            if ent is None:
-                raise Refused("line %d is not an entry line" % line)
-            if op == "restore":
-                new = _text(text, "the line", LINE_CAP)
-                a, b = todo_md.box_of(new), todo_md.box_of(was)
-                if new != text or not a or not b or a[0] != b[0]:
-                    raise Refused("the line to restore is not an entry line")
-                new = _authored(new, author)
-            else:
-                new = _edit_entry(op, was, text, author)
-            out = [new]
-        elif op in ("note", "note-del"):
-            if sub is None:
-                raise Refused("line %d is not a note" % line)
-            e, b = sub
-            if any(lk["kind"] in ("record", "feature") for lk in b["links"]):
-                raise Refused("a note that carries the record or feature link is changed by creating the record or scoping the feature")
-            if op == "note":
-                out = [todo_md.sub_split(was)[0] + "- " + _words(text, "the note")]
-            else:
-                nxt = e["sub_bullets"][e["sub_bullets"].index(b) + 1:][:1]
-                if nxt and nxt[0]["depth"] > b["depth"]:
-                    raise Refused("the note has notes under it; remove those first")
+    if op not in EDIT_OPS:
+        raise Refused("the operation `%s` is not one of %s" % (clean(str(op), 20), ", ".join(EDIT_OPS)))
+    line = _int(line, "the line")
+    if not isinstance(expected, str) or len(expected) > LINE_CAP or "\n" in expected:
+        raise Refused("the expected line must be one line of text within %d characters" % LINE_CAP)
+    bl = read_backlog(root, docs_root_of(root), Findings())
+    if not bl["exists"]:
+        raise Refused("no backlog file at %s" % bl["path"])
+    path = _inside(os.path.join(root, bl["path"]), _docs_home(root))
+    bom, lines = _read_raw(path)
+    if line < 1 or line > len(lines) or not _still_reads(lines[line - 1], expected):
+        raise Refused("stale line: line %d changed in the file since it was read" % line)
+    was, cr = _split_cr(lines[line - 1])
+    ent = next((e for e in bl["entries"] if e["line"] == line), None)
+    sub = next(((e, b) for e in bl["entries"] for b in e["sub_bullets"] if b["line"] == line), None)
+    if ent is not None and (ent.get("parent") or ent["indent"] != 0):
+        raise Refused("the entry at line %d sits outside the grammar; fix the file first" % line)
+    out, at = [], line
+    if op in ("text", "tag-add", "tag-del", "restore"):
+        if ent is None:
+            raise Refused("line %d is not an entry line" % line)
+        if op == "restore":
+            new = _text(text, "the line", LINE_CAP)
+            a, b = todo_md.box_of(new), todo_md.box_of(was)
+            if new != text or not a or not b or a[0] != b[0]:
+                raise Refused("the line to restore is not an entry line")
+            new = _authored(new, author)
         else:
-            anchor = ent if ent is not None else (sub[0] if sub else None)
-            if anchor is None:
-                raise Refused("line %d is neither an entry line nor a note" % line)
-            deepest = -1 if ent is not None else sub[1]["depth"]
-            if op == "note-add":
-                depth = _int(depth, "the depth")
-                new = " " * (2 + 2 * depth) + "- " + _words(text, "the note") if 0 <= depth <= deepest + 1 else None
-                if new is None:
-                    raise Refused("a note sits at depth 0 to %d here, one level under the note above at most" % (deepest + 1))
-                if line != anchor["line"] + len(_block_lines(lines, anchor)):
-                    raise Refused("a note is added after the last line of the entry")
-            else:
-                new = _text(text, "the note", LINE_CAP)
-                m = todo_md.sub_split(new)
-                depth = (len(m[0]) - 2) // 2 if m else -1
-                if new != text or not m or (len(m[0]) - 2) % 2 or not 0 <= depth <= deepest + 1:
-                    raise Refused("the line to restore is not a note that fits under line %d" % line)
-            added = todo_md.plain_count([todo_md.sub_split(new)[1]])
-            if depth == 0 and added and todo_md.plain_count(b["text"] for b in anchor["sub_bullets"] if b["depth"] == 0) >= 2:
-                raise Refused("an entry carries at most two sub-bullets besides `after:`, `wait:` and `done:`")
-            out = [was, new]
-            at = line + 1
-        before = _findings_of(root, bl["path"], lines)
-        lines[line - 1:line] = [x + cr for x in out]
-        if _new_codes(before, _findings_of(root, bl["path"], lines)):
-            raise Refused("the edit would break the backlog grammar")
-        cr_all, terminated = _eol(lines)
-        _write_raw(path, bom, _apply_eol(lines, cr_all, terminated))
-        written = {"line": line - 1, "raw": lines[line - 2].rstrip("\r")} if op == "note-del" else {"line": at, "raw": out[-1]}  # a removal names the line above, where Undo anchors
-        return True, "wrote %s:%d: %s" % (rel(path, root), at, op), written
-    except Refused as e:
-        return False, "refused: %s" % e, None
-    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200), None
+            new = _edit_entry(op, was, text, author)
+        out = [new]
+    elif op in ("note", "note-del"):
+        if sub is None:
+            raise Refused("line %d is not a note" % line)
+        e, b = sub
+        if any(lk["kind"] in ("record", "feature") for lk in b["links"]):
+            raise Refused("a note that carries the record or feature link is changed by creating the record or scoping the feature")
+        if op == "note":
+            out = [todo_md.sub_split(was)[0] + "- " + _words(text, "the note")]
+        else:
+            nxt = e["sub_bullets"][e["sub_bullets"].index(b) + 1:][:1]
+            if nxt and nxt[0]["depth"] > b["depth"]:
+                raise Refused("the note has notes under it; remove those first")
+    else:
+        anchor = ent if ent is not None else (sub[0] if sub else None)
+        if anchor is None:
+            raise Refused("line %d is neither an entry line nor a note" % line)
+        deepest = -1 if ent is not None else sub[1]["depth"]
+        if op == "note-add":
+            depth = _int(depth, "the depth")
+            new = " " * (2 + 2 * depth) + "- " + _words(text, "the note") if 0 <= depth <= deepest + 1 else None
+            if new is None:
+                raise Refused("a note sits at depth 0 to %d here, one level under the note above at most" % (deepest + 1))
+            if line != anchor["line"] + len(_block_lines(lines, anchor)):
+                raise Refused("a note is added after the last line of the entry")
+        else:
+            new = _text(text, "the note", LINE_CAP)
+            m = todo_md.sub_split(new)
+            depth = (len(m[0]) - 2) // 2 if m else -1
+            if new != text or not m or (len(m[0]) - 2) % 2 or not 0 <= depth <= deepest + 1:
+                raise Refused("the line to restore is not a note that fits under line %d" % line)
+        added = todo_md.plain_count([todo_md.sub_split(new)[1]])
+        if depth == 0 and added and todo_md.plain_count(b["text"] for b in anchor["sub_bullets"] if b["depth"] == 0) >= 2:
+            raise Refused("an entry carries at most two sub-bullets besides `after:`, `wait:` and `done:`")
+        out = [was, new]
+        at = line + 1
+    before = _findings_of(root, bl["path"], lines)
+    lines[line - 1:line] = [x + cr for x in out]
+    if _new_codes(before, _findings_of(root, bl["path"], lines)):
+        raise Refused("the edit would break the backlog grammar")
+    cr_all, terminated = _eol(lines)
+    _write_raw(path, bom, _apply_eol(lines, cr_all, terminated))
+    written = {"line": line - 1, "raw": lines[line - 2].rstrip("\r")} if op == "note-del" else {"line": at, "raw": out[-1]}  # a removal names the line above, where Undo anchors
+    return True, "wrote %s:%d: %s" % (rel(path, root), at, op), written
 
 
 STATE_MARK = {"open": " ", "wip": "+", "done": "X"}
@@ -1463,27 +1692,23 @@ def _todo_commit(path, bom, lines, root=None, t=None, old=None):
     _write_raw(path, bom, _apply_eol(lines, cr_all, terminated))
 
 
+@_writer(1)
 def todo_state(root, lane, line, expected, state, author=AGENT):
     """Set the state of lane `lane`'s todo line `line` (`open`, `wip`, `done`: the box ` `, `+`, `X`) if it still reads
     `expected`; every other byte of the line stays. (ok, message, {line, raw} written, None on a refusal)."""
-    try:
-        if not isinstance(state, str) or state not in STATE_MARK:
-            raise Refused("the state must be one of %s" % ", ".join(STATE_MARK))
-        root, t, path, bom, lines, line = _todo_open(root, lane, line, expected)
-        ent = next((e for e in t["entries"] if e["line"] == line), None)
-        if ent is None:
-            raise Refused("line %d is not a todo line" % line)
-        if ent["state"] == state:
-            raise Refused("the line is already %s" % state)
-        body, cr = _split_cr(lines[line - 1])
-        bx = todo_md.box_of(body)
-        lines[line - 1] = _authored(body[:bx[3]] + STATE_MARK[state] + body[bx[3] + 1:], author) + cr
-        _todo_commit(path, bom, lines)
-        return True, "wrote %s:%d: state %s" % (rel(path, root), line, state), {"line": line, "raw": lines[line - 1].rstrip("\r")}
-    except Refused as e:
-        return False, "refused: %s" % e, None
-    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200), None
+    if not isinstance(state, str) or state not in STATE_MARK:
+        raise Refused("the state must be one of %s" % ", ".join(STATE_MARK))
+    root, t, path, bom, lines, line = _todo_open(root, lane, line, expected)
+    ent = next((e for e in t["entries"] if e["line"] == line), None)
+    if ent is None:
+        raise Refused("line %d is not a todo line" % line)
+    if ent["state"] == state:
+        raise Refused("the line is already %s" % state)
+    body, cr = _split_cr(lines[line - 1])
+    bx = todo_md.box_of(body)
+    lines[line - 1] = _authored(body[:bx[3]] + STATE_MARK[state] + body[bx[3] + 1:], author) + cr
+    _todo_commit(path, bom, lines)
+    return True, "wrote %s:%d: state %s" % (rel(path, root), line, state), {"line": line, "raw": lines[line - 1].rstrip("\r")}
 
 
 def _sub_words(text):
@@ -1494,57 +1719,53 @@ def _sub_words(text):
     return words
 
 
+@_writer(1)
 def todo_edit(root, lane, op, line, expected, text=None, author=AGENT):
     """Replace line `line` of lane `lane`'s todo file if it still reads `expected`, by one operation: `text` (the line's
     words; its box, stamp, priority token and trailing id token stay), `sub` (a sub-item's words), `sub-add` (a sub-item
     after the line's last), `sub-del`, and the Undo form `restore-sub` (a removed sub-item, after its anchor line).
     (ok, message, {line, raw} written, None on a refusal)."""
-    try:
-        if op not in TODO_EDIT_OPS:
-            raise Refused("the operation `%s` is not one of %s" % (clean(str(op), 20), ", ".join(TODO_EDIT_OPS)))
-        root, t, path, bom, lines, line = _todo_open(root, lane, line, expected)
-        old = list(lines)
-        was, cr = _split_cr(lines[line - 1])
-        ent = next((e for e in t["entries"] if e["line"] == line), None)
-        sub = next(((e, b) for e in t["entries"] for b in e["sub_bullets"] if b["line"] == line), None)
-        at = line
-        if op == "text":
-            if ent is None:
-                raise Refused("line %d is not a todo line" % line)
-            bx = todo_md.box_of(was)
-            lead, _rest, ident = _entry_parts(bx[2])
-            words = _words(text, "the words").split()
-            if any(todo_md.id_start(w) for w in words):
-                raise Refused("the words carry an id token; the board writes those")
-            lines[line - 1] = _compose(was[:bx[4]], lead + words + [_author_word(author), ident]) + cr
-        elif op in ("sub", "sub-del"):
-            if sub is None or sub[1]["kind"] not in todo_md.NOTE_KINDS:
-                raise Refused("line %d is not an `in`, `adr:`, `ref:`, `after:`, `wait:` or `done:` sub-item" % line)
-            if op == "sub":
-                lines[line - 1] = todo_md.sub_split(was)[0] + "- " + _sub_words(text) + cr
-            else:
-                del lines[line - 1]
-        elif op == "sub-add":
-            if ent is None:
-                raise Refused("line %d is not a todo line" % line)
-            at = max([ent["line"]] + [b["line"] for b in ent["sub_bullets"]]) + 1
-            lines.insert(at - 1, " " * (ent["indent"] + 2) + "- " + _sub_words(text) + cr)
+    if op not in TODO_EDIT_OPS:
+        raise Refused("the operation `%s` is not one of %s" % (clean(str(op), 20), ", ".join(TODO_EDIT_OPS)))
+    root, t, path, bom, lines, line = _todo_open(root, lane, line, expected)
+    old = list(lines)
+    was, cr = _split_cr(lines[line - 1])
+    ent = next((e for e in t["entries"] if e["line"] == line), None)
+    sub = next(((e, b) for e in t["entries"] for b in e["sub_bullets"] if b["line"] == line), None)
+    at = line
+    if op == "text":
+        if ent is None:
+            raise Refused("line %d is not a todo line" % line)
+        bx = todo_md.box_of(was)
+        lead, _rest, ident = _entry_parts(bx[2])
+        words = _words(text, "the words").split()
+        if any(todo_md.id_start(w) for w in words):
+            raise Refused("the words carry an id token; the board writes those")
+        lines[line - 1] = _compose(was[:bx[4]], lead + words + [_author_word(author), ident]) + cr
+    elif op in ("sub", "sub-del"):
+        if sub is None or sub[1]["kind"] not in todo_md.NOTE_KINDS:
+            raise Refused("line %d is not an `in`, `adr:`, `ref:`, `after:`, `wait:` or `done:` sub-item" % line)
+        if op == "sub":
+            lines[line - 1] = todo_md.sub_split(was)[0] + "- " + _sub_words(text) + cr
         else:
-            if ent is None and sub is None:
-                raise Refused("line %d is neither a todo line nor a sub-item" % line)
-            new = _text(text, "the line", LINE_CAP)
-            m = todo_md.sub_split(new)
-            if new != text or not m or len(m[0]) % 2 or not todo_md.sub_item_ok(m[1]):
-                raise Refused("the line to restore is not a sub-item")
-            at = line + 1
-            lines.insert(line, new + cr)
-        _todo_commit(path, bom, lines, root, t, old)
-        written = {"line": line - 1, "raw": lines[line - 2].rstrip("\r")} if op == "sub-del" else {"line": at, "raw": lines[at - 1].rstrip("\r")}  # a removal names the line above, where Undo anchors
-        return True, "wrote %s:%d: %s" % (rel(path, root), at, op), written
-    except Refused as e:
-        return False, "refused: %s" % e, None
-    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200), None
+            del lines[line - 1]
+    elif op == "sub-add":
+        if ent is None:
+            raise Refused("line %d is not a todo line" % line)
+        at = max([ent["line"]] + [b["line"] for b in ent["sub_bullets"]]) + 1
+        lines.insert(at - 1, " " * (ent["indent"] + 2) + "- " + _sub_words(text) + cr)
+    else:
+        if ent is None and sub is None:
+            raise Refused("line %d is neither a todo line nor a sub-item" % line)
+        new = _text(text, "the line", LINE_CAP)
+        m = todo_md.sub_split(new)
+        if new != text or not m or len(m[0]) % 2 or not todo_md.sub_item_ok(m[1]):
+            raise Refused("the line to restore is not a sub-item")
+        at = line + 1
+        lines.insert(line, new + cr)
+    _todo_commit(path, bom, lines, root, t, old)
+    written = {"line": line - 1, "raw": lines[line - 2].rstrip("\r")} if op == "sub-del" else {"line": at, "raw": lines[at - 1].rstrip("\r")}  # a removal names the line above, where Undo anchors
+    return True, "wrote %s:%d: %s" % (rel(path, root), at, op), written
 
 
 def _findings_of(root, rp, lines):
@@ -1553,57 +1774,47 @@ def _findings_of(root, rp, lines):
     return f.items
 
 
+@_writer()
 def supersede(root, key, line, text, today, author=AGENT):
     """Replace the entry's line in place: open, stamped `today`, the new words, then
     ` - supersedes [<old stamp>]` (or the old text quoted when it has no stamp), the author and the entry's own id
     (one minted only for a line that has none). (ok, message)."""
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        words = _words(text, "the words")
-        _room(words, author)
-        stamp = _stamp_of(today)
-        path, bom, lines, at, entries = _backlog_entry(root, key, line)
-        if at["state"] == "done":
-            raise Refused("the entry at line %d is done; a done entry is ticked in place, never replaced" % at["line"])
-        if at["feature"]:
-            raise Refused("the entry at line %d is promoted (%s); its feature owns it" % (at["line"], at["feature"]))
-        old = ("[%s]" % at["date"]) if at["stamp"] else ('"%s"' % _raw_text(lines, at))
-        body, cr = _split_cr(lines[at["line"] - 1])
-        token = (" [#%s]" % at["priority"]) if at["priority"] else ""
-        ident = at["id"] or mint_id({e["id"] for e in entries})  # the entry keeps its id: a cite of it still resolves
-        tail = "%s - supersedes %s %s %s" % (words, old, _author_word(author), ident)
-        _line_room(tail)
-        was = list(lines)
-        lines[at["line"] - 1] = "%s- [ ] [%s]%s %s%s" % (" " * at["indent"], today, token, tail, cr)
-        _guard(root, path, was, lines, (at["line"],))
-        _write_raw(path, bom, lines)
-        return True, "wrote %s:%d: the entry superseded, it names %s" % (rel(path, root), at["line"], old)
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
+    words = _words(text, "the words")
+    _room(words, author)
+    stamp = _stamp_of(today)
+    path, bom, lines, at, entries = _backlog_entry(root, key, line)
+    if at["state"] == "done":
+        raise Refused("the entry at line %d is done; a done entry is ticked in place, never replaced" % at["line"])
+    if at["feature"]:
+        raise Refused("the entry at line %d is promoted (%s); its feature owns it" % (at["line"], at["feature"]))
+    old = ("[%s]" % at["date"]) if at["stamp"] else ('"%s"' % _raw_text(lines, at))
+    body, cr = _split_cr(lines[at["line"] - 1])
+    token = (" [#%s]" % at["priority"]) if at["priority"] else ""
+    ident = at["id"] or mint_id({e["id"] for e in entries})  # the entry keeps its id: a cite of it still resolves
+    tail = "%s - supersedes %s %s %s" % (words, old, _author_word(author), ident)
+    _line_room(tail)
+    was = list(lines)
+    lines[at["line"] - 1] = "%s- [ ] [%s]%s %s%s" % (" " * at["indent"], today, token, tail, cr)
+    _guard(root, path, was, lines, (at["line"],))
+    _write_raw(path, bom, lines)
+    return True, "wrote %s:%d: the entry superseded, it names %s" % (rel(path, root), at["line"], old)
 
 
+@_writer()
 def done(root, key, line, author=AGENT):
     """Tick the entry done in place: its box becomes `[X]` and its author the write's, every other byte kept. (ok, message)."""
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        path, bom, lines, at, entries = _backlog_entry(root, key, line)
-        if at["state_char"] == "X":  # a lowercase [x] reads as done and is ticked to [X]
-            raise Refused("the entry at line %d is already done" % at["line"])
-        if at["feature"]:
-            raise Refused("the entry at line %d is promoted (%s); its feature owns it" % (at["line"], at["feature"]))
-        body, cr = _split_cr(lines[at["line"] - 1])
-        bx = todo_md.box_of(body)
-        was = list(lines)
-        lines[at["line"] - 1] = _authored(body[:bx[3]] + "X" + body[bx[3] + 1:], author) + cr
-        _guard(root, path, was, lines, (at["line"],))
-        _write_raw(path, bom, lines)
-        return True, "wrote %s:%d: the entry is done [X]" % (rel(path, root), at["line"])
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
+    path, bom, lines, at, entries = _backlog_entry(root, key, line)
+    if at["state_char"] == "X":  # a lowercase [x] reads as done and is ticked to [X]
+        raise Refused("the entry at line %d is already done" % at["line"])
+    if at["feature"]:
+        raise Refused("the entry at line %d is promoted (%s); its feature owns it" % (at["line"], at["feature"]))
+    body, cr = _split_cr(lines[at["line"] - 1])
+    bx = todo_md.box_of(body)
+    was = list(lines)
+    lines[at["line"] - 1] = _authored(body[:bx[3]] + "X" + body[bx[3] + 1:], author) + cr
+    _guard(root, path, was, lines, (at["line"],))
+    _write_raw(path, bom, lines)
+    return True, "wrote %s:%d: the entry is done [X]" % (rel(path, root), at["line"])
 
 
 def _lane_paths(root, token, feature):
@@ -1637,83 +1848,52 @@ def _lane_paths(root, token, feature):
     return within, out[0].rstrip("/"), out[1]
 
 
-def promote(root, key, line, target_lane, feature, apply=False, author=AGENT):
+@_writer()
+def promote(root, key, line, target_lane, feature, author=AGENT):
     """Promote an entry's record to a feature of a registry lane: the record folder moves whole into the
-    lane's working dir for the feature, the entry goes `[+]` and its link becomes the feature link.
-    Without `apply` it prints the plan and writes nothing. (ok, message)."""
-    moved, made, wdir, spec_was = None, [], "", None  # spec_was: (path, bom, lines) of the spec before its priority write
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        token = _text(target_lane, "the lane token", 40)
-        feature = _exact(feature, "the feature id", todo_md.is_feature_id)
-        lane_root, wdir, spec = _lane_paths(root, token, feature)
-        path, bom, lines, at, entries = _backlog_entry(root, key, line)
-        read = list(lines)
-        if at["state"] == "done":
-            raise Refused("the entry at line %d is done" % at["line"])
-        if at["feature"]:
-            raise Refused("the entry at line %d is already promoted (%s)" % (at["line"], at["feature"]))
-        sb = next((s for s in at["sub_bullets"] if any(lk["kind"] == "record" for lk in s["links"])), None)
-        src = os.path.join(os.path.dirname(path), "backlog", at["record"]) if at["record"] else None
-        if sb is None or not src or not todo_md.record_folder(at["record"]) or at["record"] in (".", "..") \
-                or "/" in at["record"] or "\\" in at["record"] or not os.path.isdir(src):
-            raise Refused("the entry at line %d has no record folder to promote" % at["line"])
-        src = _inside(src, _docs_home(root))
-        dst = os.path.join(wdir, at["record"])
-        if os.path.lexists(dst):
-            raise Refused("the destination %s exists" % rel(dst, root))
-        _within_before_write(wdir, lane_root)  # the deepest existing ancestor lies in the lane, before any write
-        href = os.path.relpath(spec, os.path.dirname(path)).replace(os.sep, "/")
-        rel_b = rel(path, root)
-        plan = ["plan: move %s/ -> %s/" % (rel(src, root), rel(dst, root)),
-                "plan: %s:%d [%s] -> [+], the link becomes [%s](%s)" % (rel_b, at["line"], at["state_char"], feature, href)]
-        carry = at["priority"] if at["priority"] in PRIORITY_LETTERS else ""
-        if carry and os.path.isfile(spec):
-            spec_path = _spec_in(spec, lane_root)
-            plan.append("plan: %s head gets **Priority:** [#%s]" % (rel(spec_path, root), carry))
-        elif carry:
-            plan.append("note: no spec at %s yet; set its priority there once it exists" % rel(spec, root))
-        if not apply:
-            plan.append("confirm: run the same command with --apply")
-            return True, "\n".join(plan)
-        cr, terminated = _eol(lines)
-        body, c = _split_cr(lines[at["line"] - 1])
-        bx = todo_md.box_of(body)
-        lines[at["line"] - 1] = _authored(body[:bx[3]] + "+" + body[bx[3] + 1:], author) + c
-        sbody, sc = _split_cr(lines[sb["line"] - 1])
-        ind = sbody[:len(sbody) - len(sbody.lstrip(" "))]
-        lines[sb["line"] - 1] = "%s- [%s](%s)%s" % (ind, feature, href, sc)
-        if carry and os.path.isfile(spec):  # first, so a refusal here moves nothing; the rollback puts the spec back
-            spec_bom, spec_lines = _read_raw(spec_path)
-            ok, msg = set_feature_priority(spec_path, lane_root, carry)
-            if not ok:
-                raise Refused(msg[len("refused: "):] if msg.startswith("refused: ") else msg)
-            spec_was = (spec_path, spec_bom, spec_lines)
-        _makedirs_tracked(wdir, made)
-        _inside(wdir, lane_root)
-        os.rename(src, dst)
-        moved = (dst, src)
-        if _read_raw(path)[1] != read:  # the backlog is rewritten whole: a change made since it was read must not be lost
-            raise Refused("the backlog changed while the promotion ran; nothing was kept")
-        _write_raw(path, bom, _apply_eol(lines, cr, terminated))
-        moved, made, spec_was = None, [], None
-        return True, "\n".join(["wrote " + p[len("plan: "):] if p.startswith("plan: ") else p for p in plan])
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
-    finally:
-        undo = []  # each step on its own, so one failing does not skip the others
-        if moved:  # the backlog write failed after the move: the folder goes back
-            undo.append(lambda: os.rename(moved[0], moved[1]))
-        undo += [lambda d=d: os.rmdir(d) for d in reversed(made)]  # and the directories this call made go, deepest first
-        if spec_was:  # and the spec goes back to the bytes it had
-            undo.append(lambda: _write_raw(*spec_was))
-        for step in undo:
-            try:
-                step()
-            except (OSError, Refused) as e:
-                print("refused: the rollback did not finish (%s); check %s" % (clean(str(e), 120), rel(wdir, root)))
+    lane's working dir for the feature, the entry goes `[+]` and its link becomes the feature link. (ok, message)."""
+    token = _text(target_lane, "the lane token", 40)
+    feature = _exact(feature, "the feature id", todo_md.is_feature_id)
+    lane_root, wdir, spec = _lane_paths(root, token, feature)
+    path, bom, lines, at, entries = _backlog_entry(root, key, line)
+    if at["state"] == "done":
+        raise Refused("the entry at line %d is done" % at["line"])
+    if at["feature"]:
+        raise Refused("the entry at line %d is already promoted (%s)" % (at["line"], at["feature"]))
+    sb = next((s for s in at["sub_bullets"] if any(lk["kind"] == "record" for lk in s["links"])), None)
+    src = os.path.join(os.path.dirname(path), "backlog", at["record"]) if at["record"] else None
+    if sb is None or not src or not todo_md.record_folder(at["record"]) or at["record"] in (".", "..") \
+            or "/" in at["record"] or "\\" in at["record"] or not _isdir(src):
+        raise Refused("the entry at line %d has no record folder to promote" % at["line"])
+    src = _inside(src, _docs_home(root))
+    dst = os.path.join(wdir, at["record"])
+    if _lexists(dst):
+        raise Refused("the destination %s exists" % rel(dst, root))
+    _within_before_write(wdir, lane_root)  # the deepest existing ancestor lies in the lane, before any write
+    href = os.path.relpath(spec, os.path.dirname(path)).replace(os.sep, "/")
+    rel_b = rel(path, root)
+    did = ["wrote move %s/ -> %s/" % (rel(src, root), rel(dst, root)),
+           "wrote %s:%d [%s] -> [+], the link becomes [%s](%s)" % (rel_b, at["line"], at["state_char"], feature, href)]
+    carry = at["priority"] if at["priority"] in PRIORITY_LETTERS else ""
+    if carry and _isfile(spec):
+        spec_path = _spec_in(spec, lane_root)
+        set_feature_priority(root, spec_path, lane_root, carry)
+        did.append("wrote %s head gets **Priority:** [#%s]" % (rel(spec_path, root), carry))
+    elif carry:
+        did.append("note: no spec at %s yet; set its priority there once it exists" % rel(spec, root))
+    cr, terminated = _eol(lines)
+    body, c = _split_cr(lines[at["line"] - 1])
+    bx = todo_md.box_of(body)
+    lines[at["line"] - 1] = _authored(body[:bx[3]] + "+" + body[bx[3] + 1:], author) + c
+    sbody, sc = _split_cr(lines[sb["line"] - 1])
+    ind = sbody[:len(sbody) - len(sbody.lstrip(" "))]
+    lines[sb["line"] - 1] = "%s- [%s](%s)%s" % (ind, feature, href, sc)
+    _step().makedirs(wdir)
+    _inside(wdir, lane_root)
+    _step().move(src, dst)
+    _write_raw(path, bom, _apply_eol(lines, cr, terminated))
+    did.append("document: %s" % rel(os.path.join(dst, "idea.md"), root))
+    return True, "\n".join(did)
 
 
 # ---------------------------------------------------------------- migrate
@@ -1946,100 +2126,82 @@ def _migrate_todo_lines(bodies):
     return out, origin
 
 
-def migrate(root, target, lane=None, file=None, apply=False, full=False, author=AGENT):
+@_writer()
+def migrate(root, target, lane=None, file=None, full=False, *, plan=False, author=AGENT):
     """Rewrite a former-grammar backlog (target `backlog`) to grammar v2, or a todo file's stamps (target `todo`),
     writing `author` on every entry line that has none; a file already at the current format gets the authors only.
-    Without `apply` it prints the plan and writes nothing. (ok, message)."""
-    try:
-        root = os.path.realpath(os.path.abspath(_text(root, "the root", 1000)))
-        if target not in ("backlog", "todo"):
-            raise Refused("the target is `backlog` or `todo`")
-        if file is not None:
-            if not os.path.isabs(file) or os.path.realpath(file) != file:
-                raise Refused("--file must be an absolute, physical path (no symlink in it)")
-            path = _inside(file, root)
-        elif target == "backlog":
-            path = os.path.join(root, docs_root_of(root), "backlog.md")
-        else:
-            if lane is None:
-                raise Refused("`migrate todo` needs --lane <token> or --file <path>")
-            row = next((r for r in lane_rows(root) if r[0] == _text(lane, "the lane token", 40)), None)
-            if row is None:
-                raise Refused("no lane `%s` in the registry" % lane)
-            path = os.path.join(row[1], docs_root_of(row[1]), "todo.md")
-        if not os.path.isfile(path):
-            raise Refused("no %s file at %s" % (target, rel(path, root)))
-        path = _inside(path, root)
-        bom, lines = _read_raw(path)
-        bodies = [_split_cr(ln)[0] for ln in lines]
-        current = _at_current(bodies)
-        if current:  # the format is already current: only the unauthored lines change
-            new, origin = list(bodies), list(range(1, len(bodies) + 1))
-        else:
-            new, origin = (_migrate_backlog_lines if target == "backlog" else _migrate_todo_lines)(bodies)
-            new = _assign_ids(new)
-        new = _assign_authors(new, author)
-        if current and new == bodies:
-            return True, "same: %s is at %s and every entry line has an author; nothing to migrate" % (rel(path, root), FORMAT)
-        if target == "todo":
-            ctx = lambda: _Ctx(Findings(), rel(path, root), (), os.path.dirname(path), root, "x")
-            if len(said_todo.read_lane(bodies, ctx())[3]) != len(said_todo.read_lane(new, ctx())[3]):
-                raise Refused("the migration would change the number of todo lines; fix the file by hand, then migrate")
-        if target == "backlog":
-            findings = Findings()
-            read_backlog(root, docs_root_of(root), findings, path=path, lines=new)
-            bad = sorted((f["line"], f["message"]) for f in findings.items if f["severity"] == "error" and f["file"] == rel(path, root))
-            if bad:
-                n = (origin[bad[0][0] - 1] if 0 < bad[0][0] <= len(origin) else 0) or bad[0][0]
-                raise Refused("line %d: %s; fix it by hand, then migrate" % (n, bad[0][1]))
-        rp = rel(path, root)
-        changes = ["line %d: %s -> %s" % (origin[j], clean(bodies[origin[j] - 1], 100), clean(new[j], 100))
-                   for j in range(len(new)) if origin[j] and bodies[origin[j] - 1] != new[j]]
-        kept = set(origin)
-        removed = ["line %d: %s -> (removed)" % (n, clean(bodies[n - 1], 100)) for n in range(1, len(bodies) + 1) if n not in kept]
-        what = ("already %s: the author %s on every entry line that has none" % (FORMAT, _author_word(author)) if current
-                else "grammar %s, `format` key added, `structure` block dropped, ids, authors %s" % (FORMAT, _author_word(author)) if target == "backlog"
-                else "`format` key added, todo format comment dropped, stamps, ids, authors %s" % _author_word(author))
-        plan = ["plan: migrate %s (%s)" % (rp, what)]
-        shown = removed + changes  # every deletion is listed first, so a cap never hides one before a change
-        plan += ["plan: %s" % c for c in (shown if full else shown[:PREVIEW_CAP])]
-        if not full and len(shown) > PREVIEW_CAP:
-            hid_r = max(0, len(removed) - PREVIEW_CAP)
-            plan.append("plan: ... not shown: %d changed lines, %d removed lines (--full prints the whole plan)" % (len(shown) - PREVIEW_CAP - hid_r, hid_r))
-        if not apply:
-            plan.append("confirm: run the same command with --apply")
-            return True, "\n".join(plan)
-        ends = [ln[len(b):] for ln, b in zip(lines, bodies)]  # each line keeps its own ending; a new line takes the first one's
-        out = [b + (ends[origin[j] - 1] if origin[j] else ends[0]) for j, b in enumerate(new[:-1])] + [new[-1] + ends[-1]]
-        _write_raw(path, bom, out)
-        return True, "wrote migrate %s: %d lines changed, %d removed%s" % (rp, len(changes), len(removed), ", format " + FORMAT)
-    except Refused as e:
-        return False, "refused: %s" % e
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
-        return False, "refused: %s" % clean("%s: %s" % (type(e).__name__, e), 200)
+    With `plan` it lists every line it would change. (ok, message)."""
+    if target not in ("backlog", "todo"):
+        raise Refused("the target is `backlog` or `todo`")
+    if file is not None:
+        if not os.path.isabs(file) or os.path.realpath(file) != file:
+            raise Refused("the file must be an absolute, physical path (no symlink in it)")
+        path = _inside(file, root)
+    elif target == "backlog":
+        path = os.path.join(root, docs_root_of(root), "backlog.md")
+    else:
+        if lane is None:
+            raise Refused("migrating a todo list needs its lane or its file")
+        row = next((r for r in lane_rows(root) if r[0] == _text(lane, "the lane token", 40)), None)
+        if row is None:
+            raise Refused("no lane `%s` in the registry" % lane)
+        path = os.path.join(row[1], docs_root_of(row[1]), "todo.md")
+    if not _isfile(path):
+        raise Refused("no %s file at %s" % (target, rel(path, root)))
+    path = _inside(path, root)
+    bom, lines = _read_raw(path)
+    bodies = [_split_cr(ln)[0] for ln in lines]
+    current = _at_current(bodies)
+    if current:  # the format is already current: only the unauthored lines change
+        new, origin = list(bodies), list(range(1, len(bodies) + 1))
+    else:
+        new, origin = (_migrate_backlog_lines if target == "backlog" else _migrate_todo_lines)(bodies)
+        new = _assign_ids(new)
+    new = _assign_authors(new, author)
+    if current and new == bodies:
+        return True, "same: %s is at %s and every entry line has an author; nothing to migrate" % (rel(path, root), FORMAT)
+    if target == "todo":
+        ctx = lambda: _Ctx(Findings(), rel(path, root), (), os.path.dirname(path), root, "x")
+        if len(said_todo.read_lane(bodies, ctx())[3]) != len(said_todo.read_lane(new, ctx())[3]):
+            raise Refused("the migration would change the number of todo lines; fix the file by hand, then migrate")
+    if target == "backlog":
+        findings = Findings()
+        read_backlog(root, docs_root_of(root), findings, path=path, lines=new)
+        bad = sorted((f["line"], f["message"]) for f in findings.items if f["severity"] == "error" and f["file"] == rel(path, root))
+        if bad:
+            n = (origin[bad[0][0] - 1] if 0 < bad[0][0] <= len(origin) else 0) or bad[0][0]
+            raise Refused("line %d: %s; fix it by hand, then migrate" % (n, bad[0][1]))
+    rp = rel(path, root)
+    changes = ["line %d: %s -> %s" % (origin[j], clean(bodies[origin[j] - 1], 100), clean(new[j], 100))
+               for j in range(len(new)) if origin[j] and bodies[origin[j] - 1] != new[j]]
+    kept = set(origin)
+    removed = ["line %d: %s -> (removed)" % (n, clean(bodies[n - 1], 100)) for n in range(1, len(bodies) + 1) if n not in kept]
+    what = ("already %s: the author %s on every entry line that has none" % (FORMAT, _author_word(author)) if current
+            else "grammar %s, `format` key added, `structure` block dropped, ids, authors %s" % (FORMAT, _author_word(author)) if target == "backlog"
+            else "`format` key added, todo format comment dropped, stamps, ids, authors %s" % _author_word(author))
+    said = ["plan: migrate %s (%s)" % (rp, what)]
+    shown = removed + changes  # every deletion is listed first, so a cap never hides one before a change
+    said += ["plan: %s" % c for c in (shown if full else shown[:PREVIEW_CAP])]
+    if not full and len(shown) > PREVIEW_CAP:
+        hid_r = max(0, len(removed) - PREVIEW_CAP)
+        said.append("plan: ... not shown: %d changed lines, %d removed lines (`full` shows the whole plan)" % (len(shown) - PREVIEW_CAP - hid_r, hid_r))
+    ends = [ln[len(b):] for ln, b in zip(lines, bodies)]  # each line keeps its own ending; a new line takes the first one's
+    out = [b + (ends[origin[j] - 1] if origin[j] else ends[0]) for j, b in enumerate(new[:-1])] + [new[-1] + ends[-1]]
+    _write_raw(path, bom, out)
+    if plan:
+        return True, "\n".join(said)
+    return True, "wrote migrate %s: %d lines changed, %d removed%s" % (rp, len(changes), len(removed), ", format " + FORMAT)
 
 
 def _within_before_write(path, root):
     """Refuse unless the deepest existing ancestor of `path` resolves inside `root`."""
     probe = path
-    while not os.path.lexists(probe):
+    while not _lexists(probe):
         parent = os.path.dirname(probe)
         if parent == probe:
             break
         probe = parent
     _inside(probe, root)
-
-
-def _makedirs_tracked(path, made):
-    """os.makedirs that appends each directory it makes to `made`, outermost first, as it goes."""
-    todo = []
-    probe = path
-    while not os.path.lexists(probe):
-        todo.append(probe)
-        probe = os.path.dirname(probe)
-    for d in reversed(todo):
-        os.mkdir(d)
-        made.append(d)
 
 
 def _slug(path):
@@ -2344,54 +2506,45 @@ ASK_FORMS = {"add": "add <text>[; <note>]", "record": "move <key or id>", "super
              "migrate": "migrate backlog, or migrate todo", "done": "done <key or id>"}  # the typed form a refusal names: shapes only, never the quote
 
 
-def _ask_binding(root, a):
-    """What the typed command's words after its operation word must hold for this one write (folded, parts split at `;`,
-    each part in its place): for `add` the `--text` as the first part (or the whole remainder) and the notes as the parts
-    after it, in order; for an entry write its key or 13-digit id as a word of the first part, and for `supersede` the
-    text as the second part (or the whole remainder after the first `;`); a record head's name or slug; the migrate target."""
+def _ask_binding(o, at):
+    """What the typed command's words after its operation word must hold for this one operation `o` on the entry `at`
+    (folded, parts split at `;`, each part in its place): for `add` the text as the first part (or the whole remainder)
+    and the notes as the parts after it, in order; for an entry its key or 13-digit id as a word of the first part, and
+    for `supersede` the text as the second part (or the whole remainder after the first `;`); a record head's name or
+    slug; the migrate target."""
     def words(part):
         return {w.strip(".,;:()[]\"'") for w in part.split()}
 
-    entry = []
-    if a.cmd in ("supersede", "record", "promote", "done") or a.cmd == "set-priority" and not getattr(a, "record", None):
-        entry = [_fold(a.key)]
-        try:
-            e = next((e for e in read_all(root)["backlog"]["entries"] if e["key"] == a.key), None)
-        except Exception:
-            e = None
-        if e and e.get("id"):
-            entry += [_fold(e["id"]), _fold(e["id"]).lstrip("@")]
+    entry = [_fold(at["key"]), _fold(at["id"]), _fold(at["id"]).lstrip("@")] if at else []
+    text = _fold(o.get("text"))
 
     def binds(rest):
         parts = [p.strip() for p in rest.split(";")]
-        if a.cmd == "add":
-            x, notes = _fold(a.text), [_fold(n) for n in (a.note or [])]
-            if x and x == rest.strip() and not notes:
+        if o["op"] == "add":
+            notes = [_fold(n) for n in (o.get("notes") or [])]
+            if text and text == rest.strip() and not notes:
                 return True
-            return bool(x) and parts[0] == x and parts[1:1 + len(notes)] == notes
+            return bool(text) and parts[0] == text and parts[1:1 + len(notes)] == notes
         if entry and not any(k and k in words(parts[0]) for k in entry):
             return False
-        if a.cmd == "supersede":
-            x = _fold(a.text)
-            return bool(x) and len(parts) > 1 and (parts[1] == x or rest.split(";", 1)[1].strip() == x)
-        if a.cmd == "set-priority" and getattr(a, "record", None):
-            w = words(rest)
-            return _fold(a.record) in w or _fold(a.record.split("-", 2)[-1]) in w
-        if a.cmd == "migrate":
-            return a.target in words(rest)
+        if o["op"] == "supersede":
+            return bool(text) and len(parts) > 1 and (parts[1] == text or rest.split(";", 1)[1].strip() == text)
+        if o["op"] == "set-priority" and not at:
+            w, name = words(rest), str(o.get("record"))
+            return _fold(name) in w or _fold(name.split("-", 2)[-1]) in w
+        if o["op"] == "migrate":
+            return o["target"] in words(rest)
         return True
     return binds
 
 
-def operator_asked(root, quote, verbs=None, binds=None):
-    """True when `quote` (whitespace folded, at least ASK_MIN characters) sits in the argument words of a
-    `/said:backlog` command the operator sent, in one of the ASK_SESSIONS newest session files of the root's
-    Claude Code transcript store: <config>/projects/<slug>/*.jsonl, the slug of the root or of a folder above it up to
-    its git toplevel; the cwd never counts. With `verbs` the command opens with one of them, and `binds` must hold
-    on the words after it, so one typed command authorizes the one write it names."""
-    q = " ".join((quote or "").split())
-    if len(q) < ASK_MIN:
-        return False
+def _ask(root, o, at, quote, used):
+    """The ids of the message that asks for the operation `o`: `quote` (whitespace folded, at least ASK_MIN characters)
+    sits in the argument words of a `/said:backlog` command the operator sent, in one of the ASK_SESSIONS newest session
+    files of the root's Claude Code transcript store: <config>/projects/<slug>/*.jsonl, the slug of the root or of a folder
+    above it up to its git toplevel; the cwd never counts. The command opens with the operation's word, the words after
+    it bind the operation, and no earlier write used the message; a message with no id cannot be marked, so it never counts."""
+    q, spent, binds = " ".join(str(quote or "").split()), False, _ask_binding(o, at)
     base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
     files = []
     for d in _store_folders(root):
@@ -2403,27 +2556,189 @@ def operator_asked(root, quote, verbs=None, binds=None):
         except OSError:
             return 0
 
-    for p in sorted(set(files), key=age)[:ASK_SESSIONS]:
+    for p in sorted(set(files), key=age)[:ASK_SESSIONS] if len(q) >= ASK_MIN else []:
+        rows = []
         try:
             with open(p, encoding="utf-8", errors="replace") as h:
                 for line in h:
-                    if OWN_COMMAND not in line:
-                        continue
-                    try:
-                        w = _command_words(json.loads(line))
-                    except ValueError:
-                        continue
-                    if not (w and q in w):
-                        continue
-                    head, _, rest = w.partition(" ")
-                    if verbs and head.lower() not in verbs:
-                        continue
-                    if binds is not None and not binds(rest.lower()):
-                        continue
-                    return True
+                    if OWN_COMMAND in line:
+                        try:
+                            rows.append(json.loads(line))
+                        except ValueError:
+                            continue
         except OSError:
             continue
-    return False
+        for m in session_messages(rows):
+            w = _command_words(rows[m["row"]])
+            head, _, rest = (w or "").partition(" ")
+            if not w or q not in w or head.lower() not in ASK_VERBS[o["op"]] or not binds(rest.lower()):
+                continue
+            ids = [x for x in m["ids"] if _is_message_id(x)]
+            if ids and not set(ids) & set(used):
+                return ids
+            spent = spent or bool(ids)
+    if spent:
+        raise Refused("already used: an earlier write used the message with these words; one message is used by one write")
+    raise Refused("no operator ask; --asked quotes a /said:backlog command the operator typed that names this operation and its target; expected: /said:backlog %s" % ASK_FORMS[o["op"]])
+
+
+# ---------------------------------------------------------------- one call: a list of operations, all or none
+
+USED = "backlog.used"  # beside the backlog: the ids of the messages a write used, one a line
+
+
+def _is_message_id(word):
+    return isinstance(word, str) and 0 < len(word) <= 100 and all(c.isascii() and (c.isalnum() or c in "-_.:") for c in word)
+
+
+def _used_files(root):
+    """The used files of the root and of each folder above it whose session store counts: a message seen from both is one."""
+    return [os.path.join(_docs_home(d), USED) for d in _store_folders(root)]
+
+
+def _used_ids(root):
+    """{used file: the ids in it} of the files there are. One that does not read is a refusal, never an empty list."""
+    out = {}
+    for path in _used_files(root):
+        if not _lexists(path):
+            continue
+        try:
+            ids = _bytes(_inside(path, os.path.dirname(path))).decode("ascii").replace("\r\n", "\n").split("\n")
+        except (OSError, UnicodeDecodeError):
+            ids = []
+        if len(ids) < 2 or ids.pop() or not all(_is_message_id(x) for x in ids):
+            raise Refused("%s does not read as a list of message ids, one a line; put it back as it was, then run the same command again"
+                          % rel(path, root))
+        out[path] = ids
+    return out
+
+
+def _mark_used(root, used, ids):
+    """Add `ids` beside the root's backlog, beside each backlog above it, and at the topmost root, where a second root of the repo looks too."""
+    step, files, n = _step(), _used_files(root), len(_step().todo)
+    for d, path in zip(_store_folders(root), files):
+        home = os.path.dirname(path)
+        if path not in (files[0], files[-1]) and path not in used and not _isfile(os.path.join(home, "backlog.md")):
+            continue
+        if not _isdir(home) and _lexists(os.path.join(d, docs_root_of(d).rstrip("/"))):
+            raise Refused("the docs folder %s of %s is a link to nothing, or no folder; mend it, then run the same command again" % (docs_root_of(d), rel(d, root)))
+        step.makedirs(home)  # a workspace with a todo list only may have no docs folder yet
+        had = used.get(path, [])
+        _write_raw(path, False, had + [x for x in dict.fromkeys(ids) if x not in had] + [""])
+    step.todo[:] = step.todo[n:] + step.todo[:n]  # first on disk: a process killed half way leaves a used message, never one to use again
+
+
+def _id_or_key(e):
+    return e["id"] or e["key"]
+
+
+ENTRY = ("entry", "line")
+OPERATIONS = {  # name -> (the fields it needs, the fields it may have, the writer over (root, fields, entry, author))
+    "add": (("section", "text", "today"), ("topic", "subtopic", "notes"),
+            lambda r, o, e, by: add(r, o["section"], o.get("topic"), o.get("subtopic"), o["text"], o["today"], o.get("notes"), author=by)),
+    "record": (("entry", "kind", "slug"), ("line",), lambda r, o, e, by: record(r, e["key"], e["line"], o["kind"], o["slug"], author=by)),
+    "supersede": (("entry", "text", "today"), ("line",), lambda r, o, e, by: supersede(r, e["key"], e["line"], o["text"], o["today"], author=by)),
+    "done": (("entry",), ("line",), lambda r, o, e, by: done(r, e["key"], e["line"], author=by)),
+    "promote": (("entry", "lane", "feature"), ("line",), lambda r, o, e, by: promote(r, e["key"], e["line"], o["lane"], o["feature"], author=by)),
+    "set-priority": (("letter",), ENTRY + ("lane", "record"),
+                     lambda r, o, e, by: set_priority(r, o["letter"], key=e and e["key"], line=e and e["line"], lane=o.get("lane"), record=o.get("record"), author=by)),
+    "move": (("entry",), ("line", "lane", "to", "before"),
+             lambda r, o, e, by: move_entry(r, e["key"], e["line"], lane=o.get("lane"), to=o.get("to"), before=o.get("before"), author=by)),
+    "migrate": (("target",), ("lane", "file", "full", "plan"),
+                lambda r, o, e, by: migrate(r, o["target"], lane=o.get("lane"), file=o.get("file"), full=o.get("full") is True, plan=o["plan"], author=by)),
+}
+OPERATIONS_CAP = 50
+
+
+def _operations(ops, plan):
+    """The list of operations, each with its known fields only and none missing."""
+    if not isinstance(ops, list) or not ops or not all(isinstance(o, dict) for o in ops):
+        raise Refused("the operations must be a JSON list of objects, each with its `op`")
+    if len(ops) > OPERATIONS_CAP:
+        raise Refused("%d operations; a call takes at most %d" % (len(ops), OPERATIONS_CAP))
+    out = []
+    for n, o in enumerate(ops, 1):
+        name = o.get("op")
+        if not isinstance(name, str) or name not in OPERATIONS:
+            raise Refused("operation %d: `%s` is not one of %s" % (n, clean(str(name), 20), ", ".join(OPERATIONS)))
+        needs, may, _ = OPERATIONS[name]
+        lost, odd = [k for k in needs if o.get(k) is None], [k for k in o if k not in needs + may + ("op",) or k == "plan"]
+        if lost or odd:
+            raise Refused("operation %d (%s): %s" % (n, name, "no `%s`" % lost[0] if lost else "no such field `%s`" % clean(str(odd[0]), 20)))
+        if o.get("entry") is not None and o.get("record") is not None:
+            raise Refused("operation %d (%s): name the entry or the record folder, not both" % (n, name))
+        if o.get("notes") is not None and not isinstance(o["notes"], list):
+            raise Refused("operation %d (%s): `notes` must be a list" % (n, name))
+        out.append(dict({k: v for k, v in o.items() if v is not None}, **({"plan": plan} if name == "migrate" else {})))
+    return out
+
+
+@_writer()
+def write(root, ops, asked=None, *, plan=False):
+    """Run a list of operations as one write: all or none, on the operator's words `asked`, each message used once.
+    `entry` names an entry by its id or key, or by the number of an earlier operation of the list. With `plan` it shows
+    what would be written, writes nothing and uses nothing. (ok, message)."""
+    ops, step = _operations(ops, plan), _step()
+    used, cited, said, touched, by = {} if plan else _used_ids(root), [], [], {}, None
+    lane_of = [o.get("lane") if o["op"] in ("move", "set-priority") else None for o in ops]
+
+    def at_fault(n, e):
+        return Refused("operation %d (%s): %s" % (n, ops[n - 1]["op"], e)) if len(ops) > 1 else e
+
+    named = {}
+    for n, o in enumerate(ops, 1):  # every entry is looked up, at the line given, before the first operation moves a line
+        if isinstance(o.get("entry"), str):
+            try:
+                named[n] = _id_or_key(_pick(_open_list(root, lane_of[n - 1])[2], o["entry"], o.get("line")))
+            except Refused as e:
+                raise at_fault(n, e)
+    for n, (o, lane) in enumerate(zip(ops, lane_of), 1):
+        still = all(b["op"] in ("done", "set-priority", "supersede") for b in ops[:n - 1])  # no line has moved yet
+        try:
+            at = None
+            if "entry" in o:
+                who = named.get(n) or (touched.get(o["entry"]) if isinstance(o["entry"], int) and not isinstance(o["entry"], bool) else None)
+                if not who or who[0] != lane and n not in named:
+                    raise Refused("`entry` is an id, a key, or the number of an earlier operation on an entry")
+                at = _pick(_open_list(root, lane)[2], who if n in named else who[1], o.get("line") if still else None)
+            if o["op"] != "move" and not plan:
+                cited += _ask(root, o, at, asked, [x for ids in used.values() for x in ids])
+            if o["op"] == "move" or "record" in o:
+                author = AGENT
+            else:
+                author = by = by or operator_name(root)
+            out = OPERATIONS[o["op"]][2](root, o, at, author)
+        except Refused as e:
+            raise at_fault(n, e)
+        said.append(out[1])
+        if at or o["op"] == "add":
+            entries = _open_list(root, lane)[2]
+            line = at["line"] if o["op"] == "supersede" else out[2]["line"] if o["op"] == "add" else None
+            touched[n] = (lane, _id_or_key(next(e for e in entries if e["line"] == line) if line else at))
+    changed = bool(step.todo)
+    if changed and cited:
+        _mark_used(root, used, cited)
+    text = "\n".join(said + _shown(root, list(dict.fromkeys(touched.values()))))
+    if plan:
+        text = "\n".join("plan: " + ln[len("wrote "):] if ln.startswith("wrote ") else ln for ln in text.split("\n"))
+        if changed:
+            text += "\nconfirm: nothing is written yet; run the same command without --plan"
+    return True, text
+
+
+def _shown(root, touched):
+    """Each entry the call touched as it stands in the file: its place, its line, its notes, and the path of its document."""
+    out = []
+    for lane, who in touched:
+        path, _, entries, containers = _open_list(root, lane)
+        lines = _read_raw(path)[1]
+        for at in [e for e in entries if who in (e["id"], e["key"])]:  # old lines with no id may share their words: all of them
+            last = max([at["line"]] + [b["line"] for b in at["sub_bullets"]])
+            out.append("%s:%d in %s" % (rel(path, root), at["line"], _container_of(containers, at)[0]))
+            out += [ln.rstrip("\r") for ln in lines[at["line"] - 1:last] if ln.strip()]
+            if at.get("record"):
+                out.append("document: %s" % rel(os.path.join(os.path.dirname(path), "backlog", at["record"], "idea.md"), root))
+    return out
 
 
 def main(argv=None):
@@ -2434,114 +2749,48 @@ def main(argv=None):
         return 2
 
 
+WRITE_HELP = "one write: a list of operations, all or none, on the operator's words"
+
+
+def _write_epilog():
+    rows = ["operations (a JSON list of objects; `?` marks a field that may be left out):"]
+    for name, (needs, may, _) in OPERATIONS.items():
+        rows.append('  {"op": "%s"} with %s' % (name, ", ".join(list(needs) + [k + "?" for k in may if k != "plan"])))
+    rows.append("`entry` is an entry's id or key (from --json), or the number of an earlier operation of the list; `line` is checked when given.")
+    return "\n".join(rows)
+
+
 def _main(argv=None):
     ap = argparse.ArgumentParser(description="read the backlog file and the registry lanes' todo files by their grammars; "
-                                 "`lint` checks the backlog; `set-priority`, `move`, `add`, `record`, `supersede`, `done` and `promote` write")
+                                 "`lint` checks the backlog; `write` writes")
     ap.add_argument("--root", default=".", help="the root whose <docs-root>backlog.md is read (default: the current directory)")
     ap.add_argument("--json", action="store_true", help="print the data as JSON")
     ap.add_argument("--board", choices=["backlog", "todo"], help="print a board's view model (the page's numbers): `backlog`, by stage and by priority; `todo`, one tab per lane with a todo file")
     sub = ap.add_subparsers(dest="cmd")
-    sp = sub.add_parser("set-priority", help="write, replace or remove the priority token of an entry line, a todo line or a record head")
-    sp.add_argument("--letter", required=True, help="A, B, C, or none to remove")
-    sp.add_argument("--key", help="the entry's stable key (from --json)")
-    sp.add_argument("--line", type=int, help="the entry's line position (from --json)")
-    sp.add_argument("--lane", help="the lane token for a todo line")
-    sp.add_argument("--record", help="a record folder name, for the head's **Priority:** line")
-    mv = sub.add_parser("move", help="move an entry (with its sub-bullets) within its section, topic or subtopic")
-    mv.add_argument("--key", required=True, help="the entry's stable key (from --json)")
-    mv.add_argument("--line", type=int, required=True, help="the entry's line position (from --json)")
-    mv.add_argument("--lane", help="the lane token for a todo entry")
-    mv.add_argument("--to", type=int, help="the destination position, 1-based, among the container's top-level entries")
-    mv.add_argument("--before", help="the key of the entry to move ahead of (same section, topic and subtopic)")
     li = sub.add_parser("lint", help="check the backlog against its frontmatter grammar plus the priority grammar; writes nothing")
     li.add_argument("--json", action="store_true", dest="lint_json", help="print the findings as JSON")
-    rc = sub.add_parser("record", help="move an entry's notes into a new record folder from the template")
-    rc.add_argument("--key", required=True, help="the entry's stable key (from --json)")
-    rc.add_argument("--line", required=True, help="the entry's line position (from --json)")
-    rc.add_argument("--kind", required=True, help="idea, handover or bugfix")
-    rc.add_argument("--slug", required=True, help="the folder slug, lowercase words joined by -")
-    ASKED = "the argument words of the /said:backlog command the operator typed for this write"
-    sp.add_argument("--asked", help=ASKED)
-    rc.add_argument("--asked", help=ASKED)
-    ad = sub.add_parser("add", help="append one open, stamped entry at the end of a section, a topic or a subtopic")
-    ad.add_argument("--section", required=True, help="the H1 section's title")
-    ad.add_argument("--topic", help="the `##` topic's title, when the section holds topics")
-    ad.add_argument("--subtopic", help="the `###` subtopic's title, when the topic holds subtopics")
-    ad.add_argument("--text", required=True, help="the entry's words, one line")
-    ad.add_argument("--today", required=True, help="the day, YYYY-MM-DD (the stamp)")
-    ad.add_argument("--note", action="append", default=[], help="a note sub-bullet, one line; at most two, `after:`, `wait:` and `done:` notes not counted")
-    ad.add_argument("--asked", help=ASKED)
-    ss = sub.add_parser("supersede", help="replace an entry's line with one that names what it supersedes")
-    ss.add_argument("--key", required=True, help="the entry's stable key (from --json)")
-    ss.add_argument("--line", required=True, help="the entry's line position (from --json)")
-    ss.add_argument("--text", required=True, help="the new words, one line")
-    ss.add_argument("--today", required=True, help="the day, YYYY-MM-DD (the new stamp)")
-    ss.add_argument("--asked", help=ASKED)
-    dn = sub.add_parser("done", help="tick an entry done: its box becomes [X], every other byte of the line kept")
-    dn.add_argument("--key", required=True, help="the entry's stable key (from --json)")
-    dn.add_argument("--line", required=True, help="the entry's line position (from --json)")
-    dn.add_argument("--asked", help=ASKED)
-    pr = sub.add_parser("promote", help="move an entry's record into a registry lane's working dir for a feature; plan without --apply")
-    pr.add_argument("--key", required=True, help="the entry's stable key (from --json)")
-    pr.add_argument("--line", required=True, help="the entry's line position (from --json)")
-    pr.add_argument("--target-lane", required=True, help="the registry token of the lane that owns the feature")
-    pr.add_argument("--feature", required=True, help="the feature id, <PREFIX>-<NN>")
-    pr.add_argument("--apply", action="store_true", help="write; without it the plan is printed and nothing is written")
-    pr.add_argument("--asked", help=ASKED)
-    mg = sub.add_parser("migrate", help="rewrite a former-grammar backlog to grammar v2 (target backlog), or a todo file's stamps (target todo), and write the operator's author on every unauthored entry line (a file at v2 gets the authors only); plan without --apply")
-    mg.add_argument("target", choices=["backlog", "todo"], help="the file's kind; a file of the other kind is refused")
-    mg.add_argument("--lane", help="the registry lane token whose todo file the todo target rewrites")
-    mg.add_argument("--file", help="an absolute, physical path under the root, instead of the default file")
-    mg.add_argument("--apply", action="store_true", help="write; without it the plan is printed and nothing is written")
-    mg.add_argument("--full", action="store_true", help="print the whole plan, not the first 40 rows")
-    mg.add_argument("--asked", help=ASKED)
+    wr = sub.add_parser("write", help=WRITE_HELP, description=WRITE_HELP, epilog=_write_epilog(), formatter_class=argparse.RawDescriptionHelpFormatter)
+    wr.add_argument("--ops", required=True, help="the operations as JSON, or `-` to read them from standard input")
+    wr.add_argument("--asked", help="the operator's words this write rests on, word for word")
+    wr.add_argument("--plan", action="store_true", help="show what would be written; writes nothing and uses no message")
     a = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    gated = a.cmd in ("add", "record", "supersede", "set-priority", "done") or a.cmd in ("promote", "migrate") and a.apply
-    if gated and not operator_asked(a.root, a.asked, ASK_VERBS[a.cmd], _ask_binding(a.root, a)):  # one typed command, one write
-        print("refused: no operator ask; --asked quotes a /said:backlog command the operator typed that names this subcommand and its target; expected: /said:backlog %s" % ASK_FORMS[a.cmd])
-        return 2
-    author = AGENT
-    if a.cmd == "migrate" or gated and not (a.cmd == "set-priority" and a.record is not None):  # a typed write, and migrate's plan of it, write the operator's author
+    if a.cmd == "write":
         try:
-            author = operator_name(os.path.realpath(os.path.abspath(a.root)))
-        except Refused as e:
-            print("refused: %s" % e)
+            ops = json.loads(sys.stdin.read() if a.ops == "-" else a.ops)
+        except ValueError as e:
+            print("refused: the operations are not JSON: %s" % clean(str(e), 120))
             return 2
-    if a.cmd == "set-priority":
-        ok, msg = set_priority(a.root, a.letter, key=a.key, line=a.line, lane=a.lane, record=a.record, author=author)
+        ok, msg = write(a.root, ops, asked=a.asked, plan=a.plan)
         print(msg)
-        return 0 if ok else 2
-    if a.cmd == "move":
-        ok, msg = move_entry(a.root, a.key, a.line, lane=a.lane, to=a.to, before=a.before)
-        print(msg)
-        return 0 if ok else 2
+        return 0 if ok else 2 if msg.startswith("refused:") else 3
     if a.cmd == "lint":
         data, code = lint(a.root)
         print(json.dumps(data, indent=1, ensure_ascii=True) if (a.json or a.lint_json) else render_lint(data))
         return code
-    if a.cmd == "migrate":
-        ok, msg = migrate(a.root, a.target, lane=a.lane, file=a.file, apply=a.apply, full=a.full, author=author)
-        print(msg)
-        return 0 if ok else 2
-    if a.cmd == "done":
-        ok, msg = done(a.root, a.key, a.line, author=author)
-        print(msg)
-        return 0 if ok else 2
-    if a.cmd in ("add", "record", "supersede", "promote"):
-        if a.cmd == "add":
-            ok, msg, _ = add(a.root, a.section, a.topic, a.subtopic, a.text, a.today, a.note, author=author)
-        elif a.cmd == "record":
-            ok, msg = record(a.root, a.key, a.line, a.kind, a.slug, author=author)
-        elif a.cmd == "supersede":
-            ok, msg = supersede(a.root, a.key, a.line, a.text, a.today, author=author)
-        else:
-            ok, msg = promote(a.root, a.key, a.line, a.target_lane, a.feature, apply=a.apply, author=author)
-        print(msg)
-        return 0 if ok else 2
     data = read_all(a.root)
     if a.board == "backlog":
         view = board_view(data)
