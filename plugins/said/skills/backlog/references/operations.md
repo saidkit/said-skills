@@ -6,7 +6,7 @@ The fields of each operation in the file of the `write` call, one JSON list. A f
 
 - **add** (a new open entry): `text`, `today`, `section?`, `topic?`, `subtopic?`, `after?`, `make?`, `notes?`, `feature?`, `lane?`, `item?`, `task?`.
   - The place is either `section` with its `topic` and `subtopic`, as `--json` prints the titles, or `after`: the id of the entry it goes under. A section that holds topics needs the topic, and a topic that holds subtopics needs the subtopic.
-  - `make: true` makes the heading or the backlog file that is not there. Use it only on his ask or his yes.
+  - `make: true` makes the heading or the backlog file that is not there. Use it only on his ask or his yes. A new file for which he named no section starts with a heading you choose; his ask for the entry covers it (Contract 8).
   - `notes` is a list of at most two lines; `after:` and `wait:` notes are not counted.
   - `feature` with its `lane` (a token of the root's `SAID.lanes:` registry) lists the entry under Leftovers in the feature's spec, and the entry gets a note that links the feature. Then `notes` holds one line at most.
   - `item` also takes one list item out of the spec: give words that stand in that item alone, not in a line nested under it. `task` takes an open task out of the feature: its id; the log marks it `Canceled` with a link to the entry, and nothing goes under Leftovers. Give one of the two, or neither.
