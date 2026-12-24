@@ -188,15 +188,43 @@ def docs_read(root, fid, given, start=None):
             "files": [p for p in (git(docs, *gate_record.DOCS_DIFF, span, "--relative", "-z", "--name-only", "--", *spec) or "").split("\0") if p]}, None
 
 
+def screens_home(root):
+    """The folder of the lane's screen files, relative to the lane root: the `unit-home=dir:<path>` of the lane
+    surface's section in <docs-root>/ux/feature-ux-grammar.md, else <docs-root>/screens."""
+    key = lambda name: (gate_record.lane_key(root, name) or "").strip().strip("`'\"")
+    docs = key("docs-root") or "docs"
+    try:
+        with open(os.path.join(root, docs, "ux", "feature-ux-grammar.md"), encoding="utf-8", errors="replace") as fh:
+            headers = re.findall(r"<!--\s*SC-HEADER:\s*(.+?)\s*-->", fh.read(), re.S)
+    except OSError:
+        headers = []
+    for h in headers:
+        fields = dict(f.strip().split("=", 1) for f in h.split(",") if "=" in f)
+        home = fields.get("unit-home", "")
+        if fields.get("surface") == key("surface") and home.startswith("dir:") and home[4:].strip():
+            return os.path.normpath(home[4:].strip())
+    return os.path.normpath(os.path.join(docs, "screens"))
+
+
 def screen_specs(root, fid):
-    """The lane's screen files the feature's spec or task log names by path, `screens/<ID>.md`, as files under
-    <docs-root>/screens/, relative to the lane root."""
-    home = os.path.join((gate_record.lane_key(root, "docs-root") or "docs/").strip().strip("`'\""), "screens")
+    """The files under the lane's screens home the feature's spec or task log cites by path, relative to the lane root.
+    A cited path is read from the lane root, the docs root and the citing file's folder; one that leads elsewhere
+    (another lane's screens, a folder of the same name in the source) is not named."""
+    home = screens_home(root)
+    real = os.path.realpath(os.path.join(root, home))
+    docs = os.path.join(root, (gate_record.lane_key(root, "docs-root") or "docs/").strip().strip("`'\""))
     named = set()
     for key in ("feature-spec", "task-log"):
-        with open(lane_path(root, key, fid), encoding="utf-8", errors="replace") as fh:
-            named.update(re.findall(r"(?<![\w-])screens/([\w.-]+\.md)(?!\w)", fh.read()))
-    return [p for p in (os.path.join(home, n) for n in sorted(named)) if os.path.isfile(os.path.join(root, p))]
+        path = lane_path(root, key, fid)
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            cited = set(re.findall(r"[^\s()\[\]<>{}`\"'*|,;#\u201c\u201d]+\.md(?!\w)", fh.read()))
+        for base in (root, docs, os.path.dirname(path)):
+            for c in cited:
+                folder, name = os.path.split(os.path.join(base, c))
+                full = os.path.join(os.path.realpath(folder), name)
+                if full.startswith(real + os.sep) and os.path.isfile(full):
+                    named.add(os.path.join(home, os.path.relpath(full, real)))
+    return sorted(named)
 
 
 def estimate(root, base, head, records, spec, mounts=(), scope=(), docs=None):

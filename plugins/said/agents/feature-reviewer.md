@@ -45,6 +45,8 @@ full before you write a row:
   and every file it touches as it stands at the target; each mount diff and the docs diff (`docs diff paths:`) the brief carries, read the same way, a docs file cited as the brief says; on a `lane diff: none` line, no lane diff.
 - On `mode: recheck`, read only `delta diff:`, the `open row` lines and the files those rows cite, at the target. Judge only whether each finding is fixed; look for nothing else. Reply in the **Recheck** form (Output).
 - The feature spec.
+- Each file a `screen spec:` line of the brief names: a part of the spec, never an upstream source. One group 3 row
+  per element or statement of it this feature owes and the build can be checked for.
 - The decision records your brief names, each in full: each decision-ledger
   file the spec cites under `## Sources` or `## Context to load`, and the resolved open
   questions (section D) of the feature's `scope.md`, each citing the
