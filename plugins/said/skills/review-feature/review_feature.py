@@ -483,7 +483,8 @@ def file_reply(fid, root, reply, spec_ledgers, docs_base=None):
     lines += ["writer stderr: %s" % e[:200] for e in err]
     head = ("filed %s" % os.path.relpath(out, root) if rc == 0 else
             "not filed (the writer refused the reply)" if rc == 1 else "not filed (the writer failed)")
-    return rc, [head] + lines
+    left = gate_record.left_out(gate_record.own_dirty(root, working, fid, foreign=True)) if rc == 0 else None
+    return rc, [head] + lines + ([left] if left else [])
 
 
 def mount_bases(given):
@@ -539,8 +540,7 @@ def main(argv):
             print("estimate: at least %d input tokens (%d characters read once, divided by 4)" % (p["tokens"], p["chars"]))
             print(read_set_line(p["read_set"]))
             if p["foreign"]:
-                print("left out: %d uncommitted file(s) the feature does not name (%s)" % (
-                    len(p["foreign"]), ", ".join(p["foreign"][:5]) + (", ..." if len(p["foreign"]) > 5 else "")))
+                print(gate_record.left_out(p["foreign"]))
             print("--- brief\n%s--- end" % p["brief"])
             return 0
         with open(opts["reply"], encoding="utf-8", errors="replace") as fh:

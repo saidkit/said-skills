@@ -96,6 +96,10 @@ def write_record(path):
 
     try:
         gate_record.update(path, os.path.realpath(root), mutate)
+        fid = gate_record.record_feature(path)
+        left = gate_record.left_out(gate_record.own_dirty(root, os.path.dirname(os.path.abspath(path)), fid, foreign=True)) if fid else None
+        if left:  # said to the session, never a row: the run saw these files, a merge may not hold them
+            print(left)
     except (gate_record.Error, OSError) as e:
         print("error: the record was not written: %s" % e)
         sys.exit(2)

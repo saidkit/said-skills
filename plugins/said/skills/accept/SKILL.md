@@ -67,7 +67,7 @@ Append a new verdict section and leave the earlier ones as they are. Its verdict
    - `--feature-only` flag -> feature-mode without the tasks.
 2. **Status check:**
    - Task-mode: the named task must be `Status: Done (YYYY-MM-DD)`. Otherwise BLOCK + redirect to `/said:impl`.
-   - Run-mode: only the listed ids must be `Status: Done (YYYY-MM-DD)`; a listed id that is not BLOCKs with a redirect to `/said:impl`. Other tasks of the feature are out of scope.
+   - Run-mode: only the listed ids must be `Status: Done (YYYY-MM-DD)`; a Canceled one is set aside, any other BLOCKs with a redirect to `/said:impl`. Other tasks of the feature are out of scope.
    - Feature-mode (default): every task with `Status: Todo` / `Status: In progress` listed; if any -> BLOCK with the list; operator confirms in-scope vs out-of-scope or closes them first. (Backlog and N/A statuses pass — they're intentional non-gating per SAID convention.)
 3. **Read spec + tasks file.** The spec's acceptance lines (under each requirement; an older spec: § Acceptance Criteria) only in feature-mode; the tasks file by section (`## <task-id>:` anchors -> `### Acceptance` blocks).
 4. **Index probe artifacts.** Glob `docs/working/<feature-id>/` for recorded probes: `*-wire-*.json`, `*.png` screenshots (Playwright snapshots for a `web` surface; wire captures for `api`/`mcp`/`cli`), and `review-<checker-id>-*.md` (an agent-form Checker's L1 verdict — an editorial verdict for a `doc` surface; never bare `review-*.md`, which would sweep in review-qa's own verdicts). Build a `<task-id> -> [artifact paths]` map for Phase A classification.

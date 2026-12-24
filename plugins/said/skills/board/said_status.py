@@ -165,8 +165,9 @@ def parse_tasks(paths):
 
 def parse_runs(paths):
     """Fast-track run blocks: [{id, open, tasks}] in log order. The listed set is the block's `tasks:`
-    ids plus every task carrying `**Fast-track:** F<NN>`; a run is open while its `closed:` is empty."""
-    runs, field_ids = {}, {}
+    ids plus every task carrying `**Fast-track:** F<NN>`, a Canceled one set aside; a run is open while its `closed:` is
+    empty."""
+    runs, field_ids, canceled = {}, {}, set()
     order = []
     for path in sorted(paths):
         try:
@@ -194,6 +195,9 @@ def parse_runs(paths):
                 elif k == "closed":
                     runs[cur_run]["open"] = not v
                 continue
+            s = STATUS_RE.match(ln)
+            if s and cur_task and s.group(1).capitalize() in ("Canceled", "Cancelled", "Superseded"):
+                canceled.add(cur_task)
             f = RUN_FIELD_RE.match(ln)
             if f and cur_task:
                 field_ids.setdefault(f.group(1), []).append(cur_task)
@@ -203,6 +207,7 @@ def parse_runs(paths):
         for t in field_ids.get(rid, []):
             if t not in run["tasks"]:
                 run["tasks"].append(t)
+        run["tasks"] = [t for t in run["tasks"] if t not in canceled]
         out.append(run)
     return out
 

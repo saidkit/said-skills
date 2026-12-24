@@ -308,6 +308,12 @@ def own_dirty(root, workdir, fid, changed=(), foreign=False):
     return [r for r in rels if mine(r) != foreign]
 
 
+def left_out(other):
+    """The `left out:` line naming these files (own_dirty with foreign), or None; it refuses nothing."""
+    return "left out: %d uncommitted file(s) the feature does not name (%s)" % (
+        len(other), ", ".join(other[:5]) + (", ..." if len(other) > 5 else "")) if other else None
+
+
 def record_feature(record):
     """The feature id of a record named gate-<id>.md, or None."""
     m = re.fullmatch(r"gate-(.+?)\.md", os.path.basename(record or ""))

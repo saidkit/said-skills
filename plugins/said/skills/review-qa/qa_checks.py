@@ -8,8 +8,8 @@ Scope: every Done task of the feature's task log (`SAID.task-log:`), or the `--t
   - `-`: a judgment, no command to run: left out;
   - a command with a `<file>` slot: READ IN SESSION (one run per changed file);
   - the lane's own `SAID.commands:` value: BY RECOMPUTE (the gate recompute runs it once);
-  - a command with a `<task-id>` or `<task-base>` slot: run once per task in scope; `<task-base>` is the task's
-    `Task base: <sha>` line in its `### Fix`;
+  - a command with a `<task-id>` or `<task-base>` slot: run once per task in scope; `<task-base>` is --base when
+    one --task is given, else the parent of the first commit whose subject names the task;
   - any other: run once. Slots `<feature-id>`, `<tasks-log>`, `<said-plugin>` (this plugin's root) always fill;
     `<base>` and `<head>` fill from --base and --head (--head defaults to HEAD when --base is given).
 A row with no id, or fewer cells than its header, is ERROR (`no id`, `short row`); an escaped pipe stays a pipe inside its
@@ -47,26 +47,20 @@ def key(root, name, fid=None):
 
 
 def tasks(path):
-    """Each task of the log: (id, status word, Fix body lines)."""
+    """Each task of the log: (id, status word)."""
     try:
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
     except OSError:
         raise Error("no task log at %s" % path)
-    out, cur, in_fix = [], None, False
+    out, cur = [], None
     for ln in text.split("\n"):
         if ln.startswith("## "):
             m = HEADING.match(ln)
-            cur, in_fix = ([m.group(1), "", []] if m else None), False
+            cur = [m.group(1), ""] if m else None
             if cur:
                 out.append(cur)
-        elif cur is None:
-            continue
-        elif ln.startswith("### "):
-            in_fix = ln.strip() == "### Fix"
-        elif in_fix:
-            cur[2].append(ln)
-        elif not cur[1]:
+        elif cur and not cur[1]:
             s = re.match(r"\*\*Status:\*\*\s*(\w+)", ln)
             cur[1] = s.group(1) if s else ""
     return [tuple(t) for t in out]
@@ -101,6 +95,16 @@ def rows(path):
             else:  # every row, whatever its id spelling
                 out.append((rid, None if nocmd else cells[-1].strip("`").strip(), None))
     return out
+
+
+def task_base(root, tid):
+    """The parent of the first commit whose subject names the task, or None."""
+    r = subprocess.run(["git", "-C", root, "log", "--topo-order", "--reverse", "--format=%P%x09%s"], capture_output=True, text=True)
+    for ln in r.stdout.split("\n"):
+        parents, _, subject = ln.partition("\t")
+        if parents and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(tid), subject):
+            return parents.split()[0]
+    return None
 
 
 def run(root, cmd):
@@ -167,11 +171,11 @@ def main(argv):
             out.append((rid, rid, "BY RECOMPUTE", "the lane command; the gate recompute runs it"))
             continue
         per_task = "<task-id>" in cmd or "<task-base>" in cmd
-        for tid, _, body in (scope if per_task else [(None, None, [])]):
+        for tid, _ in (scope if per_task else [(None, None)]):
             slots = dict(fixed)
             if tid:
                 slots["<task-id>"] = tid
-                tb = next((m.group(1) for m in (re.match(r"\s*-?\s*Task base:\s*`?([0-9a-f]{7,40})", l) for l in body) if m), None)
+                tb = (base if base and len(want) == 1 else task_base(root, tid)) if "<task-base>" in cmd else None
                 if tb:
                     slots["<task-base>"] = tb
             c = SLOT.sub(lambda m: slots.get(m.group(0), m.group(0)), cmd)
