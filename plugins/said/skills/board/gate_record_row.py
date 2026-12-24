@@ -24,7 +24,8 @@ ledger), fenced lines skipped; a missing one is owed, a named file that is not t
 row numbers a recheck read, 1-based over the verdict's table rows) only those rows' cites are checked. It prints the rows
 it wrote. Exit 0 written, 1 refused (the validator's owed lines are printed, nothing written), 2 missing arguments or
 a record, lane or validator error (`error: <why>`, nothing written). Before it writes, the feature-review form sets the
-verdict file's `verdict:` line and each row the validator wrote REMARK to what the rows say, and after the rows it
+verdict file's `checker-id:` and `verdict:` lines, the blank line after its header and each row the validator wrote
+REMARK to what the lane and the rows say, and after the rows it
 prints one `remark: <group> | <item> | <evidence>` line per REMARK row.
 """
 import argparse, os, re, subprocess, sys
@@ -89,7 +90,7 @@ if fr:
     try:  # the filed file says what the record says: a FAIL written REMARK, the verdict recomputed
         with open(os.path.join(a.workdir, vname), encoding="utf-8") as fh:
             vtext = fh.read()
-        settled = _ss.fr_settle_text(vtext, new_rows)
+        settled = _ss.fr_settle_text(vtext, new_rows, "doc-editorial" if "doc-editorial" in vname else "feature-reviewer")
         if settled != vtext:
             with open(os.path.join(a.workdir, vname), "w", encoding="utf-8") as fh:
                 fh.write(settled)

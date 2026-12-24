@@ -1228,9 +1228,11 @@ def validate_reviewer(workdir, cid, meta, head_sha, root=".", surface=None):
     if cap == "none" and cid == "doc-editorial":  # a doc lane's feature read: the writer's own parse is the check
         try:
             with open(picked, encoding="utf-8") as fh:
-                _fr_parse(fh.read(), head_sha, workdir, verdict_path=picked, doc=True)
+                rows = _fr_parse(fh.read(), head_sha, workdir, verdict_path=picked, doc=True)[1]
         except (OSError, UnicodeDecodeError, FeatureReviewRefused) as e:
             return False, "`none` on a feature read the writer refuses: %s" % _fr_clean(str(e), 120)
+        if any(c[-1] == "FAIL" for _, c in rows):  # the writer settles the header; an edited file is not trusted
+            return False, "verdict PASS over a FAIL row"
         cap_path = cap
     elif cap == "none":
         return False, "`none` is the feature read's no-capture sentinel, never a Checker's capture"
@@ -1860,6 +1862,9 @@ class _FrStop(Exception):
     pass
 
 
+FR_VERDICT_WORD = re.compile(r"\b(?:PASS|FAIL|REMARK|NOT-READ)\b|N/A", re.I)
+
+
 def _fr_scan(text, head_sha, workdir, verdict_path="", doc=False, record_path=""):
     """(verdict, rows read, shape faults, stopped) of a reviewer's verdict text: every fault the text can be followed
     past, in reply order; a header key out of place, a heading out of order or text before the first group ends the
@@ -1888,10 +1893,8 @@ def _fr_scan_body(text, head_sha, workdir, verdict_path, record_path, FR_GROUPS,
         if not sep or k != key:  # a wrong key may shift every line after it: the scan ends here
             stop("header line %d is not `%s:` (keys in order: %s)" % (i + 1, key, ", ".join(FR_KEYS)))
         head[key] = v.strip()
-    if lines[5].strip():
+    if lines[5].strip() and not lines[5].strip().startswith("#"):  # a heading there is read, the blank line put back
         faults.append("no blank line after the five header lines")
-    if head["checker-id"] != checker:
-        faults.append("checker-id is not %s" % checker)
     if not head_sha or head["target-sha"] != head_sha:
         faults.append("target-sha is not the current head")
     ref = head["capture-evidence-ref"]
@@ -1946,21 +1949,18 @@ def _fr_scan_body(text, head_sha, workdir, verdict_path, record_path, FR_GROUPS,
             if group == "Earned rules" and cells == ["rule", "evidence", "differs from Rules applied", "verdict"]:
                 cols, width = tuple(cells), 4  # a verdict filed in the older form
             colbad = tuple(cells) != cols
-            if colbad:
+            if colbad and all(c and set(c) <= set("-: ") for c in cells):
+                state = "rows"  # the line is the separator: the column row is missing, the rows are read
+            elif colbad and (len(cells) != width or FR_VERDICT_WORD.search(cells[-1])):  # another table, or a lost row
                 faults.append("group %s table columns are not: %s" % (group, " | ".join(cols)))
-                if all(c and set(c) <= set("-: ") for c in cells):
-                    state = "rows"  # the line is the separator: the column row is missing
-                else:
-                    width = len(cells)  # the table is read at its own width: one fault, not one per row
+                width = len(cells)  # the table is read at its own width: one fault, not one per row
             continue
         if state == "head":
             state = "rows"
-            if len(cells) == width and all(c and set(c) <= set("-: ") for c in cells):
-                continue
-            if colbad or set(line) <= set("-:| "):
-                faults.append("group %s table has no separator row" % group)
             if set(line) <= set("-:| "):
-                continue  # a separator of the wrong shape, not a row
+                continue  # the separator, of any shape
+            if colbad:  # other column names and no separator: the first line may have been a row
+                faults.append("group %s table has no separator row" % group)
             # else the line is read as a row: under a right column line the missing separator is no fault
         got += 1
         fails += cells[-1] == "FAIL"
@@ -1985,8 +1985,6 @@ def _fr_scan_body(text, head_sha, workdir, verdict_path, record_path, FR_GROUPS,
         faults.append("only %d of the %d groups are present" % (want, len(FR_GROUPS)))
     if ref == "none" and any(g == "Captures" for g, _ in rows):
         faults.append("capture-evidence-ref is `none` over a Captures row")
-    if len(faults) == body and head["verdict"] == "PASS" and fails:
-        faults.append("verdict PASS with %d FAIL row(s)" % fails)
     if len(faults) == body and head["verdict"] == "FAIL" and not fails:
         faults.append("verdict FAIL with no FAIL row")
     return head["verdict"], rows, faults, False
@@ -2125,8 +2123,8 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
     """(rc, lines) of a verdict text with no file or git read of its own: parse it against the head sha, then
     `dirty()` (the count of uncommitted files outside the working dir), a row per rule id and a Covers or Uncovered
     decisions row per decision id; rc 0 and the row lines, or rc 1 and the owed lines. cites(cell text) gives the
-    failing cites of a row as [(cite, why)]: any of them on a FAIL row refuses the reply, naming every such cite; a row
-    of another status with one is filed NOT-READ, the faults named in its evidence.
+    failing cites of a row as [(cite, why)], named in the row's evidence: a FAIL row stays FAIL, a row of another
+    status but REMARK is filed NOT-READ. The verdict is what the rows say.
     record_cite(evidence) is True when every cite sits in a record (the task log, the spec, a working note) and
     one sits beyond the spec: the FAIL row is then written REMARK. cite_rows, when given, is the set of 1-based row
     numbers whose cites are checked (a recheck); the other rows stand as filed. feature_review_output reads the file, the store and the records, then calls this."""
@@ -2148,16 +2146,12 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
                           % (gate_record.FR_DECISIONS, ", ".join(missing[:8])))
     found = [(g, c, cites(" | ".join(c[:-1])) if cite_rows is None or i in cite_rows else [])
              for i, (g, c) in enumerate(rows, 1)] if cites else []
-    bad = [(c, x, why) for _, c, fs in found if c[-1] == "FAIL" for x, why in fs]
-    if bad:  # every refused cite of a FAIL row named
-        hint = "; name the path in full, or where the missing file is the finding, drop the line number" if any(w == "no such file" for _, _, w in bad) else ""
-        faults.append("cite fault: " + "; ".join("%s %s %s" % (_fr_clean(c[0], 40), _fr_clean(x, 200), why) for c, x, why in bad) + hint)
     if faults:
         return _fr_owed("; ".join(faults))
     if cites:
-        rows = [(g, _fr_unread(g, c, fs) if fs and c[-1] != "REMARK" else c) for g, c, fs in found]
-        rows = [(g, _fr_remark(c, bool(c[-1] == "FAIL" and record_cite and record_cite(" | ".join(c[:-1]))))) for g, c in rows]
-        verdict = "FAIL" if any(c[-1] == "FAIL" for _, c in rows) else "PASS"
+        rows = [(g, _fr_cite_fault(g, c, fs) if fs and c[-1] != "REMARK" else
+                 _fr_remark(c, bool(c[-1] == "FAIL" and record_cite and record_cite(" | ".join(c[:-1]))))) for g, c, fs in found]
+    verdict = "FAIL" if any(c[-1] == "FAIL" for _, c in rows) else "PASS"
     out = ["feature-review: verdict | %s | not-read=%d" % (verdict, sum(1 for _, c in rows if c[-1] == "NOT-READ"))]
     for group, _cols in gate_record.fr_groups(doc):
         if not any(g == group for g, _ in rows):
@@ -2170,12 +2164,14 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
     return 0, out
 
 
-def _fr_unread(group, cells, faults):
-    """A row of a status other than FAIL whose cites fail: NOT-READ, the faults ahead of its evidence; its id cell kept."""
+def _fr_cite_fault(group, cells, faults):
+    """A row whose cites fail: the faults ahead of its evidence, its id cell kept; a FAIL stays FAIL and blocks, any
+    other status reads NOT-READ."""
     out = list(cells)
     at = _fr_evidence_at(group, out)
     out[at] = "cite fault: %s - %s" % ("; ".join("%s %s" % (x, why) for x, why in faults), out[at])
-    out[-1] = "NOT-READ"
+    if out[-1] != "FAIL":
+        out[-1] = "NOT-READ"
     return out
 
 
@@ -2213,9 +2209,10 @@ def fr_table_rows(text):
     return out
 
 
-def fr_settle_text(text, lines):
-    """The verdict text with its header verdict as the validator's lines say and each FAIL row they write REMARK
-    rewritten so, so the filed file and the record agree; rows map in order, one table row to one row line."""
+def fr_settle_text(text, lines, checker=None):
+    """The verdict text with its header verdict as the validator's lines say, its checker-id the lane's, a blank line
+    after the header and each FAIL row they write REMARK rewritten so, so the filed file and the record agree; rows map
+    in order, one table row to one row line."""
     want = [ln.split(" | ")[2] for ln in lines[1:] if len(ln.split(" | ")) == 4]
     out = text.split("\n")
     for k, (_g, cells, i) in enumerate(fr_table_rows(text)):
@@ -2224,6 +2221,10 @@ def fr_settle_text(text, lines):
     at = next((i for i, ln in enumerate(out) if ln.startswith("verdict:")), None)  # the header's one line
     if lines and at is not None:
         out[at] = "verdict: %s" % lines[0].split(" | ")[1]
+    if checker and out[0].startswith("checker-id:"):
+        out[0] = "checker-id: %s" % checker
+    if len(out) > 5 and out[5].strip():
+        out.insert(5, "")
     return "\n".join(out)
 
 

@@ -58,7 +58,7 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
 2. **Status check:**
    - Task-mode: the named task must be `Status: Done (YYYY-MM-DD)`. Otherwise BLOCK + redirect to `/said:impl`.
    - Run-mode: only the listed ids must be `Status: Done (YYYY-MM-DD)`; a Canceled one is set aside, any other BLOCKs with a redirect to `/said:impl`. Other tasks of the feature are out of scope.
-   - Feature-mode: any task with `Status: Todo` / `Status: In progress` -> BLOCK with list; operator confirms in-scope-vs-out-of-scope or closes first. (Backlog passes — intentional non-gating per SAID convention; matches `/said:debrief` preflight.)
+   - Feature-mode: any task with `Status: Todo` / `Status: In progress` -> BLOCK with the list + redirect to `/said:impl`; no question: `/said:debrief` stops on the same task. One that is out of scope is set Backlog or Canceled on the operator's word. (Backlog passes.)
 3. **Resolve project quality-gate commands.** Same chain as `/said:impl` Step 0 #8 (first-match wins):
    - **Primary** — the `## Lane` `SAID.commands:` key (in `CLAUDE.md`): the umbrella target (`pre-commit`, `qa`, `check`, `all`).
    - **Secondary** — if `Makefile` present: prefer `make pre-commit`; fall back to `make qa` / `check` / `all`.
@@ -96,10 +96,11 @@ Run `python3 <skill-dir>/qa_checks.py <feature-id> --root <lane-root>`: task-mod
    - **A lane that lists `completeness` in `SAID.reviewers:`** brings its own recompute: this plugin ships none. Its checklist row runs in Phase A, a FAIL there a FAIL here; with no such row, on a feature whose `**Surface:**` is not `none`, run the Checker's `said-recompute` once as the row `completeness`, with `SAID_ROOT`, `SAID_WORKDIR`, `SAID_GRAMMAR`, `SAID_SURFACE` and `SAID_PLUGIN_ROOT` set. Either way, no command or no script on disk: the row reads `SKIPPED`, never `owed`, refuses nothing, and the session prints `remark: completeness not checked: <no command | no file at <path>>`.
 
 4. **The record's writes, where step 1 wrote a record.**
-   - **The Covers read, one run per review:** run `<skill-dir>/covers-read.py --task-file <tasks log> --root <lane-root> --working <SAID.working:> --rulings <SAID.working:>/rulings.md` (an id of a missing list reads `unchecked`) and write its output to `<SAID.working:>/covers-<feature-id>.txt`. Exit 2 is a HALT naming the error. An `id:` line that does not read `live` is a remark, never a row and never a FAIL.
+   - **The Covers read, one run per review:** run `<skill-dir>/covers-read.py --task-file <tasks log> --root <lane-root> --working <SAID.working:> --rulings <SAID.working:>/rulings.md` (an id of a missing list reads `unchecked`) and write its output to `<SAID.working:>/covers-<feature-id>.txt`. Exit 2 is a remark, `covers not read: <the error>`, with no round for it. An `id:` line that does not read `live` is a remark, never a row and never a FAIL.
    - **Its stores:** add `--todo <SAID.docs-root>todo.md` and `--backlog <SAID.docs-root>backlog.md` where each exists and `--ledger <file>` for each decision-ledger file the feature spec (`SAID.feature-spec:`) cites under `## Sources` (an older spec: `## Context to load`). The `matrix:` lines cover every task of the log, in run-mode too, so the round's snapshot below is feature-wide.
    - **The round's verdict in the matrix:** the Covers read adds `--reviewer <SAID.working:>/review-feature-<feature-id>.md` (on a doc lane `review-doc-editorial-<feature-id>.md`) when that file's `target-sha:` is the lane's HEAD, so each `matrix:` line's reviewer column reads the round's verdict.
-   - **The round and the sign-off (where step 1 wrote a record):** run `python3 <skill-dir>/../board/gate_record.py round --root <lane-root> --record <record> --matrix-from <SAID.working:>/covers-<feature-id>.txt`, adding `--set <key>=<value>` for each figure the round has on record (`decisions`, `leaks`, `look`, `operator-min`, `rework-min`, `elapsed-min`, `tokens`; one token each, no comma or space; a figure not on record stays `-`): the same store replaces its round, a moved store appends the next. Then `gate_record.py check --root <lane-root> --record <record> --reads gate-recompute,matrix`: `current` is a PASS row `inspect/<feature-id>`; `Inspect owed: <read>, ...` is a FAIL row with that line; `gate owed` (the store moved after step 1) is a HALT: rerun step 1; exit 1 or 2 from `round`, and exit 2 from `check`, is a HALT naming its `refused:` or `error:` line.
+   - **The round:** run `python3 <skill-dir>/../board/gate_record.py round --root <lane-root> --record <record> --matrix-from <SAID.working:>/covers-<feature-id>.txt`, adding `--set <key>=<value>` for each figure the round has on record (`decisions`, `leaks`, `look`, `operator-min`, `rework-min`, `elapsed-min`, `tokens`; one token each, no comma or space; a figure not on record stays `-`): the same store replaces its round, a moved store appends the next. Exit 1 or 2 is a remark with its `refused:` or `error:` line: the round is a figure, not a check.
+   - **The sign-off:** run `gate_record.py check --root <lane-root> --record <record> --reads gate-recompute`: `current` is a PASS row `inspect/<feature-id>`, `Inspect owed: gate-recompute` a FAIL row, `gate owed` (the code changed after step 1) means rerun step 1, exit 2 is a HALT naming its `error:` line.
 
 5. **Report rows, one line each with the command embedded.** Print the full table; the report file gets the rows that are not PASS, or `none`:
 
@@ -108,7 +109,7 @@ Run `python3 <skill-dir>/qa_checks.py <feature-id> --root <lane-root>`: task-mod
    |---|---|---|---|
    | quality-gates | <umbrella command> | PASS | exit 0; <test count + lint/typecheck/knip status> |
    | quality-gates | gate_recompute.sh -> <record path> | PASS | exit 0; store: <identity>; <N> harness rows (<M> PASS, <K> EXPECTED) |
-   | inspect/<feature-id> | gate_record.py check, reads gate-recompute,matrix | PASS | current; round <n> (the `n=` of the record's last `round:` line) |
+   | inspect/<feature-id> | gate_record.py check, reads gate-recompute | PASS | current; round <n> (the `n=` of the record's last `round:` line) |
    | R-QA-03 | R-QA-03 | PASS | exit 0; self-contained: 111 file(s) read, 0 finding(s) |
    | R-QA-02 | R-QA-02 | N/A | no unit touched |
    ```

@@ -4,7 +4,6 @@
   gate_record.py check    --root <lane-root> --record <record> --reads <read>[,<read>...]
   gate_record.py round    --root <lane-root> --record <record> --matrix-from <file> [--set <key>=<value>]...
   gate_record.py report   --root <lane-root> --record <record>
-  gate_record.py carry    --root <lane-root> --record <record>
 
 Line grammar, one kind per line, read by a line parser:
   store: tree <sha256> [dirty <sha256>] | store: content <sha256>   first line; the store identity
@@ -26,7 +25,7 @@ identity: `tree <sha256>` where the physical lane root is in git (see identity()
   is belongs to someone else and moves nothing (own_file()); a record that is no feature's counts every file.
 feature read: its state is `owed` (no sound rows), `FAIL` (a FAIL row), else `current`; no commit, store, log, later
   task, spec or rule moves it.
-check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or its store is not the current one and a
+check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or its store is not the current one (see release) and a
   read other than feature-review is named (an unreadable record is a read error, never overwritten);
   `Inspect owed: <read>, ...` (exit 1) when a named read has no well-formed rows at the current store. Reads:
   gate-recompute (its rows: `<unit> exit=<n> <status> ...`, `<unit> skip (<reason>)` or `<unit> skipped (not selected)`), matrix (the current store's round and its snapshot, every cell non-empty),
@@ -39,18 +38,16 @@ report: the Inspect report, derived from the record and the lane's store, never 
   over every read, each owed line, then each read and the skill-doctor rows with a status and their rows. A read the
   check names, a run that left a unit out, a FAIL row, an open P1 or a moved store reads owed, never current. Exit 0
   nothing owed, 1 something owed.
-carry: after a release commit, moves a record to the current store when the commits since the record's store hold only
-  version fields and CHANGELOG.md headings. It finds, among the last 20 commits, the one whose store is the record's;
-  every file the store counts that changed since then must be CHANGELOG.md, whose changed lines are only `## [` headings,
-  `[<label>]: <url>` link lines or blank, or a .json or .toml file whose changed lines are only a `version` field; the
-  `## Lane` block must be unchanged and the tree clean. Then the record's store line and that store's round take the
-  current store, every row kept: `carried: <sha>..HEAD ...` (exit 0). `current` (exit 0) when nothing moved;
-  `refused: <why>` (exit 1, nothing written) otherwise.
+release: a record's store reads as the lane's current one over a release (version_only()): when every file the store
+  counts that changed since the commit of the record's store, one of the last 20, is CHANGELOG.md with only `## [`
+  headings, `[<label>]: <url>` link lines or blank lines changed, or a .json or .toml file with only a `version` field
+  changed, the `## Lane` block is unchanged and the tree is clean.
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
 (`error: <why>`).
 """
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -712,57 +709,87 @@ def operator_words(root, words, session):
     return None
 
 
-CARRY_DEPTH = 20
+RELEASE_DEPTH = 20
 CHANGELOG_LINE = re.compile(r"[-+](## \[.*|\[[^\]]+\]: \S+|\s*)$")
 VERSION_LINE = re.compile(r'[-+]\s*("version"\s*:\s*"[^"]*",?|version\s*=\s*"[^"]*")\s*$')
 
 
-def carry(root, path):
-    """(exit, line): the record moved to the current store over a version-bump-only diff, or why not."""
-    prior = load(path)
-    if prior is None or prior[0] is None:
-        return 1, "refused: no record store to carry"
-    old, rows, history = prior
+TOML_OWN = ("package", "workspace.package", "project", "tool.poetry")
+
+
+def without_own_version(name, text):
+    """The file's text or data without the version of the package itself: a dependency's version stays in it. None when
+    it cannot be read."""
+    if name.endswith(".json"):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return None
+        if isinstance(data, dict):
+            plugins = data.get("plugins")  # a marketplace file names the version of each plugin it ships
+            for d in [data, data.get("metadata")] + (plugins if isinstance(plugins, list) else []):
+                if isinstance(d, dict):
+                    d.pop("version", None)
+        return data
+    out, table = [], ""
+    for ln in text.split("\n"):
+        m = re.match(r"\s*\[+\s*([^\]]+?)\s*\]+", ln)
+        table = m.group(1) if m else table
+        if not (table in TOML_OWN and re.match(r"\s*version\s*=", ln)):
+            out.append(ln)
+    return out
+
+
+def version_only(root, path, old, now):
+    """True when only version fields and CHANGELOG headings changed between the record's store `old` and the lane's
+    store `now`: such a release leaves the tests and the reads of the record standing. Reads only."""
+    if not old or " dirty " in now or not now.startswith("tree "):
+        return False
     phys = os.path.realpath(os.path.abspath(root))
-    now = identity(phys, path)
-    if old == now:
-        return 0, "current"
-    if " dirty " in now or not now.startswith("tree "):
-        return 1, "refused: the lane is not a clean git tree"
-    revs = subprocess.run(["git", "-C", phys, "rev-list", "--max-count=%d" % CARRY_DEPTH, "HEAD"],
-                          capture_output=True, text=True).stdout.split()
-    base = next((r for r in revs if identity(phys, path, r) == old), None)
-    if base is None:
-        return 1, "refused: none of the last %d commits has the record's store" % CARRY_DEPTH
+
+    def lane_block(rev):
+        b = subprocess.run(["git", "-C", phys, "show", rev + ":./CLAUDE.md"], capture_output=True)
+        return claude_sections(phys, ("Lane",), b.stdout.decode("utf-8-sig", "surrogateescape") if b.returncode == 0 else "")
+
     held = os.path.realpath(os.path.join(phys, "CLAUDE.md"))
-    if git_top(os.path.dirname(held)) == git_top(phys):
-        blocks = [subprocess.run(["git", "-C", phys, "show", r + ":./CLAUDE.md"], capture_output=True) for r in (base, "HEAD")]
-        if [claude_sections(phys, ("Lane",), b.stdout.decode("utf-8-sig", "surrogateescape") if b.returncode == 0 else "")
-                for b in blocks] != [claude_sections(phys, ("Lane",))] * 2:
-            return 1, "refused: the ## Lane block changed since the record's store"
+    lane_in_git = git_top(os.path.dirname(held)) == git_top(phys)
+    lane = claude_sections(phys, ("Lane",))
     working = (lane_key(phys, "working") or "").strip().strip("`'\"").split("<", 1)[0].strip().strip("/")
     skip = os.path.realpath(os.path.join(phys, working)) if working else None
     leave = feature_file(phys)
     spec = [m.strip("`'\"") or "." for m in (mount_list(lane_key(phys, "mounts")) or ["."])
             if not mount_repo(phys, m.strip("`'\""))] + ["CHANGELOG.md"]
-    names = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "--name-only", "-z", "--relative", base, "HEAD",
-                            "--"] + spec, capture_output=True).stdout.split(b"\0")
-    for name in [os.fsdecode(n) for n in names if n]:
-        real = os.path.realpath(os.path.join(phys, name))
-        if real == os.path.realpath(path) or (skip and inside(real, skip)) or leave(name) or name == "CLAUDE.md":
-            continue
-        body = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "-U0", "--relative", base, "HEAD", "--", name],
-                              capture_output=True, text=True).stdout.split("\n")
-        changed = [ln for ln in body if ln[:1] in ("+", "-") and not ln.startswith(("+++", "---"))]
-        shape = CHANGELOG_LINE if os.path.basename(name) == "CHANGELOG.md" else (
-            VERSION_LINE if name.endswith((".json", ".toml")) else None)
-        bad = [ln for ln in changed if shape is None or not shape.match(ln)]
-        if bad or not changed:
-            return 1, "refused: %s changed beyond a version field or a CHANGELOG heading (%s)" % (
-                name, (bad[0][:80] if bad else "a file added or removed"))
-    history = [ln.replace("store=%s," % old, "store=%s," % now) if ln.startswith("round: ") else ln for ln in history]
-    write(path, now, rows, history)
-    return 0, "carried: %s..HEAD holds only version fields and CHANGELOG headings; the record is at the current store" % base[:12]
+
+    def bump(rev):
+        names = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "--name-only", "-z", "--relative", rev,
+                                "HEAD", "--"] + spec, capture_output=True).stdout.split(b"\0")
+        for name in [os.fsdecode(n) for n in names if n]:
+            real = os.path.realpath(os.path.join(phys, name))
+            if real == os.path.realpath(path) or (skip and inside(real, skip)) or leave(name) or name == "CLAUDE.md":
+                continue
+            body = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "-U0", "--relative", rev, "HEAD", "--",
+                                   name], capture_output=True, text=True, errors="replace").stdout.split("\n")
+            changed = [ln for ln in body if ln[:1] in ("+", "-") and not ln.startswith(("+++", "---"))]
+            shape = CHANGELOG_LINE if os.path.basename(name) == "CHANGELOG.md" else (
+                VERSION_LINE if name.endswith((".json", ".toml")) else None)
+            if shape is None or not changed or any(not shape.match(ln) for ln in changed):
+                return False
+            if shape is VERSION_LINE:
+                was, new = [without_own_version(name, subprocess.run(
+                    ["git", "-C", phys, "show", r + ":./" + name], capture_output=True, text=True, errors="replace").stdout)
+                    for r in (rev, "HEAD")]
+                if was is None or was != new:
+                    return False
+        return not lane_in_git or lane_block(rev) == lane_block("HEAD") == lane
+
+    revs = subprocess.run(["git", "-C", phys, "rev-list", "--max-count=%d" % RELEASE_DEPTH, "HEAD"],
+                          capture_output=True, text=True).stdout.split()
+    for rev in revs:  # newest first: the first commit with another change behind it ends the search
+        if not bump(rev):
+            return False
+        if identity(phys, path, rev) == old:
+            return True
+    return False
 
 
 def load(path):
@@ -820,7 +847,7 @@ def update(path, root, mutate, expect=None):
     prior = load(path)
     rows, history = [], []
     if prior is not None:
-        rows = prior[1] if prior[0] == store else [
+        rows = prior[1] if prior[0] == store or version_only(root, path, prior[0], store) else [
             ln for ln in prior[1] if ln.startswith("feature-review: ") or sd_holds(root, ln)]
         history = prior[2]
     rows, history = mutate(store, rows, history)
@@ -880,9 +907,12 @@ def check(root, path, reads, ident=None):
         if r not in READS:
             raise Error("unknown read %s" % r)
     rec = load(path)
-    if rec is None or (not reads or any(r != "feature-review" for r in reads)) and (
-            rec[0] is None or rec[0] != (ident or identity(root, path))):
-        return 1, "gate owed"  # the feature read alone does not compare the store
+    if rec is None:
+        return 1, "gate owed"
+    if not reads or any(r != "feature-review" for r in reads):  # the feature read alone does not compare the store
+        lane = ident or identity(root, path)
+        if rec[0] != lane and not version_only(root, path, rec[0], lane):
+            return 1, "gate owed"
     store, rows, history = rec
     owed = []
     for r in reads:
@@ -898,7 +928,7 @@ def check(root, path, reads, ident=None):
             rounds = [round_fields(ln) for ln in history if ln.startswith("round: ")]
             last = rounds[-1] if rounds else {}
             snap = [ln for ln in history if ln.startswith("matrix@%s: " % last.get("n", "?"))]
-            ok = last.get("store") == store and bool(snap) and all(matrix_ok(ln) for ln in snap)
+            ok = (last.get("store") == store or version_only(root, path, last.get("store"), lane)) and bool(snap) and all(matrix_ok(ln) for ln in snap)
         if not ok:
             owed.append(r)
     if owed:
@@ -914,13 +944,14 @@ def report(root, path):
     name current; a skill-doctor row is judged by its own file."""
     rec = load(path)
     lane = identity(root, path)
-    rep = {"record": path, "store": None, "lane": lane, "state": "gate owed", "owed": [], "sections": []}
+    rep = {"record": path, "store": None, "lane": lane, "moved": True, "state": "gate owed", "owed": [], "sections": []}
     if rec is None:
         rep["owed"].append("gate owed: no record")
         return rep
     store, rows, history = rec
     rep["store"] = store
-    moved = store != lane
+    moved = store != lane and not version_only(root, path, store, lane)
+    rep["moved"] = moved
     if moved:
         rep["owed"].append("gate owed: the record is at %s, the lane at %s" % (store or "no store", lane))
         named = set(READS)
@@ -989,7 +1020,7 @@ def report_text(rep, root=None):
     """The report as lines, the record path shown relative to root when given."""
     rel = os.path.relpath(rep["record"], root) if root else rep["record"]
     out = ["Inspect record  %s" % rel,
-           "  store   %s" % ("%s (current)" % rep["store"] if rep["store"] and rep["store"] == rep["lane"]
+           "  store   %s" % ("%s (current)" % rep["store"] if rep["store"] and not rep["moved"]
                              else "%s, the lane is at %s" % (rep["store"] or "none", rep["lane"])),
            "  state   %s" % rep["state"]]
     out += ["  owed    %s" % o for o in rep["owed"]]
@@ -1043,7 +1074,7 @@ def do_round(root, path, src, sets):
 
 
 def parse(argv):
-    if not argv or argv[0] not in ("check", "round", "report", "carry"):
+    if not argv or argv[0] not in ("check", "round", "report"):
         raise Error("usage: " + __doc__.strip().splitlines()[2].strip() + " | round ... | report ...")
     cmd, opts, sets, i = argv[0], {}, [], 1
     while i < len(argv):
@@ -1056,7 +1087,7 @@ def parse(argv):
             opts[k[2:]] = argv[i + 1]
         i += 2
     need = {"check": ("root", "record", "reads"), "round": ("root", "record", "matrix-from"),
-            "report": ("root", "record"), "carry": ("root", "record")}[cmd]
+            "report": ("root", "record")}[cmd]
     for k in need:
         if k not in opts:
             raise Error("usage: %s needs --%s" % (cmd, k))
@@ -1079,10 +1110,6 @@ def main(argv):
             rep = report(o["root"], o["record"])
             print("\n".join(report_text(rep, o["root"])))
             return 1 if rep["owed"] else 0
-        if cmd == "carry":
-            code, text = carry(o["root"], o["record"])
-            print(text)
-            return code
         do_round(o["root"], o["record"], o["matrix-from"], sets)
         return 0
     except Refused as e:

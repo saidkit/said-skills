@@ -431,10 +431,12 @@ def file_reply(fid, root, reply, spec_ledgers, docs_base=None):
     written through gate_record_row.py. Code 0 written, 1 owed (nothing filed, or the writer refused), 2 a writer
     error. The writer reads the reply at the verdict path, so it is put there for the writer's run only: on a refusal
     or an error it is taken away and an earlier file at that path is put back. A recheck reply is filed as the verdict
-    text it makes (recheck_text)."""
+    text it makes (recheck_text). Text before the `checker-id:` line is left out and printed as a remark."""
     working = lane_path(root, "working", fid)
     if not VERDICT.search(reply or ""):
         return 1, ["owed (the read returned no verdict line; nothing filed)"]
+    at = re.search(r"(?m)^checker-id:", reply)
+    before, reply = (" ".join(reply[:at.start()].split()), reply[at.start():]) if at else ("", reply)
     rechecked = []
     record = os.path.join(working, "gate-%s.md" % fid)
     held = gate_record.load(record)
@@ -484,7 +486,8 @@ def file_reply(fid, root, reply, spec_ledgers, docs_base=None):
     head = ("filed %s" % os.path.relpath(out, root) if rc == 0 else
             "not filed (the writer refused the reply)" if rc == 1 else "not filed (the writer failed)")
     left = gate_record.left_out(gate_record.own_dirty(root, working, fid, foreign=True)) if rc == 0 else None
-    return rc, [head] + lines + ([left] if left else [])
+    note = ["remark: text before the header left out: %s" % before] if rc == 0 and before else []
+    return rc, [head] + lines + note + ([left] if left else [])
 
 
 def mount_bases(given):

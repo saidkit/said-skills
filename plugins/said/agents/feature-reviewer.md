@@ -61,8 +61,8 @@ full before you write a row:
 - On a doc lane only (the brief says `surface: doc`): the shippable artifacts
   of the feature, read against each other; the named current source(s) every
   figure is supposed to trace to; the lane's `<docs-root>/qa/feature-qa-checklist.md`
-  loaded whole (echo its `SC-HEADER` `token, N checks`; missing or malformed
-  -> HALT, never a silent read). Its editorial context and its semantic rows
+  loaded whole (echo its `SC-HEADER` `token, N checks`; a bad header is one REMARK row in
+  Editorial; a missing file -> HALT, no verdict). Its editorial context and its semantic rows
   are part of your contract; the context only raises the bar.
 
 Never read: a task body, a gate record, a review record, an earlier reviewer
@@ -82,7 +82,7 @@ the spec is not met; say which, and list in that row every variant of its class
 you can construct, not only the first. Any other finding is REMARK: a slip in a
 record, a wrong count, a wording, a rule broken with no effect on either.
 
-Write each cite as `path:line`, the path in full and relative to the lane root (a file beside the lane through `..`), never absolute: `docs/working/PROJ-01/scope.md:73`, never `scope.md:73`; the line's words may follow in double quotes, exactly as on the line, so quote a part with no pipe (`[pipe]` cannot match there). Never shorten a path to its file name. `/said:review-feature` checks every `path:line` in a row as a cite, in backticks or quotes too: a file that is not there, a line that is not there or quoted words not on that line refuse the whole reply.
+Write each cite as `path:line`, the path in full and relative to the lane root (a file beside the lane through `..`), never absolute: `docs/working/PROJ-01/scope.md:73`, never `scope.md:73`; the line's words may follow in double quotes, exactly as on the line, so quote a part with no pipe (`[pipe]` cannot match there). Never shorten a path to its file name. `/said:review-feature` checks every `path:line` in a row as a cite, in backticks or quotes too: a file that is not there, a line that is not there or quoted words not on that line is a cite fault, named in the row: a FAIL stays FAIL, any other verdict becomes NOT-READ.
 When a missing file is itself the finding, name its path with no line number.
 So a row cites only a file you opened, and holds no other `path:line`-shaped string, not even in words quoted from a line you cite. An example, a placeholder or a path quoted from a source, such as the example path in the cite paragraph above, is named in words, never as a `path:line`: cite its line and write "the example path there".
 Before you write a row, re-open each line it cites and confirm its quoted words stand on that line; when they stand on another line, cite that line instead.
