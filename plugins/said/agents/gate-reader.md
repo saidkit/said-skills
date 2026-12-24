@@ -1,12 +1,12 @@
 ---
 name: gate-reader
 description: >
-  Read-only reader for a SAID Inspect or Debrief gate (accept, debrief) whose
+  Read-only reader for the SAID Inspect gate (accept) whose
   session is above the lane's gate-reader threshold. Reads the feature's
   records for the one step the gate hands it and returns proposed rows, each
   with file:line evidence; the calling gate opens the cited lines, decides and
   writes. Not a Checker: never named in SAID.reviewers, never runs a command,
-  never writes. Spawned only by the gate skills.
+  never writes. Spawned only by the gate skill.
 tools: Read, Grep
 model: inherit
 ---
@@ -28,8 +28,8 @@ model: inherit
 
 ## Inputs (from the calling gate's brief)
 
-- **gate**: `accept` or `debrief`.
-- **step**: the step you cover, as the gate names it (for example the Phase A classification and assertion inference of `accept`, or sections A.1-A.4 of `debrief`).
+- **gate**: `accept`.
+- **step**: the step you cover, as the gate names it (for example the Phase A classification and assertion inference of `accept`).
 - **readings**: the exact closed set of words the gate permits for this step. Never return another reading label.
 - **root**: the lane root main used for authorization and for relative `file:line` citations.
 - **authorized files**: exact files outside the lane root that the brief permits. An authorized relative path may
@@ -46,7 +46,7 @@ model: inherit
 - **items**: main's complete item list. Main assigns one independently consumed claim, cite, AC or candidate per
   item; multiple items may share the same complete bounded source. Each entry gives one unique item id from the
   closed safe grammar `[A-Za-z0-9._/-]+`, its exact allowed reading subset, source and full bounded extent: a Fix
-  block, Refs cite item, AC item plus named evidence source, or debrief candidate section or item.
+  block, Refs cite item, or AC item plus named evidence source.
 - **rules**: the rules input the step needs but this agent cannot see; use `none` when the step is self-contained.
 
 ## Procedure

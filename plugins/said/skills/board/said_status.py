@@ -291,15 +291,75 @@ def gate_ticks(workdir, reviewers=(), fid=None):
     ux = has("review-ux*.md") or bool(fid) and bool(reviewers) and all(
         has("review-%s-%s*.md" % (glob.escape(cid), glob.escape(fid))) for cid in reviewers)
     return {"qa": has("review-qa*.md"), "ux": ux,
-            "accept": has("accept*.md"), "debrief_started": os.path.isfile(os.path.join(workdir, "debrief.md"))}
+            "accept": has("accept*.md")}
 
 
-def classify(has_spec, has_tasks, todo, footer, has_scope, dir_has_content, debrief_started=False):
+ACCEPT_HEAD_RE = re.compile(r"^##+\s+(?:.*\s)?Accept verdict\b.*?\b(\d{4}-\d{2}-\d{2})\b")
+ACCEPT_TASKS_RE = re.compile(r"^\s*[-*]?\s*Tasks:\s*(.*)$")
+
+
+def unfenced(text):
+    """The lines of `text` outside every code fence (the lane block's own fence rule)."""
+    out, fence = [], None
+    for ln in text.splitlines():
+        marker, fence = fence_step(fence, ln)
+        if not (marker or fence):
+            out.append(ln)
+    return out
+
+
+def late_tasks(paths, workdir):
+    """The Done tasks below the log's last close footer that no accept verdict covers, in log order. A verdict section
+    covers the ids of its `- Tasks:` line, done on or before its date; a section with no such line (an older report)
+    covers its own task when its heading names one, else every task done on or before its date. A run's report covers none."""
+    done, cur = {}, None
+    for path in sorted(paths):
+        try:
+            lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+        except OSError:
+            continue
+        for ln in lines:
+            h = HEADER_RE.match(ln)
+            if FOOTER_RE.match(ln):
+                done, cur = {}, None
+            elif h:
+                cur = h.group(1)
+            elif cur and STATUS_RE.match(ln):
+                if STATUS_RE.match(ln).group(1).capitalize() == "Done":
+                    d = DATE_RE.search(ln)
+                    done[cur] = d.group(1) if d else ""
+                else:
+                    done.pop(cur, None)
+    if not done:
+        return []
+    covered = set()
+    for rep in glob.glob(os.path.join(workdir, "accept*.md")):
+        if RUN_REPORT_RE.search(rep):
+            continue
+        try:
+            text = open(rep, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        sections = []  # [date, the ids it names or None]
+        for ln in unfenced(text):
+            h = ACCEPT_HEAD_RE.match(ln)
+            if h:
+                sections.append([h.group(1), [t for t in TASK_ID_RE.findall(ln) if t in done] or None])
+                continue
+            t = ACCEPT_TASKS_RE.match(ln)
+            if t and sections:
+                sections[-1][1] = TASK_ID_RE.findall(t.group(1))
+        for day, ids in sections:
+            covered.update(t for t, on in done.items() if on <= day and (ids is None and on or t in (ids or ())))
+    return [t for t in done if t not in covered]
+
+
+def classify(has_spec, has_tasks, todo, footer, has_scope, dir_has_content, accepted=False):
     """Ordered phase probe — first match wins. Never keys on todo==0 alone."""
     if footer:
         return "Closed", None
     if has_tasks and todo == 0:
-        return ("Debrief" if debrief_started else "Inspect"), None
+        return ("Debrief" if accepted else "Inspect"), None  # an accept report covers every task, its verdict unread here
     if has_tasks and todo > 0:
         return "Act", None
     if has_scope or has_spec:
@@ -502,30 +562,30 @@ def waiting_reason(workdir):
                          key=os.path.getmtime)
     except OSError:
         return None
-    if not accepts:
-        return None
-    try:
-        txt = open(accepts[-1], encoding="utf-8", errors="replace").read()
-    except OSError:
-        return None
+    # the feature's own report and every per-task report newer than it: a later per-task PASS never hides its open item
+    own = os.path.join(workdir, "accept-%s.md" % os.path.basename(os.path.normpath(workdir)))
+    if own in accepts:
+        accepts = accepts[accepts.index(own):]
+    texts = []
+    for p in accepts:
+        try:
+            texts.append(open(p, encoding="utf-8", errors="replace").read())
+        except OSError:
+            continue
     # Only the accept VERDICT is a structured, unambiguous signal. A could-not-run reviewer-gate
     # also holds the close, but telling it apart from a ran-and-FAILed reviewer (both fail the
     # gate) requires a structured could-not-run field the gate does not yet emit; the free-form
     # per-reviewer probe prose is unsound to parse (mixed reviewers / multi-line recording drop a
-    # real hold). Roster-surfacing it is deferred to that structured field; the close still holds
-    # it via debrief's Inspect gate check. So the axis surfaces the one signal it can trust.
+    # real hold). Roster-surfacing it is deferred to that structured field; debrief's entry
+    # check stops on a declared Checker with no verdict file. So the axis surfaces the one signal it can trust.
     # anchored to the report's own verdict bullet: a recorded probe line (which can carry builder-authored
     # recompute rows) never reads as the verdict
     # the file is append-only: a re-run appends a new verdict, so only its LAST verdict line is current
     # a Verdict line inside a code fence is an example of the form, never a verdict
-    unfenced, fence = [], None
-    for ln in txt.splitlines():
-        marker, fence = fence_step(fence, ln)   # the lane block's own fence rule
-        if not (marker or fence):
-            unfenced.append(ln)
-    verdicts = re.findall(r"^\s*[-*]?\s*Verdict:\s*(\S.*?)\s*$", "\n".join(unfenced), re.M)
-    if verdicts and verdicts[-1] == "MANUAL-PENDING":   # a held operator question
-        return "accept MANUAL-PENDING"
+    for txt in texts:
+        verdicts = re.findall(r"^\s*[-*]?\s*Verdict:\s*(\S.*?)\s*$", "\n".join(unfenced(txt)), re.M)
+        if verdicts and verdicts[-1] == "MANUAL-PENDING":   # a held operator question
+            return "accept MANUAL-PENDING"
     return None
 
 
@@ -687,11 +747,14 @@ def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, toda
         t = parse_tasks(tasks) if tasks else {"counts": {"Done": 0, "Todo": 0, "Canceled": 0, "Backlog": 0},
                                               "dates": [], "todo_items": [], "footer": False, "integrity": None}
         c = t["counts"]
-        phase, sub = classify(bool(specs), bool(tasks), c["Todo"], t["footer"], scope, dir_content,
-                              os.path.isfile(os.path.join(workdir, "debrief.md")))
+        gates = gate_ticks(workdir, reviewers, fid) if os.path.isdir(workdir) else {"qa": False, "ux": False, "accept": False}
+        late = late_tasks(tasks, workdir) if gates["accept"] and not t["footer"] else []
+        gates["accept"] = gates["accept"] and not late  # a report that leaves a task out is no accept of the feature
+        phase, sub = classify(bool(specs), bool(tasks), c["Todo"], t["footer"], scope, dir_content, gates["accept"])
+        if phase == "Inspect" and late:
+            sub = "accept owed: " + ", ".join(late)
         if phase in ("Inspect", "Debrief") and dir_content and feature_review_failed(root, workdir, fid):
             phase, sub = "Act", "feature review FAIL"  # a failed feature review: Inspect does not start
-        gates = gate_ticks(workdir, reviewers, fid) if os.path.isdir(workdir) else {"qa": False, "ux": False, "accept": False, "debrief_started": False}
         gates["feature_review"] = feature_review_state(root, workdir, fid) if os.path.isdir(workdir) else "-"
 
         started = t["dates"][0] if t["dates"] else None
