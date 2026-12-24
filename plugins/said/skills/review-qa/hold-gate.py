@@ -17,7 +17,8 @@ free-form prose judgement. For each marker it returns PASS iff:
      (the gate record's check of the principal's words), a `>` line apart; on a task not Done that turn also answers
      this question: it names <id>, by the id, an option's id, the number of the shown item that asks it, a quote from
      it or a word for all the questions shown, the words standing in what it says of <id>; or
-     it names no question and the text shown just before it names <id> and no other open one;
+     it names no question and the text shown just before it names <id> and no other open one; the
+     operator's pick in a dialog the agent opened counts so for the one question that dialog names;
      a Done task closed on or before the log's latest `## Debrief close (<date>)` footer, whose
      session is no longer in the store, has its lift read on its form, a round having read it;
   3. the lift date is a real calendar date and, on a Done task (state word in any letter case),

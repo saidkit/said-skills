@@ -927,6 +927,7 @@ class _Shown:
         lower = {k.lower() for k in self.known}
         self.bare = {k.lower().replace("-", ""): k.lower() for k in self.known if re.fullmatch(r"[A-Za-z]+-\d+", k)}
         self.bare = {b: k for b, k in self.bare.items() if b not in lower}  # `Q1` for `Q-1`, where no question is called `Q1`
+        self.lines = text.split("\n")
         self.closed, self.older = {c.lower() for c in closed}, older
         self.blocks = self.read(text)
         self.open = {i for i, _a, _b in self.ids(text) if i not in self.closed}
@@ -1076,8 +1077,34 @@ class _Shown:
             "their message names %s, not %s" % (", ".join(map(self.name, sorted(turn))), self.name(about)) if turn
             else "their message names none, the text before it shows %s" % (", ".join(map(self.name, sorted(self.open))) or "none"))
 
+    def asks(self, question):
+        """True for a dialog's text whose first line begins with `<id>:` of `question`, or else each option with an id of its
+        own, and that names no other."""
+        first, *labels = self.lines
+        at = [re.match(r"\W*%s\W*?(?:\([^)]*\)\s*)?[:.\u2013\u2014-]" % re.escape(question), t, re.I) for t in (first, *labels)]
+        return (bool(at[0]) or len(labels) > 0 and all(at[1:])) and {i for i, _a, _b in self.ids(first)} <= {question.lower()}
+
     def name(self, question):
         return next((k for k in self.known if k.lower() == question), question.upper())
+
+
+def _dialogs(rec):
+    """{call id: {question: its text and its options' labels}} of the dialogs one transcript record of the agent opens."""
+    if rec.get("type") != "assistant" or rec.get("isSidechain"):
+        return {}
+    calls = [b for b in (rec.get("message") or {}).get("content") or [] if isinstance(b, dict) and b.get("name") == "AskUserQuestion"]
+    return {b["id"]: {q["question"]: "\n".join([" ".join(q["question"].split()), *(str(o.get("label")) for o in q.get("options") or [])])
+                      for q in b["input"]["questions"]} for b in calls if "answers" not in b["input"]}  # an answer in the call is the agent's
+
+
+def _picks(rec, asked):
+    """[(the dialog's question as `_dialogs` gives it, the operator's answer)] of the host's result of a dialog in `asked`."""
+    res = rec.get("toolUseResult")
+    if rec.get("type") != "user" or rec.get("isSidechain") or not isinstance(res, dict) or not isinstance(res.get("answers"), dict):
+        return []
+    calls = [b.get("tool_use_id") for b in (rec.get("message") or {}).get("content") or []
+             if isinstance(b, dict) and b.get("type") == "tool_result" and not b.get("is_error")]
+    return [(asked[c][q], a) for c in calls if c in asked for q, a in res["answers"].items() if q in asked[c] and isinstance(a, str)]
 
 
 def _day(rec):
@@ -1096,7 +1123,8 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
     id, that turn answers it (`_Shown.refusal`). `closed`: other questions that no longer wait; `lifts`: for each other
     question of the log, the words of its lift in this session, or "": once a turn gave them, it no longer waits; `past`: {question:
     the day of its lift by a record or in another session}: it no longer waits after that day, or once this
-    session wrote the line. With `typed`, a message of another session does not count."""
+    session wrote the line. With `typed`, a message of another session does not count, nor does a pick: the operator's pick in the
+    agent's own dialog answers the one question that dialog names."""
     import json
     import said_backlog  # the backlog engine's store and folding; lazy
     if not (words or "").strip() or "\n" in words or "\r" in words:
@@ -1110,6 +1138,7 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
     ids, why = {about or "", *lifts} - {""}, "not words from outside the agent in session %s" % session
     for path in _session_files(os.path.realpath(os.path.abspath(root)), session):
         told, start, answered, settled = {False: [], True: []}, {False: 0, True: 0}, {False: False, True: False}, set(closed)
+        asked = {}
         before = {}  # each short turn, by its words alone: the text it answered
         try:
             with open(path, encoding="utf-8", errors="replace") as h:
@@ -1125,6 +1154,14 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
                                 told[peer].append(new)
                                 answered[peer] = False
                         if text is None:
+                            asked.update(_dialogs(rec))
+                            for question, pick in _picks(rec, asked) if not typed else ():
+                                shown, own, folded = _Shown(question, [], ids, settled), [([], pick)], said_backlog._fold(pick)
+                                if want.search(folded):
+                                    if not about or shown.asks(about) and not shown.refusal(own, want, words, about):
+                                        return None
+                                    why = "a pick answers only the question whose id its dialog begins with: ask again, `%s: ...`" % about
+                                settled |= {q for q, w in lifts.items() if w and w[0].search(folded) and shown.asks(q)}
                             if past and rec.get("type") == "assistant" and "lifted-by:" in line:
                                 settled |= {q for q in past if re.search(r"(?<![\w-])%s lifted-by:" % re.escape(q), line)}
                             continue
