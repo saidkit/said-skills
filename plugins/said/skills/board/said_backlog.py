@@ -3168,7 +3168,14 @@ OUT_WORDS = REMOVE_WORDS | frozenset("out move moves moved moving take takes tak
 OUT_STEMS = REMOVE_STEMS + ("\u043f\u0435\u0440\u0435\u043d", "\u0432\u044b\u043d\u0435\u0441", "\u0432\u044b\u043d\u043e\u0441", "\u043e\u0442\u043c\u0435\u043d")
 NOT_WORDS = ("not", "t", "never", "no", "without", "\u043d\u0435", "\u0431\u0435\u0437")
 JOINT_WORDS = ("and", "or", "then", "\u0438", "\u0430", "\u0438\u043b\u0438")
-ALL_WORDS = frozenset("both all it this these they them below following entry entries \u043d\u0438\u0436\u0435 \u043e\u0431\u0430 \u043e\u0431\u0435 \u0432\u0441\u0435 \u0438\u0445 \u0435\u0433\u043e \u0435\u0451 \u0435\u0435 \u044d\u0442\u043e \u044d\u0442\u0438 \u044d\u0442\u0443 \u044d\u0442\u043e\u0442 \u0437\u0430\u043f\u0438\u0441\u044c \u0437\u0430\u043f\u0438\u0441\u0438".split())  # a sentence about the entries shown
+ENTRY_WORDS = frozenset("both it them they entry entries \u043e\u0431\u0430 \u043e\u0431\u0435 \u0438\u0445 \u0435\u0433\u043e \u0435\u0451 \u0435\u0435 \u0437\u0430\u043f\u0438\u0441\u044c \u0437\u0430\u043f\u0438\u0441\u0438".split())  # words for the entries shown
+THIS_WORDS = frozenset("this these \u044d\u0442\u043e \u044d\u0442\u0438 \u044d\u0442\u0443 \u044d\u0442\u043e\u0442".split())  # the same, when no noun follows
+ALONE_WORDS = frozenset("one two is are was can should would be as now out off up for \u0434\u0432\u0435 \u043c\u043e\u0436\u043d\u043e \u0443\u0436\u0435".split())
+PLAIN_WORDS = frozenset("i we you all becomes ll d would will can may could should shall want let ok to be so then yes no now and as down the state status mark marking propose suggest go ahead out off s ready two duplicate superseded obsolete "
+                        "\u0432\u0441\u0435 \u043e\u0442\u043c\u0435\u0447\u0430\u0435\u043c \u0441\u0442\u0430\u0432\u043b\u044e \u044f \u0434\u0430 \u043d\u0435\u0442 \u043b\u0438 \u043c\u043e\u0436\u043d\u043e \u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e \u0432 \u043a\u0430\u043a \u0441\u0442\u0430\u0442\u0443\u0441 \u043e\u0442\u043c\u0435\u0442\u043a\u0443 \u043e\u0442\u043c\u0435\u0447\u0430\u044e \u043e\u0442\u043c\u0435\u0447\u0443 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c".split())
+LABEL_WORDS = frozenset("new \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 state status change changes becomes action proposed proposal draft \u0441\u0442\u0430\u0442\u0443\u0441 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0441\u0442\u0430\u043d\u0435\u0442".split())
+ACT_WORDS = frozenset("close closing tick ticking cancel canceling cancelling complete finish mark marking \u043e\u0442\u043c\u0435\u0447\u0430\u044e \u043e\u0442\u043c\u0435\u0447\u0443 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c".split())  # who says them offers to do it
+ACT_STEMS = ("\u0437\u0430\u043a\u0440\u044b\u0432\u0430", "\u0437\u0430\u043a\u0440\u044b\u0442\u044c", "\u0437\u0430\u043a\u0440\u043e\u044e", "\u043e\u0442\u043c\u0435\u043d\u044f", "\u043e\u0442\u043c\u0435\u043d\u044e", "\u043e\u0442\u043c\u0435\u043d\u0438\u0442\u044c")
 CHANGE_WORDS = frozenset("raise lower set put reword rename rewrite move add promote".split())
 STATE_WORDS = frozenset("to as down the state status \u0432 \u043a\u0430\u043a \u0441\u0442\u0430\u0442\u0443\u0441 \u043e\u0442\u043c\u0435\u0442\u043a\u0443".split())
 CHANGE_STEMS = ("\u043f\u043e\u0434\u043d\u044f", "\u043f\u043e\u0434\u043d\u0438\u043c", "\u043f\u043e\u0441\u0442\u0430\u0432", "\u043f\u0435\u0440\u0435\u0438\u043c", "\u043f\u0435\u0440\u0435\u043d\u0435\u0441", "\u0434\u043e\u0431\u0430\u0432")
@@ -3389,13 +3396,30 @@ def _tied(shown, names, others, wanted, other):
     return wanted(whole) and not other(whole)
 
 
+def _speaks(clause, before, bare):
+    """Whether a clause that says of a close, and names no entry, speaks of the entry shown: by a word for it, or by having no
+    other subject, nor the words of its sentence `before` it. A bare `Done.` does only after a label (`State: done`, `Both -> done`), or when
+    the text shows the entry with nothing proposed of it (`bare`)."""
+    a = [x.lower() for x in clause]
+    plain = lambda x, more=frozenset(): not x[0].isalnum() or x in PLAIN_WORDS | more or _closes([x]) is not None
+    for i, x in enumerate(a):
+        if x in ENTRY_WORDS and (x not in ("entry", "entries", "\u0437\u0430\u043f\u0438\u0441\u044c", "\u0437\u0430\u043f\u0438\u0441\u0438") or not i or plain(a[i - 1], THIS_WORDS | ENTRY_WORDS | ALONE_WORDS)):
+            return True
+        if x in THIS_WORDS and (a[i + 1:i + 2] == [] or a[i + 1] in ALONE_WORDS or i + 2 == len(a) and _closes(a[i + 1:])):
+            return True
+    act = any(x in ACT_WORDS or x.startswith(ACT_STEMS) for x in a)
+    label = before[-1:] and not before[-1][0].isalnum() and before[-2:-1] and before[-2].lower() in LABEL_WORDS | ENTRY_WORDS
+    return all(plain(x) for x in a) and all(plain(x.lower(), LABEL_WORDS | ENTRY_WORDS) for x in before) and bool(act or label or bare)
+
+
 def _shown_closed(shown, names, others):
     """Whether the shown text says of the entry `names` that it is closed. A sentence that names it decides first, by the
     words that lead it or follow it, entries joined by `and` or a comma being one; then a line under it; then the heading
-    over it; then a sentence that names it and proposes another change; then a question, a sentence with `both`, `it` or `the entry`, or a line after it that is short or opens with the word. `others`: the names of the other entries."""
+    over it; then a sentence that names it and proposes another change; then a clause with no name that speaks of the entry
+    (`_speaks`). `others`: the names of the other entries."""
     wants = sorted([(_atoms(n)[0], "\0") for n in names] + [(_atoms(n)[0], "\1") for n in others], key=lambda w: -len(w[0]))
     own = head = lead = wide = at = apart = None
-    used = seen = False
+    used = seen = bare = False
     for line, indent, item, heading in _rows(shown):
         body, box = _unlisted(line)[0], None
         if body[:3].lower() in ("[x]", "[ ]"):
@@ -3444,18 +3468,22 @@ def _shown_closed(shown, names, others):
                         after = part[last:joint(last, runs[k + 1][0], last) if k + 1 < len(runs) else len(part)]
                         says = _closes(after)
                         if says and change:  # `raise it to A and close it` closes, `set it to done` too, `raise it, now that the log is done` does not
-                            says = any(_closes(after[n:n + 1]) and (after[n - 1].lower() in JOINT_WORDS or {w.lower() for w in after[:n]} <= STATE_WORDS) for n in range(1, len(after))) or None
+                            says = any(_closes(after[n:n + 1]) and (after[n - 1].lower() in JOINT_WORDS or {w.lower() for w in after[:n]} <= PLAIN_WORDS) for n in range(1, len(after))) or None
                     if says is None and change:
                         apart = False
                     own = own if says is None else says
-            seen = seen or "\0" in part
-            says = None if runs else _closes(part)
-            if says is None:
+            if runs:
+                if any(mine for _, _, mine in runs):
+                    seen, bare = True, sign != ["?"] and all(w in ("\0", "\1") or not w[0].isalnum() or w.isdigit() or w.lower() in ENTRY_WORDS for w in part)
                 continue
             if at is not None and indent > at:
-                own = says if own is None else own
-            elif sign == ["?"] or ALL_WORDS & {w.lower() for w in part} or seen and (sum(w[0].isalnum() for w in part) <= 3 or _closes(part[:1]) is not None):
-                wide = says
+                own = _closes(part) if own is None else own
+                continue
+            cuts = [i for i, w in enumerate(part) if not w[0].isalnum() or w.lower() in JOINT_WORDS]
+            for i, j in zip([0] + [n + 1 for n in cuts], cuts + [len(part)]):
+                says = _closes(part[i:j])
+                if says is not None and _speaks(part[i:j], part[:i], seen and bare):
+                    wide = wide or says
     return bool(next((x for x in (own, head, apart, wide) if x is not None), None))
 
 
