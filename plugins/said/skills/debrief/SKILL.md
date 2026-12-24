@@ -15,7 +15,7 @@ description: >
 
 # Debrief: the short close of a feature
 
-`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log and, for a real defect, one todo line. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit. It keeps no working file, waits for no answer after step 1; the operator commits.
+`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log and, for a real defect, one todo line. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit. It keeps no working file, waits for no answer after step 1; what it wrote is committed as the lane's commit rule (`R-COMMIT-01`) says, by the operator where the lane has none.
 
 ## Step 1 - Check once
 
@@ -37,7 +37,7 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
 
 ## Step 2 - Make the spec true
 
-1. **False lines.** Read `### Notes` of the tasks in scope (an older task: `### Deviations` and `### Gotchas`). Correct each spec line that the build made false; tick no box, sync no table, rewrite nothing else. Where the task does not settle which of the two is wrong, the spec or the product, that is a product or scope call, and a product or scope call stays an operator question when no record answers it (`/said:precedent`, **Before an operator question**): leave that line and name it in the closing message.
+1. **False lines.** Read `### Notes` and `### Decisions` of the tasks in scope and their `## Lifted holds` lines (an older task: `### Deviations` and `### Gotchas`). Correct each spec line that the build or an answer made false; tick no box, sync no table, rewrite nothing else. Where the task does not settle which of the two is wrong, the spec or the product, that is a product or scope call, and a product or scope call stays an operator question when no record answers it (`/said:precedent`, **Before an operator question**): leave that line and name it in the closing message.
 2. **Decisions.** Run `python3 ${CLAUDE_SKILL_DIR}/rulings-read.py uncarried <SAID.working:>/rulings.md <spec>`. For the `uncarried` lines invoke `/said:architect` once, in its propagate path and on the spec alone, with each id, its line of the list read whole, and its evidence; it writes each decision under the clause it governs, the line ending `ruling: <id>`. The rulings list is read only.
    - Run the reader again: an id it still prints goes into the closing message with the prompt `/said:architect` propagate `<id>`.
    - `warn: no rulings list` means there is nothing to carry. An `error:` line (the list cannot be read) -> halt with it: decisions would be lost. A `malformed line` is named in the closing message; it holds nothing.

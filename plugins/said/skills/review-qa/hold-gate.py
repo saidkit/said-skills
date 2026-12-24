@@ -34,10 +34,11 @@ before the close. A record of neither form HOLDs, naming both;
 an actor in the deny-list (grant, standing-autonomy, default, assistant, subagent, arm) is exactly
 the blanket-grant self-default this gate exists to catch.
 A task built before the answer carries in its body `Built ahead (YYYY-MM-DD) on <id>: <option id>`, with
-`, undone (YYYY-MM-DD)` at its end once the build is reverted. While that line stands, a lift passes only when its
-words begin with the id of an option, name no other, ask nothing, and that option is the one built; an option is a body line
-`- <id>-<name>: <text>` of a task that waits on the question, and ids are compared character for character. A
-yes that names no option, two options or another option HOLDs.
+`, undone (YYYY-MM-DD)` at its end once the build is reverted. While that line stands, a lift passes only when
+the answer names one option and it is the one built: by the option's id, by its letter, number or text as the question showed them,
+by the pick of it in a dialog, or by a bare yes to a question whose shown text marks that one option as recommended. An option is a
+body line `- <id>-<name>: <text>` of a task that waits on the question. An answer that names none, two or another one HOLDs. On a
+Done task a quote that begins with an option's id is read as it stands, and a lift the round read is not read again.
 Otherwise HOLD.
 
 THE GRAMMAR -- read by a line parser, never a regular expression. Each line is
@@ -585,8 +586,8 @@ def ahead_line(line):
 
 
 def options_of(tasks, qid):
-    """The option ids of a question: each `- <id>-<name>: ` body line of a task that waits on it."""
-    out = set()
+    """{option id: its text} of a question: each `- <id>-<name>: <text>` body line of a task that waits on it."""
+    out = {}
     for _name, lines in tasks:
         if qid not in markers_of(lines)[0]:
             continue
@@ -595,35 +596,40 @@ def options_of(tasks, qid):
             if c.word("-") and c.spaces(1):
                 tok = c.token()
                 if tok.startswith(qid + "-") and len(tok) > len(qid) + 1 and c.word(":"):
-                    out.add(tok)
+                    out.setdefault(tok, c.rest().strip())
     return out
 
 
-def ids_in(text):
-    """The runs of id characters in a text."""
-    return set("".join(ch if ch in ID_CHARS else " " for ch in text).split())
+def quoted_option(words, options):
+    """The one option id a quote begins with, when it names no other and asks nothing; else None."""
+    named = options & set("".join(ch if ch in ID_CHARS else " " for ch in words).split())
+    return next((n for n in named if len(named) == 1 and "?" not in words and words.startswith(n)), None)
 
 
-def judge_built(task_name, qid, built, tasks, records):
-    """The answer against the build of a task built ahead: None when the lift's words name one option and it is the
-    built one, else the HOLD."""
-    options = options_of(tasks, qid)
+def judge_built(task_name, state, qid, built, tasks, records, root):
+    """The answer against the build of a task built ahead: None when it names one option and that is the built one, else the
+    HOLD. `state`: the task's state word."""
+    options, done = options_of(tasks, qid), (state or "").casefold() == "done"
     last = [r for r in records if r["id"] == qid][-1]
-    words = last["quote"]
-    named = sorted(options & ids_in(words))
     if last["record"]:
-        why = "a record never lifts a task built ahead: ask which option, by its id"
-    elif built not in options:
-        why = "built ahead on `%s`, no option line `- %s: ...` of the question" % (shown(built, 40), shown(built, 40))
-    elif named and ("?" in words or not any(words.startswith(n) and words[len(n):len(n) + 1] not in ID_CHARS for n in named)):
-        why = "the quoted answer does not begin with an option's id: ask again; stop for the coordinator"
-    elif len(named) != 1:
-        why = "the answer names %s of the question's options (%s): ask which one, by its id; stop for the coordinator" % (
-            "more than one" if named else "none", shown(", ".join(sorted(options)), 120))
-    elif named[0] != built:
-        why = "the answer is `%s`, the build is `%s`: undo the build first (built_ahead.py undo)" % (named[0], built)
-    else:
+        return Verdict("HOLD", task_name, qid, "a record never lifts a task built ahead: ask which option, by its id")
+    if built not in options:
+        return Verdict("HOLD", task_name, qid, "built ahead on `%s`, no option line `- %s: ...` of the question" % (shown(built, 40), shown(built, 40)))
+    option, why = quoted_option(last["quote"], set(options)) if done else None, ""
+    if not option and last["session"]:
+        if done and _session_gone(root, last["session"]):
+            return None  # the round read the answer; `judge_marker` holds a lift no round read
+        try:
+            option, why = _gate_record().chosen(root, last["quote"], last["session"], qid, options, done, **other_questions(tasks, records, last, root))
+        except Exception as e:  # a check that cannot run is a configuration error, never a verdict
+            raise ConfigError("the check of the operator's words could not run: %s" % shown(repr(e), 120))
+    if option == built:
         return None
+    if option:
+        why = "the answer is `%s`, the build is `%s`: undo the build first (built_ahead.py undo)" % (option, built)
+    else:
+        why = "ask again, answer as: %s -- the answer %s" % (
+            shown(" or ".join(sorted(options)), 120), why or "names none of the question's options")
     return Verdict("HOLD", task_name, qid, why)
 
 
@@ -683,7 +689,7 @@ def judge_file(path, root):
             elif built["qid"] not in found:
                 verdicts.append(Verdict("HOLD", f"{path}:{name}", built["qid"], "built ahead with no `Blocked-on question` marker for it"))
             elif built["qid"] in lifted:
-                verdicts.extend(filter(None, [judge_built(f"{path}:{name}", built["qid"], built["option"], tasks, records)]))
+                verdicts.extend(filter(None, [judge_built(f"{path}:{name}", tstat[0], built["qid"], built["option"], tasks, records, root)]))
     if not verdicts:
         verdicts.append(Verdict("PASS", path, None, "no `Blocked-on question` marker -- unguarded"))
     return verdicts

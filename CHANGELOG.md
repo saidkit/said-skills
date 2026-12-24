@@ -16,11 +16,23 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **`/said:review-ux <feature-id>` is removed.** It runs the `web-ux` Checker at a task and at a run's close; the `doc-editorial` rows are read once a feature, by `/said:review-feature`.
 - **A gate row carries its file's digest.** A `skill-doctor:` row ends with `file=<sha1>`; a row without it holds only at its own commit.
 
+**Upgrade**
+
+What a lane does once, in this order. A lane built from a starter takes the starter's upgrade playbook for this version, which carries the starter's own steps; every other lane does the steps by hand, since `upgrade/` ships no playbook for this version.
+
+1. **Open holds.** Run `review-qa/hold-gate.py check` on the task logs of the open features. A task lifted by an answer that names no question is held again: it is asked once more, with the question's id.
+2. **Templates.** Replace `template-tasks.md` and `template.md` of the lane's `docs/features/` with the starter's. Leave the tasks and specs already written as they are.
+3. **The lane block.** On a `cli` lane set `SAID.reviewers: []`. A lane that lists `completeness` removes it or brings its own command.
+4. **Open features.** Run `/said:review-feature <feature-id>` again where the gate record holds a `skill-doctor:` row with no `file=`: such a row holds only at its own commit.
+5. **Scripts of your own** that read a rules line, a priority, a summary table, `debrief.md` or a removed script (`debrief/debrief-rows.py`, `gate_record.py carry`, the old backlog subcommands) read or call what this entry names instead.
+6. **Optional.** To let a task be built before your answer, name the `ahead` form in the lane's commit rule.
+7. **The stamp, last.** Set `SAID.version: said@1.0.0`; `/said:setup` then shows what is still owed.
+
 **Flow**
 
 - **Changed:** a question to you holds only its own task and what depends on it. The session asks once and goes on with the next ready task, at most three features open. No step waits for "go", "next" or "proceed".
 - **Added:** `/said:impl <task-id> ahead` builds a task that waits on your answer, on the recommended option, where your lane's commit rule names this form. It commits on the feature's branch, writes the option into the task and leaves the task open and held: nothing is closed, merged or released before you answer. Without the word `ahead` a held task is not built, as before.
-- **Added:** the answer to a task built ahead begins with an option's id. The option built closes the task; another one takes the build back with `git revert`, lists every task closed since for a recheck, then builds your choice; anything else stops. `review-qa/built_ahead.py list` names every task on the branch that still waits, of any feature: the merge waits for them all.
+- **Added:** the answer to a task built ahead names an option, in any form that lifts a question: its id, its letter, number or text as shown (`1 A`), or a pick of it in the dialog. A bare "ok" takes the option marked `(recommended)` when the question just shown marks exactly one. The option built closes the task; another one takes the build back with `git revert`, lists every task closed since for a recheck, then builds your choice; an answer that names no option, or two, is asked again. `review-qa/built_ahead.py list` names every task on the branch that still waits, of any feature: the merge waits for them all.
 - **Changed (breaking):** your answer lifts only the question it names: by its id or an option's id, by its number in the list shown, or by a quote from it, in English or Russian. One message can lift several: `1 ok, 2 B`, `1-3 ok`, `a, b` in the order shown, `both`, `all`, `all but 2`. Each lift quotes what you said of that question; the session's words you quote with `>` are not yours. A bare "ok" lifts only when the text just before it names one open question; with two shown it lifts neither, and you are asked again with the form that will count. Closed tasks are not read again; an open task lifted by an unnamed "ok" is held until you name it.
 - **Added:** your pick in a dialog answers the question whose id the dialog's question begins with, and no other. It is not words you typed: no record can rest on it.
 - **Added:** a record from before a question lifts its hold when it quotes words you typed: `- <id> lifted-by: session <session id> -- "<your words>" -- <date> [record: <path>:<line>]`. `review-qa/hold-gate.py` finds the words in that session and on that line; a line of the same log, a transcript, or a line marked superseded or struck through is no record. Without your words a record lifts nothing; it never closes a task built ahead or one held by a gate that failed three times, and never stands in for a mark, a push, a merge, a release, a deletion, a spend or a yes to a guarded text.

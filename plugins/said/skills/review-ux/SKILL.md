@@ -36,7 +36,7 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
 
 Before spawning the agent, collect — by reading sources, NOT by asking the user — these five inputs:
 
-1. **task-id** — from the slash-command argument or, if absent, the most recent task in `docs/features/{FEATURE}.tasks.md` whose status is "In Progress" or "Pending Review".
+1. **task-id** — from the slash-command argument or, if absent, the most recent task in `docs/features/{FEATURE}.tasks.md` whose status is `Todo`.
 2. **entity** — the feature directory NAME (e.g., `<entity>`). Resolve from the task's spec entry or extract from `git log --name-only <task-range>` — look for `*/src/features/<name>/` paths and take the leaf segment. The actual project-root prefix (`<feature-path>/`, `web/`, etc.) lives in the QA checklist's `verify:` actions; the agent doesn't need it here.
 3. **screen-shape** — the task's shape, drawn from the loaded checklist's shape vocabulary (the `applies-to` values at the top of the surface's `feature-ux-checklist.md`; do not enumerate shapes inline). Infer from the task's spec entry or ask user if unknown or vague. If the task has multiple shapes, run QA once per shape.
 4. **feature-url** — from the task's spec or, if missing, infer from the entity name (`/<entity>s`, `/app/<entity>`, etc.). Confirm by `curl -sI <url>` returning 200 from the running dev server. If the dev server is down, ask the user to start it before proceeding.
@@ -134,7 +134,7 @@ Output the agent's structured report verbatim, followed by:
   - all PASS -> "Task is ready to close. Update status in `docs/features/{FEATURE}.tasks.md` and add a `### Fix` line."
   - any FAIL on a hard rule -> "Fix the FAIL list, then re-run /said:review-ux <task-id>."
   - SOFT-FLAGs only -> "Soft flags do not block close: the session fixes each now or leaves it."
-- At run scope: all PASS -> "Continue the run's close: `/said:accept <feature-id> fast-track F<NN>`." SOFT-FLAGs only at run scope -> the verdict is PASS and the flags are listed in its body; continue the close the same way. Any FAIL -> "The run stays open: add a fix task under it (`/said:add-task`), build it, then re-run the run's close."
+- At run scope: all PASS -> "Continue the run's close with `/said:accept <feature-id> fast-track F<NN>`, or `/said:accept <feature-id>` when the run was opened on a closed feature (its block stands below the last `## Debrief close`)." SOFT-FLAGs only at run scope -> the verdict is PASS and the flags are listed in its body; continue the close the same way. Any FAIL -> "The run stays open: add a fix task under it (`/said:add-task`), build it, then re-run the run's close."
 
 ## Step 4: Do NOT auto-fix
 
