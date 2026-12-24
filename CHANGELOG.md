@@ -22,11 +22,12 @@ What a lane does once, in this order. A lane built from a starter takes the star
 
 1. **Open holds.** Run `review-qa/hold-gate.py check` on the task logs of the open features. A task lifted by an answer that names no question is held again: it is asked once more, with the question's id.
 2. **Templates.** Replace `template-tasks.md` and `template.md` of the lane's `docs/features/` with the starter's. Leave the tasks and specs already written as they are.
-3. **The lane block.** On a `cli` lane set `SAID.reviewers: []`. A lane that lists `completeness` removes it or brings its own command.
-4. **Open features.** Run `/said:review-feature <feature-id>` again where the gate record holds a `skill-doctor:` row with no `file=`: such a row holds only at its own commit.
-5. **Scripts of your own** that read a rules line, a priority, a summary table, `debrief.md` or a removed script (`debrief/debrief-rows.py`, `gate_record.py carry`, the old backlog subcommands) read or call what this entry names instead.
-6. **Optional.** To let a task be built before your answer, name the `ahead` form in the lane's commit rule.
-7. **The stamp, last.** Set `SAID.version: said@1.0.0`; `/said:setup` then shows what is still owed.
+3. **The `cli-gate` Checker.** A lane that lists `cli-gate` in `SAID.reviewers:` of its `CLAUDE.md` removes the id (`[]` when it was the only one), in a commit of its own: the Checker is gone, `/said:review-qa` runs the lane's tests once a feature, and an id left there runs nothing and is a BLOCKER in `/said:setup`. Do it at the upgrade to 1.0.0, not before: 0.36.x still runs the Checker.
+4. **The `completeness` Checker.** A lane that lists `completeness` removes it or brings its own command.
+5. **Open features.** Run `/said:review-feature <feature-id>` again where the gate record holds a `skill-doctor:` row with no `file=`: such a row holds only at its own commit.
+6. **Scripts of your own** that read a rules line, a priority, a summary table, `debrief.md` or a removed script (`debrief/debrief-rows.py`, `gate_record.py carry`, the old backlog subcommands) read or call what this entry names instead.
+7. **Optional.** To let a task be built before your answer, name the `ahead` form in the lane's commit rule.
+8. **The stamp, last.** Set `SAID.version: said@1.0.0`; `/said:setup` then shows what is still owed.
 
 **Flow**
 
