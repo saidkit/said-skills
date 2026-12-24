@@ -78,7 +78,7 @@ Never read a state file. Derive everything, every time.
 | Lane phase | no `scope.md` and no spec -> **Scope**, scope or a spec, no tasks log -> **Act** (the Architect step), spec+tasks, `Status: Todo` > 0 -> **Act**, spec+tasks, Todo == 0, no `## Debrief close` footer in the tasks log, no `accept` report in the working dir, or a Done task below the last footer that no `accept` verdict covers -> **Inspect**, the same with every such task covered -> **Debrief**, footer present, every task below it, a Canceled or Backlog one aside, Done in a closed fast-track run, **and no open inbound crossing addressed to the lane** -> **Closed** |
 | Work remaining | count `Status: Todo` in that lane's `*.tasks.md` |
 | Crossings | `BE-handover-*.md` (or lane equivalent) — **open** iff no sibling `*-reply.md` and no `## Reply` section appended (match the heading **case-insensitively** — canonical form is `## Reply`) |
-| Blocked tasks | task entries whose Approach or Out-of-scope names an open crossing |
+| Blocked tasks | task entries whose Why or Approach (an older task: Out of scope) names an open crossing |
 | Shared root | does scope name an upstream both lanes clone (e.g. an engine étalon)? is it complete? |
 | **Feature e2e/UAT** | the integrated cross-lane run (only meaningful once **all** lanes `Closed`). **Declaration first:** honor a feature-UAT artifact location declared in the repo-root `CLAUDE.md`. **Fallback:** glob the feature working dir(s) for a UAT result artifact (`*QA-UAT*.md` / `*uat*.md`) carrying a filled result matrix. `passed` = pass verdict present, `skipped(recorded)` = an operator skip recorded in it, `n/a` = scope declares no UI behavior (Developer-Story), else `pending` |
 

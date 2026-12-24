@@ -3,7 +3,7 @@ name: impl
 description: >
   SAID/Act driver — drives one architected task from `Status: Todo`
   to `Status: Done` through Phase A (Classify + Inventory), Phase B (Build
-  rule-by-rule, test-first), Phase C (Verify + close-of-task 5-step). Triggered ONLY
+  rule-by-rule), Phase C (Verify + close-of-task 5-step). Triggered ONLY
   by the explicit command "/said:impl <task-id|feature-id> [<task-id> ...]"; a bare
   feature-id runs whole-feature mode. Two SKILL-level fan-out forms
   "/said:impl <task-id> arm" and "/said:impl <task-id> close" let `said:said` build
@@ -18,13 +18,12 @@ description: >
 Standing for the whole run — the head of this file is what a compaction re-attaches.
 
 1. **Procedure lives beside this file.** At each phase start read that phase's file — `${CLAUDE_SKILL_DIR}/references/phase-a.md`, `${CLAUDE_SKILL_DIR}/references/phase-b.md`, `${CLAUDE_SKILL_DIR}/references/phase-c.md`; the `arm` / `close` forms read `${CLAUDE_SKILL_DIR}/references/fan-out.md` before Phase A. Never run a phase from memory of it; if this spine is missing from context, `Read ${CLAUDE_SKILL_DIR}/SKILL.md` first.
-2. **The lane's family lives beside this file too.** `SAID.profile: <name>` on the lane's `## Lane` block names `${CLAUDE_SKILL_DIR}/references/profile-<name>.md`: LOAD it WHOLE at Step 0 and at every phase start, echo `profile: <name>, <N> slots`. Its six slots — `profile.gate`, `profile.red`, `profile.carve-out`, `profile.tag`, `profile.parity`, `profile.code-review` — state every by-family decision; this file states none. Key or file absent -> HALT naming `ls ${CLAUDE_SKILL_DIR}/references/profile-*.md`, never a default.
-3. **Re-anchor (standing, every unit) — the lane's rules live in the lane.** Before every Phase B unit and at Phase C entry re-read the `## Earned rules` section **from disk** from the lane's `CLAUDE.md` and the lane's profile (rule 2) — the section, not the whole file — echo `N rules` and `profile: <name>` and write one briefing line per applicable rule: `<R-id or line text>: <rule> — applied how: <plan>`. Name the ids applied with the change site's `file:line`. Missing heading -> HALT with the add-section text (Step 0 #9).
-4. **The close proves itself.** The task's `### Fix` ends with `Rules applied: <R-ids | none> (block: N)`; run the bundled `earned-rules.py check` on the closing task before the `Status:` flip.
+2. **The lane's family lives beside this file too.** `SAID.profile: <name>` on the lane's `## Lane` block names `${CLAUDE_SKILL_DIR}/references/profile-<name>.md`: LOAD it WHOLE at Step 0 and at every phase start, echo `profile: <name>, <N> slots`. Its five slots — `profile.gate`, `profile.carve-out`, `profile.tag`, `profile.parity`, `profile.code-review` — state every by-family decision; this file states none. Key or file absent -> HALT naming `ls ${CLAUDE_SKILL_DIR}/references/profile-*.md`, never a default.
+3. **Re-anchor (standing, every unit) — the lane's rules live in the lane.** Before every Phase B unit and at Phase C entry re-read the `## Earned rules` section **from disk** from the lane's `CLAUDE.md` and the lane's profile (rule 2) — the section, not the whole file — echo `N rules` and `profile: <name>` and write one briefing line per applicable rule: `<R-id or line text>: <rule> — applied how: <plan>`. Missing heading -> HALT with the add-section text (Step 0 #9).
 
 ## What this skill is
 
-This skill drives an architected task from `Status: Todo` to `Status: Done` through three phases: Phase A classifies + inventories the work against the task's Acceptance checklist; Phase B implements rule-by-rule under test-first discipline; Phase C verifies via the parity check + the quality gate + `/said:review-ux` + the close-of-task 5-step review, each `per profile.<slot>`. The Architect step is the input boundary (this skill reads what `/said:architect` produced); the output boundary is Phase C step 7: it commits, or hands off, as the lane's `R-COMMIT-01` rule says; push and merge stay the operator's, never auto-driven.
+This skill drives an architected task from `Status: Todo` to `Status: Done` through three phases: Phase A classifies + inventories the work against the task's Acceptance checklist; Phase B implements rule-by-rule, each new behaviour with its test; Phase C verifies via the parity check + the quality gate + `/said:review-ux` + the close-of-task 5-step review, each `per profile.<slot>`. The Architect step is the input boundary (this skill reads what `/said:architect` produced); the output boundary is Phase C step 7: it commits, or hands off, as the lane's `R-COMMIT-01` rule says; push and merge stay the operator's, never auto-driven.
 
 The skill itself is the orchestrator — there is NO separate agent. You — the main agent — drive three sequential phases within ONE invocation. Each phase declares its stance up front so verification work and implementation don't blur. **Operator pauses at every phase boundary are mandatory in the interactive forms; no auto-progression.** (The `arm` fan-out form is the exception — it forces autonomy and returns every pause as an owed item; see **Fan-out forms**.)
 
@@ -75,19 +74,19 @@ Don't load source UX specs upfront — the task's `**Files:**` `(full read)` mar
 
 ## Phase A — Classify + Inventory
 
-> **Stance: read the task. Classify it. Declare implementation discipline. Inventory current state against the Acceptance checklist with file:line evidence. Verification work, not coding. Report and STOP.**
+> **Stance: read the task. Classify it. Say how it is tested. Inventory current state against the Acceptance checklist with file:line evidence. Verification work, not coding. Report and STOP.**
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-a.md` (Contract rule 1) and follow it.
 
 ## Phase B — Build
 
-> **Stance: turn `[ ]` into `[x]` rule-by-rule. Test-first by default — the red is `per profile.red`, and the `## Earned rules` briefing comes before every unit (Contract rule 3); declarative-test or no-test for a carve-out `per profile.carve-out`, declared. One rule, one confirmation in chat. NO batching. NO "I'll defer X to a Pass 2" thinking. `<typecheck>` after every changed file.**
+> **Stance: turn `[ ]` into `[x]` rule-by-rule. New behaviour gets its test in the same unit; work `per profile.carve-out` needs none. The `## Earned rules` briefing comes before every unit (Contract rule 3). One rule, one confirmation in chat. NO batching. NO "I'll defer X to a Pass 2" thinking. `<typecheck>` after every changed file.**
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-b.md` (Contract rule 1) and follow it — it carries Step 0.SC (the surface-contract load) and the **Anti-patterns**, which are standing for every phase, not only B (a mid-flight scope addition is classified, never silently folded, in any phase).
 
 ## Phase C — Verify and close
 
-> **Stance: read the task body cold. Run the parity check `per profile.parity`. Run the quality gate `per profile.gate`. Invoke `/said:review-ux` for a lane with an agent-form Checker. Run the code-review `per profile.code-review`. Run the close-of-task 5-step. Verify the close line, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers review-ux, the code review and the owed-rows check to the run's close (`references/phase-c.md`, **Fast-track run**).
+> **Stance: read the task body cold. Run the parity check `per profile.parity`. Run the quality gate `per profile.gate`. Invoke `/said:review-ux` for a lane with an agent-form Checker. Run the code-review `per profile.code-review`. Run the close-of-task 5-step, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers review-ux, the code review and the owed-rows check to the run's close (`references/phase-c.md`, **Fast-track run**).
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-c.md` (Contract rule 1) and follow it.
 

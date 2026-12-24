@@ -8,7 +8,7 @@
 A task is a `## <id>: <title>` heading outside a code fence, the id letters, digits and hyphens in two or more
 segments, the last all digits; its Covers line is the first `**Covers:**` line
 before its first `### ` heading; its ids are separated by `, ` (`none` names none; an empty line is `malformed`). Each id resolves as:
-  R<digits>           a requirement of the spec beside the log: a line whose first word is the id
+  R<digits>           a bullet of the feature spec's `## Requirements` that opens with the id
   WR-<10 digits>[-<digits>]  a line of --rulings: live (pending, landed), superseded, rejected, or missing
   @<digits>           an entry id of a --todo or --backlog file (read with the board's todo-md reader)
   DL-<id>, CL-<id>    a --ledger line whose first word is the id (after list, heading and bold marks)
@@ -31,6 +31,7 @@ Exit: 0, or 2 on a usage or read error.
 """
 import importlib.util
 import os
+import re
 import sys
 
 sys.dont_write_bytecode = True  # read-only: no bytecode cache beside the scripts
@@ -38,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL = "**Covers:**"
 STALE = ("superseded", "rejected", "missing", "malformed")
 LIVE_RULING = ("pending", "landed")
+REQUIREMENT = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(?:\*\*|__)?(R\d+)(?![A-Za-z0-9])", re.ASCII)
 
 
 class ReadError(Exception):
@@ -187,9 +189,7 @@ class Stores(object):
         self.line_ids = self._line_ids(args["todo"], args["backlog"])
         self.ledger = self._ledger(args["ledger"])
         self.files = {}
-        log = args["task-file"]
-        spec = log[:-len(".tasks.md")] + ".md" if log.endswith(".tasks.md") else ""
-        self.spec = spec if os.path.isfile(spec) else None  # the feature's spec, beside its log
+        self.requirements = self._requirements(args)
 
     def _rulings(self, path):
         if path is None:
@@ -202,6 +202,35 @@ class Stores(object):
         except RULINGS.ConfigError as e:
             raise ReadError(str(e))
         return {e["id"]: e for _p, _n, e in entries}
+
+    def _requirements(self, args):
+        """The `R<n>` ids of the spec's bullets under `## Requirements`, None with no spec. The spec is the file the
+        `SAID.feature-spec:` key names for the feature (the last part of --working, else the log's stem), a slug
+        after the id allowed when one file matches; without the key it is looked for beside the log."""
+        log = os.path.abspath(args["task-file"])
+        fid = os.path.basename(self.working) if self.working else os.path.basename(log).split(".")[0]
+        key = (_sibling("gate_record").lane_key(self.root, "feature-spec") or "").strip().strip("`'\"")
+        spec = os.path.join(self.root, key.replace("<id>", fid)) if key else os.path.join(os.path.dirname(log), fid + ".md")
+        if not os.path.isfile(spec):
+            folder, stem = os.path.split(spec[:-len(".md")] if spec.endswith(".md") else spec)
+            near = [n for n in (sorted(os.listdir(folder)) if os.path.isdir(folder) else [])
+                    if n.startswith(stem + "-") and n.endswith(".md") and not n.endswith(".tasks.md")]
+            if len(near) != 1:
+                return None
+            spec = os.path.join(folder, near[0])
+        ids, under, fences, comment = set(), False, Fences(), False
+        for ln in read_lines(spec):
+            if comment or ln.lstrip().startswith("<!--"):
+                comment = "-->" not in ln
+                continue
+            if fences.skip(ln):
+                continue
+            if ln.startswith("## "):
+                under = "requirements" in ln.lower().split()
+            m = under and REQUIREMENT.match(ln)
+            if m:
+                ids.add(m.group(1))
+        return ids
 
     def _line_ids(self, todos, backlogs):
         if not todos and not backlogs:
@@ -269,7 +298,7 @@ def malformed(tok):
     if not tok:
         return "empty Covers line: write `none`"
     if tok.startswith("R-"):
-        return "bare R- id: applied earned rules go in `Rules applied`"
+        return "bare R- id: an earned rule, not a requirement"
     if not tok or any(ord(c) < 0x21 or ord(c) == 0x7f for c in tok) or "," in tok:
         return "control character, space or comma inside the id"
     return None
@@ -292,9 +321,9 @@ def resolve(tok, st):
             return "superseded", "cite %s instead" % shown(e.get("arrow") or "its successor", 40)
         return "rejected", "the ruling was rejected"
     if tok[0] == "R" and tok[1:].isascii() and tok[1:].isdigit():
-        if st.spec is None:
-            return "unchecked", "no spec beside the log"
-        return ("live", "") if tok in st.fragments(st.spec)[1] else ("missing", "the spec has no such requirement")
+        if st.requirements is None:
+            return "unchecked", "no spec found"
+        return ("live", "") if tok in st.requirements else ("missing", "the spec has no such requirement")
     if tok.startswith("@") and tok[1:].isdigit() and tok[1:].isascii():
         if st.line_ids is None:
             return "unchecked", "no --todo or --backlog"

@@ -1936,6 +1936,8 @@ def _fr_scan_body(text, head_sha, workdir, verdict_path, record_path, FR_GROUPS,
             continue
         if state == "open":
             state = "head"
+            if group == "Earned rules" and cells == ["rule", "evidence", "differs from Rules applied", "verdict"]:
+                cols, width = tuple(cells), 4  # a verdict filed in the older form
             colbad = tuple(cells) != cols
             if colbad:
                 faults.append("group %s table columns are not: %s" % (group, " | ".join(cols)))

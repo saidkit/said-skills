@@ -27,7 +27,7 @@ description: >
 1. **Append-only, one writer.** Append a task entry, a fast-track block or its `closed:` line to an existing tasks log. Don't modify or reorder existing tasks, and never fill a gap in the numbers; the exceptions are a status change with its `### Fix`, which the close owns, and the `closed:` line below. Run in the main context only; a task found in a subagent or an arm returns as an owed item.
 2. **The template is the form.** Only the fields and sections of `docs/features/template-tasks.md`; what has nothing to say is left out. A template still in the older form (`Priority`, `Refs`, `### Problem`) -> write the form of Step 2.
 3. **No form.** Write the task from the request, the code and the spec. Ask only when neither says what is wrong or what should be true instead, and only that. A wish or a FAIL mark on a closed feature (one whose log has a `## Debrief close`) is its own answer: nothing is shown, asked or waited for.
-4. **The spec stays true.** A requirement the spec misses is added to the spec in the same edit; a task that contradicts the spec goes to the operator and nothing is written.
+4. **The spec stays true.** A requirement the spec misses is added to the spec in the same edit; a task that contradicts the spec goes to the operator and nothing is written, unless the request is his own word (Step 1).
 5. **Never implement.** The run ends at the append: no code edit, no coding agent; `/said:impl` is a separate call.
 
 ## When this fires
@@ -47,7 +47,7 @@ No tasks log for the feature -> redirect: "No tasks file at `<path>` — this is
 2. **Companion spec** from `SAID.feature-spec:`; no key -> HALT. File absent -> look for `<feature-id>*.md` in the same folder; not exactly one -> ASK.
 3. **Read** the tasks log in full, the spec's requirements (an older spec: its functional requirements and acceptance criteria), and `docs/features/template-tasks.md`.
 4. **Lane, only with `lane=`:** read the `SAID.lanes:` registry WHOLE with `python3 ${CLAUDE_SKILL_DIR}/../board/said_status.py --registry --root <root>` (`<root>` = the directory whose `CLAUDE.md` declares it); echo its token and count. `refused:` -> HALT with that reason and point at `/said:setup`. A lane it does not declare, or no registry -> BLOCK and name the declared lanes.
-5. **Next id**, by `SAID.id-shape:`: the highest number among the headings of this feature (with `lane=`, of this feature and lane) + 1, two digits, from `01`. A heading of another shape and a `## Fast-track F<NN>` heading do not count.
+5. **Next id**, by `SAID.id-shape:` (no key -> HALT): the highest number among the headings of this feature (with `lane=`, of this feature and lane) + 1, two digits, from `01`. A heading of another shape and a `## Fast-track F<NN>` heading do not count.
 6. **A surface-governed task (a screen/UI shape):** run Step 0.SC, find the shape in the loaded registry, read in full the rule bundles it routes the shape to, and cite the rule ids that apply. A shape two rows could fit -> ASK.
 
 ## Step 0.SC — Load the surface contract (SC-STUB v3)
@@ -91,10 +91,10 @@ Append after a `---` separator:
 - [ ] <a thing to observe>
 ```
 
-- **Covers:** the line right after the status: the requirements it builds, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. Never a bare `R-` id: that is an earned rule. Never mint an id.
+- **Covers:** the line right after the status: the requirements it builds, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. In an older spec with no `R<n>` ids, cover the requirement by `<spec file>#<heading-id>`. Never a bare `R-` id: that is an earned rule. Never mint an id.
 - **Files:** every file the task edits, a document included, then what must be read before the edit. The fan-out cuts tasks into parallel arms by the `edit:` and `new:` paths, so a file left out here is a collision.
 - **Fast-track:** when the feature has an open run (a block with an empty `closed:`), the new task joins it with this field.
-- **Blocked-on question:** a field, never a `###` section; the id is the scope's §D id, else `Q-<n>`, explicit and never inferred from prose. The task is held until one line in the log's `## Lifted holds` section lifts it: `- <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]`, words from outside the agent in that session.
+- **Blocked-on question:** a field, never a `###` section; the id is the scope's §D id, else `Q-<n>`, explicit and never inferred from prose; the question's own text goes into `### Why` and into the report. The task is held until one line in the log's `## Lifted holds` section lifts it: `- <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]`, words from outside the agent in that session.
 - **Approach:** no step list, no signatures; rules cited by anchor; a code sample only when the sample is itself the decision.
 - **Acceptance:** what applies of: the rule ids the shape must satisfy; for a changed wire method, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. No general "gates green" line.
 

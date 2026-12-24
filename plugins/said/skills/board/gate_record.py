@@ -75,7 +75,7 @@ FR_GROUPS = (  # the six groups of a feature-review verdict and their table colu
     ("Covers", ("id", "requirement", "where built", "verdict")),
     (FR_DECISIONS, ("decision", "requirement", "where built", "verdict")),
     ("Uncovered requirements", ("requirement", "where built", "verdict")),
-    ("Earned rules", ("rule", "evidence", "differs from Rules applied", "verdict")),
+    ("Earned rules", ("rule", "evidence", "verdict")),
     ("Captures", ("item", "where built", "verdict")),
     ("Other defects", ("defect", "path:line", "verdict")),
 )

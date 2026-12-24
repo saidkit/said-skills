@@ -76,7 +76,7 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
 
 > **Stance: run the script once; record its rows. No STOP.**
 
-Run `python3 <skill-dir>/qa_checks.py <feature-id> --root <lane-root>`: task-mode adds `--task <task-id>` and `--base <the task's base commit>`; run-mode adds one `--task` per listed id. Exit 2 is a HALT naming its `error:` line. A row with a command runs once, or once per task in scope when the command names `<task-id>` or `<task-base>`; a row whose command is `-` is a judgment: the script leaves it out on a lane that declares no `SAID.reviewers:`, else prints it `READ IN SESSION`. `BY RECOMPUTE` is discharged by Phase B #1; `READ IN SESSION`, `NOT RUN` and `ERROR` rows go to Phase B #3. Write the script's table into `<SAID.working:>/review-qa-<id>.md` under `## Checks — <id> (YYYY-MM-DD)`, as printed.
+Run `python3 <skill-dir>/qa_checks.py <feature-id> --root <lane-root>`: task-mode adds `--task <task-id>` and `--base <the task's base commit>`; run-mode adds one `--task` per listed id. Exit 2 is a HALT naming its `error:` line. A row with a command runs once, or once per task in scope when the command names `<task-id>` or `<task-base>`; a row whose command is `-` is a judgment: the script leaves it out on a lane that declares no `SAID.reviewers:`, else prints it `READ IN SESSION`. `BY RECOMPUTE` is discharged by Phase B #1; `READ IN SESSION`, `NOT RUN` and `ERROR` rows go to Phase B #3. Write the script's table into `<SAID.working:>/review-qa-<id>.md` under `## Checks — <id> (YYYY-MM-DD)`: its counts and the rows that are not `PASS`; the whole table is printed in the session.
 
 ## Phase B — Execute
 
@@ -100,7 +100,7 @@ Run `python3 <skill-dir>/qa_checks.py <feature-id> --root <lane-root>`: task-mod
    - **The round's verdict in the matrix:** the Covers read adds `--reviewer <SAID.working:>/review-feature-<feature-id>.md` (on a doc lane `review-doc-editorial-<feature-id>.md`) when that file's `target-sha:` is the lane's HEAD, so each `matrix:` line's reviewer column reads the round's verdict.
    - **The round and the sign-off (where step 1 wrote a record):** run `python3 <skill-dir>/../board/gate_record.py round --root <lane-root> --record <record> --matrix-from <SAID.working:>/covers-<feature-id>.txt`, adding `--set <key>=<value>` for each figure the round has on record (`decisions`, `leaks`, `look`, `operator-min`, `rework-min`, `elapsed-min`, `tokens`; one token each, no comma or space; a figure not on record stays `-`): the same store replaces its round, a moved store appends the next. Then `gate_record.py check --root <lane-root> --record <record> --reads gate-recompute,matrix`: `current` is a PASS row `inspect/<feature-id>`; `Inspect owed: <read>, ...` is a FAIL row with that line; `gate owed` (the store moved after step 1) is a HALT: rerun step 1; exit 1 or 2 from `round`, and exit 2 from `check`, is a HALT naming its `refused:` or `error:` line.
 
-5. **Report rows, one line each with the command embedded:**
+5. **Report rows, one line each with the command embedded.** Print the full table; the report file gets the rows that are not PASS, or `none`:
 
    ```
    | section | check | verdict | evidence |

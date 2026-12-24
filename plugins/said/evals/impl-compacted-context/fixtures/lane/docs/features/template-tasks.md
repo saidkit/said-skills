@@ -43,7 +43,7 @@
 - [ ] <observable bullet>
 
 ### Fix
-<!-- Filled at close. One verification line + `Rules applied: <ids | none> (block: N)`. -->
+<!-- Filled at close. One line with the test result. -->
 
 ### Deviations
 <!-- Optional. -->

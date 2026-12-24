@@ -30,27 +30,25 @@ No one-shot wrapper exists for the interactive forms by design. Mandatory operat
 
 ## Phase A — Classify + Inventory
 
-> **Stance: read the task. Classify it. Declare implementation discipline. Inventory current state against the Acceptance checklist with file:line evidence. Verification work, not coding. Report and STOP.**
+> **Stance: read the task. Classify it. Say how it is tested. Inventory current state against the Acceptance checklist with file:line evidence. Verification work, not coding. Report and STOP.**
 
 Procedure:
 
 0. **Record the start.** Before any edit write `<scratchpad>/task-start-<task-id>.txt` (`<scratchpad>`: this session's scratchpad dir, else `<SAID.working:>` resolved for the feature): one `<tree> <sha>` line per work tree, `git -C <tree> rev-parse HEAD` of the lane repo (`.`) and of a linked docs repo, then each file `git -C <tree> ls-files --others --exclude-standard` lists, by lane-relative path, then each tracked file already changed (`git -C <tree> status --porcelain --untracked-files=no`) as `dirty <path>`. Phase C's code review diffs from these heads; Phase C step 7 commits none of the `dirty` files.
 1. **Classify task size as S / M / L** per the defaults below:
-   - **S** (≤~50 LOC, bug fix or polish, single screen, ≤2 rule-anchors cited in Approach): skip the inventory table; declare classification + discipline; produce a one-paragraph plan; STOP for operator OK; jump to Phase B.
+   - **S** (≤~50 LOC, bug fix or polish, single screen, ≤2 rule-anchors cited in Approach): skip the inventory table; declare classification + how it is tested; produce a one-paragraph plan; STOP for operator OK; jump to Phase B.
    - **M** (~50–300 LOC, single screen-shape, 3–6 rule-anchors): full inventory.
    - **L** (~300+ LOC, multi-screen or multiple rule clusters): full inventory; flag any pieces that should split into separate task IDs (escalate to operator if so — that's an `/said:add-task` decision).
 
-2. **Declare discipline** in one sentence:
-   - **Test-first (default)** — the red is a checkable pre-commitment that fails before the work, `per profile.red`; green = it passes / is checked with `file:line` evidence; then refactor. How tests are placed and what may be mocked comes from the lane's `## Earned rules` (Step 0 #9), never from a remembered convention.
-   - **Structural — declarative-test/no-test (carve-out)** — only for work the loaded profile's `carve-out` slot admits, `per profile.carve-out`. Justify the carve-out in one sentence. Never silently skip test-first, and never widen the slot.
+2. **Say how the work is tested**, in one sentence. New behaviour gets a test in the same task, written before or after the code; where the profile binds no test command, its evidence is the checked Acceptance item with `file:line`. Work the profile's `carve-out` slot admits needs no new test, `per profile.carve-out`: say which it is, and never widen the slot. How tests are placed and what may be mocked comes from the lane's `## Earned rules` (Step 0 #9), never from a remembered convention.
 
-3. **If S — output classification + discipline + plan paragraph. STOP. Skip steps 4–6.**
+3. **If S — output classification + how it is tested + plan paragraph. STOP. Skip steps 4–6.**
 
 4. **Read in parallel** — every `read:` path of the task's `**Files:**` line (an older task: its Reading list), AND every file it edits. UX specs ground the rule anchors; current-impl files ground the "Evidence" column in step 6. Cite each in the inventory output with one-line anchor (e.g., "Read the routed rule spec — its rules in scope per task Approach"; "Read `<screen file>:1-120` — current shape baseline").
 
 5. **Run the lane's wire-capture rule, if it declares one.** A lane whose tasks cite endpoints states its capture procedure as an `R-*` line in its `## Earned rules` (Step 0 #9) — the command, the auth, where the captured payload lands (`docs/working/<feature-id>/<task-id>-wire-<endpoint-slug>.json` is the conventional path). Run that rule for every endpoint cited in the task's Acceptance; note drift between captured bytes and the client schema in the task body's Approach. **Drift = blocker; surface in inventory.** No such rule -> no probe; the wire bullet is judged at Phase C by the lane's declared Checker.
 
-6. **Inventory table.** One row per `[ ]` Acceptance bullet, **plus one row per path of the task's `**Files:**` line**. If a named file doesn't exist on disk, the row's `Work` column reads `CREATE`. Phase A cannot complete with a named file unaccounted-for — silently skipping a mandated component is the slip vector this rule closes. Columns: Bullet / Currently satisfied? (yes / no / partial) / file:line evidence / Work to satisfy.
+6. **Inventory table.** One row per `[ ]` Acceptance bullet, **plus one row per path of the task's `**Files:**` line** (an older task: the files its Approach and Reading list name). If an `edit:` or `new:` file doesn't exist on disk, the row's `Work` column reads `CREATE`. Phase A cannot complete with a named file unaccounted-for — silently skipping a mandated component is the slip vector this rule closes. Columns: Bullet / Currently satisfied? (yes / no / partial) / file:line evidence / Work to satisfy.
 
    Example shape:
 

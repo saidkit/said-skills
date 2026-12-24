@@ -146,7 +146,7 @@ In classification order (mechanical -> recorded-probe -> manual):
 
 ## Phase C — Report
 
-Write `docs/working/<feature-id>/accept-<id>.md` (run-mode: `accept-<feature-id>-F<NN>.md`): the rows of Phase B, then
+Write `docs/working/<feature-id>/accept-<id>.md` (run-mode: `accept-<feature-id>-F<NN>.md`): the rows of Phase B that are not PASS (the full table is printed in the session), then
 
 ```
 ## Accept verdict — <id> (YYYY-MM-DD)

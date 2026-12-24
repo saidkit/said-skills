@@ -142,7 +142,7 @@ Render the reason as `waiting: <reason>` in the feature's roster flags and as `W
 **Staleness.** Non-`Closed` only: `⚠ <idle>d idle` when idle exceeds the phase threshold — default
 **Act, Inspect and Debrief 7d; Scope and Act's architect step 14d** (tunable; state the value used). `Closed` carries no staleness. No git -> say so, fall back to in-file dates; never fabricate an activity date.
 
-**Blockers** (cross-lane; usually empty single-lane). A task whose Approach / Out-of-scope names an open crossing (`*-handover-*.md` with no reply / no `## Reply`) -> `⛔ blocked: <task> -> <crossing>`.
+**Blockers** (cross-lane; usually empty single-lane). A task whose Why / Approach (an older task: Out of scope) names an open crossing (`*-handover-*.md` with no reply / no `## Reply`) -> `⛔ blocked: <task> -> <crossing>`.
 
 **Next action — by phase.** Scope -> `/said:scope-refine <handoff>` (or `/said:scope-grill <id>` if the input is thin/empty), Act -> `/said:architect <working>/<id>/scope.md` in the architect step, else `/said:impl <id>`, Inspect and Debrief -> `/said:review-feature <id> --base <rev> --capture-ref <file|none>` while the gate record holds no feature-review read with every FAIL row fixed and no review-qa report is on disk, else the next un-run of `/said:review-qa <id>` -> `/said:accept <id>` -> `/said:debrief <id>`, Closed -> none.
 

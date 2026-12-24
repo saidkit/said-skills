@@ -53,8 +53,7 @@ full before you write a row:
 - The operator-authored upstream set the scope names: founding text, spec
   shards, ledger entries. Text written by the build chain (scope, spec) is never
   an upstream source.
-- From the task log, only the `**Covers:**` line and the `Rules applied:` line
-  of each task, with any `Rules applied, amended by` line under it. Find them
+- From the task log, only the `**Covers:**` line of each task. Find them
   with Grep; do not read a task body.
 - The lane's whole `## Earned rules` section of `CLAUDE.md`, read whole.
 - Every uxtoc capture of the feature and, where the brief gives one, the
@@ -100,13 +99,10 @@ Before you write a row, re-open each line it cites and confirm its quoted words 
 3. **Uncovered requirements.** One row per requirement of the spec, and per item
    of the upstream set that states something the build must carry, that no
    task's `**Covers:**` line names: where the build carries it.
-4. **Earned rules.** One row per rule id of the `## Earned rules` section.
-   Compare each verdict with the `Rules applied:` lines (the builder's claim,
-   not evidence) and say where they differ. A row judges the build at the
+4. **Earned rules.** One row per rule id of the `## Earned rules` section. A row judges the build at the
    target and the records as they now stand, not how an earlier task was
    done: a miss is PASS only with its repair opened at the target and cited; an
-   unrepaired breach is never PASS. An amended line under a `Rules applied:`
-   line is part of its claim. A rule that cannot apply gets N/A with a one-line
+   unrepaired breach is never PASS. A rule that cannot apply gets N/A with a one-line
    reason; on an empty lane diff, only if the docs diff gives it nothing to
    judge.
 5. **Captures.** One row per uxtoc capture: where the build carries it. One row
@@ -173,8 +169,8 @@ timestamp: <UTC, ISO-8601>
 |---|---|---|
 
 ## Earned rules
-| rule | evidence | differs from Rules applied | verdict |
-|---|---|---|---|
+| rule | evidence | verdict |
+|---|---|---|
 
 ## Captures
 | item | where built | verdict |
