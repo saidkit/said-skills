@@ -7,13 +7,13 @@
                      [--decisions <file>...] [--recheck <n>,...]
 
 The row is `skill-doctor: <file> open-P1=<n> reviewer=<id>`, with ` base=<sha>` after it when --base names the
-commit the review read the change from (written as its full sha), one per file: a second call for the same file
+commit the review read the change from (written as its full sha) and ` file=<sha1>`, the digest of the file's bytes, one per file: a second call for the same file
 replaces it. With --task-base (it needs --base) the row is refused (exit 1) when <file> is not a file the task owes
 a row for (doctor_owed.py: the skill text the diff <task base>..HEAD adds or changes) or when the base is after the
 task base, neither the task base nor an ancestor of it. <file> is written relative to the lane root, an absolute spelling inside it included; a path outside the
 lane is an error. The record is written through gate_record.py: its first line is the store identity of the physical
-lane root; a record written at another store keeps its round and matrix lines and the feature read's rows and drops
-its other rows, so no
+lane root; a record written at another store keeps its round and matrix lines, the feature read's rows and
+each `skill-doctor:` row whose file still has the bytes it names, and drops its other rows, so no
 `gate-recompute:` row is ever typed here and a stale one is never carried to a new store. The feature-review form
 runs the validator itself (said_status.feature_review_output, the code behind `said_status.py --feature-review`) on
 <workdir>/review-feature-<id>.md (on a doc lane review-doc-editorial-<id>.md) and writes only the `feature-review: ` rows it produced, replacing every earlier
@@ -155,7 +155,8 @@ def mutate(store, rows, history):
             if target and filed else [])  # the verdict outlives its rows
         return kept + new_rows, history
     rows = [l for l in rows if not l.startswith(mine)]
-    tail = " base=%s" % a.base if a.base else ""
+    now = gate_record.file_digest(os.path.join(os.path.realpath(os.path.abspath(a.root)), a.file))
+    tail = (" base=%s" % a.base if a.base else "") + (" file=%s" % now if now else "")
     return rows + ["skill-doctor: %s open-P1=%s reviewer=%s%s" % (a.file, a.open_p1, a.reviewer, tail)], history
 
 

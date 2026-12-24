@@ -175,11 +175,13 @@ def docs_read(root, fid, given, start=None):
     tip = (git(docs, "rev-parse", "HEAD") or "").strip()
     spec = gate_record.docs_pathspec(root, docs, fid)
     span = "%s..%s" % (base, tip)
-    dirty = (git(docs, "status", "--porcelain", "--untracked-files=no", "--", *spec) or "").strip()
-    if dirty:
-        return None, "no read: %d uncommitted file(s) in the docs repo %s outside the working root and the task log; commit them first" % (
-            len(dirty.split("\n")), docs)
     cite = (gate_record.lane_key(root, "docs-root") or "docs/").strip().strip("`'\"").rstrip("/") + "/"
+    names = lambda *args: [cite + p for p in (git(docs, *gate_record.DOCS_DIFF, "--relative", "-z", "--name-only", *args,
+                                                  "--", *spec) or "").split("\0") if p]
+    mine = gate_record.own_file(root, fid, names(span))
+    dirty = [p for p in names("HEAD") if mine(p)]
+    if dirty:
+        return None, "no read: %d uncommitted file(s) of the feature in the docs repo %s; commit them first" % (len(dirty), docs)
     return {"path": docs, "base": base, "head": tip, "cite": cite, "pathspec": spec,
             "diff": git(docs, *gate_record.DOCS_DIFF, span, "--relative", "--", *spec) or "",
             "files": [p for p in (git(docs, *gate_record.DOCS_DIFF, span, "--relative", "-z", "--name-only", "--", *spec) or "").split("\0") if p]}, None
@@ -349,11 +351,12 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, docs_base=None
         base_sha = head
     if not head or not base_sha:
         return {"state": "owed", "why": "no read: the lane has no HEAD or --base %s is no commit" % base}
-    dirty = len(gate_record.git_dirty(root, ["."], os.path.realpath(working), set(),
-                                      gate_record.lane_leave(gate_record.lane_scope(root))))  # the count `file` refuses on
+    changed = [p for p in (git(root, "diff", "--relative", "-z", "--no-renames", "--name-only", base_sha, "HEAD") or "").split("\0") if p]
+    dirty = gate_record.own_dirty(root, working, fid, changed)
     if dirty:
-        return {"state": "owed", "why": "no read: %d uncommitted file(s) outside the working dir; commit them first, "
-                                        "a read on this tree cannot be filed" % dirty}
+        return {"state": "owed", "why": "no read: %d uncommitted file(s) of the feature (%s); commit them first, "
+                                        "the read sees commits only" % (len(dirty), ", ".join(dirty[:5]))}
+    foreign = gate_record.own_dirty(root, working, fid, changed, foreign=True)
     docs, why = docs_read(root, fid, docs_base)
     if why:
         return {"state": "owed", "why": why}
@@ -374,12 +377,12 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, docs_base=None
         if docs_at and git(docs["path"], "merge-base", "--is-ancestor", docs_at, docs["head"]) is not None:
             docs, _ = docs_read(root, fid, docs_base, docs_at)
         chars, tokens = estimate(root, target, head, [], spec, mounts, scope, docs)
-        return {"state": "ready", "mode": "recheck", "why": "ready", "base": base_sha, "head": head, "records": records,
+        return {"state": "ready", "mode": "recheck", "why": "ready", "foreign": foreign, "base": base_sha, "head": head, "records": records,
                 "out": out, "doc": doc, "chars": chars, "tokens": tokens,
                 "read_set": read_set(root, fid, target, head, scope, docs), "docs": docs,
                 "brief": recheck_brief(fid, root, working, head, ref, target, scope, mounts, docs, rows)}
     chars, tokens = estimate(root, base_sha, head, records, spec, mounts, scope, docs)
-    return {"state": "ready", "mode": "full", "why": "ready", "base": base_sha, "head": head, "records": records, "out": out,
+    return {"state": "ready", "mode": "full", "why": "ready", "foreign": foreign, "base": base_sha, "head": head, "records": records, "out": out,
             "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head, scope, docs), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
             "docs": docs,
             "brief": brief(fid, root, working, base_sha, head, ref, records, doc, mounts, no_lane, scope, docs)}
@@ -535,6 +538,9 @@ def main(argv):
             print("review-feature: ready\nmode: %s\nout: %s" % (p["mode"], p["out"]))
             print("estimate: at least %d input tokens (%d characters read once, divided by 4)" % (p["tokens"], p["chars"]))
             print(read_set_line(p["read_set"]))
+            if p["foreign"]:
+                print("left out: %d uncommitted file(s) the feature does not name (%s)" % (
+                    len(p["foreign"]), ", ".join(p["foreign"][:5]) + (", ..." if len(p["foreign"]) > 5 else "")))
             print("--- brief\n%s--- end" % p["brief"])
             return 0
         with open(opts["reply"], encoding="utf-8", errors="replace") as fh:

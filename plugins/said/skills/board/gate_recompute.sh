@@ -24,8 +24,8 @@
 # SAID_GATE_OUT=<file>: also write the run's record there through gate_record.py -- the store identity of the
 # physical lane root, then every row above, in print order; written at exit (a halt or a kill leaves no record);
 # unset, nothing is written and stdout is unchanged. The other rows of the current store (a reviewer's
-# `skill-doctor:` rows from gate_record_row.py, `feature-review:` rows) survive a rerun at the same store and are
-# dropped at a moved one; the round and matrix lines are always kept; the gate-recompute rows are replaced whole.
+# `skill-doctor:` rows from gate_record_row.py, `feature-review:` rows) survive a rerun; at a moved store a
+# `skill-doctor:` row whose file changed is dropped; the round and matrix lines are always kept; the gate-recompute rows are replaced whole.
 # Env: SAID_ROOT (lane root), SAID_PLUGIN_ROOT (this plugin),
 #      SAID_RECOMPUTE_TIMEOUT (seconds per harness, default 120), SAID_GATE_OUT (record file, optional)
 #      Every unit run gets LANE_ROOT = the physical lane root, replacing any value the caller held.
@@ -91,7 +91,7 @@ def write_record(path):
     sys.dont_write_bytecode = True
     import gate_record
 
-    def mutate(store, kept, history):  # another store's rows are already dropped; history always kept
+    def mutate(store, kept, history):  # the rows a moved store drops are already gone; history always kept
         return rows + [l for l in kept if not l.startswith("gate-recompute: ")], history
 
     try:

@@ -37,7 +37,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <
 - `review-feature: FAIL recorded (not read again)` -> no fix is committed since the read; end with `review-feature: FAIL`.
 - `review-feature: owed (no read: <why>)` -> end with `review-feature: owed: no read: <why>`.
 - `error: <why>` (exit 2) -> end with `review-feature: error: <why>`.
-- `review-feature: ready` -> its `mode:` line reads `full` or `recheck`; report its `estimate:` and `read set:` lines to the caller, then Step 2.
+- `review-feature: ready` -> its `mode:` line reads `full` or `recheck`; report its `estimate:`, `read set:` and `left out:` lines to the caller, then Step 2. A `left out:` line names uncommitted files the feature does not name: they refuse nothing; one that is the feature's own is committed first, then Step 1 again.
 
 ## Step 2 - Spawn the reader
 

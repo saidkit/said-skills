@@ -9,19 +9,21 @@
 Line grammar, one kind per line, read by a line parser:
   store: tree <sha256> [dirty <sha256>] | store: content <sha256>   first line; the store identity
   gate-recompute: <unit> exit=<n> <PASS|EXPECTED|FAIL> [ids]   rows of the current store (gate_recompute.sh)
-  skill-doctor: <file> open-P1=<n> reviewer=<id> [base=<sha>]  rows of the current store (gate_record_row.py)
+  skill-doctor: <file> open-P1=<n> reviewer=<id> [base=<sha>] [file=<sha1>]  holds while its file has these bytes (gate_record_row.py)
   feature-review: <row>                                         the feature read's rows, kept across stores
   fr-target: <sha> <sha1> <PASS|FAIL> [<docs sha>]              the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores; on a lane whose docs root is a git repo of its own, the docs repo's HEAD at the filing (a `closes=<n>` at the end of an older line is read past)
   round: n=<k>, store=<identity>, <key>=<value>, ...            one per round, kept across stores
   matrix@<k>: <task> | covers: <c> | rules-applied: <r> | reviewer: <v>   round k's snapshot, kept across stores
 An old first line `head: <sha>` reads as `git <sha>`, a form no current store has (the record reads gate owed once),
-and is rewritten as `store:` at the next write; `head: none` matches no store. Rows of a moved store are dropped at the next write, but the feature read's; round and matrix lines never are. A line of a kind the record no longer has is read past and dropped at the next write.
+and is rewritten as `store:` at the next write; `head: none` matches no store. At a moved store the next write drops the gate-recompute rows and a skill-doctor row whose own file changed (or that names no digest); the feature read's rows, round and matrix lines stay. A line of a kind the record no longer has is read past and dropped at the next write.
 
 identity: `tree <sha256>` where the physical lane root is in git (see identity()), else `content <sha256>` over every file under
   the lane's `SAID.mounts:` (the lane root when `none` or absent), by relative path and bytes, leaving out the
   `SAID.working:` tree, the record itself, `.git` and `__pycache__`; a mount that is a file counts as that file; a
   symlink counts by its target text and is never followed. A mount that is missing, leaves the lane root or lies
   inside the working tree is a lane error.
+  The dirty part counts the feature's own files only: an uncommitted file that neither its task log names nor its spec
+  is belongs to someone else and moves nothing (own_file()); a record that is no feature's counts every file.
 feature read: its state is `owed` (no sound rows), `FAIL` (a FAIL row), else `current`; no commit, store, log, later
   task, spec or rule moves it.
 check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or its store is not the current one and a
@@ -47,6 +49,7 @@ carry: after a release commit, moves a record to the current store when the comm
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
 (`error: <why>`).
 """
+import fnmatch
 import hashlib
 import os
 import re
@@ -262,6 +265,55 @@ def git_dirty(phys, mounts, skip, own, leave=lambda rel: False):
     return sorted(set(entries))
 
 
+def own_file(root, fid, changed=()):
+    """A test on a path: True for a file of feature fid: its spec, a path in changed (its committed diff), or one its
+    task log names: by its last two parts, by its bare name, by a folder above it, or by a `{a,b}` or `*` pattern. A
+    doubtful name counts as the feature's. With no log to read every file counts."""
+    try:
+        with open(os.path.join(root, (lane_key(root, "task-log") or "").strip().strip("`'\"").replace("<id>", fid or "")),
+                  encoding="utf-8", errors="replace") as fh:
+            log = fh.read()
+    except OSError:
+        return lambda rel: True
+    spec = os.path.normpath((lane_key(root, "feature-spec") or "").strip().strip("`'\"").replace("<id>", fid))
+
+    patterns = set()
+    for tok in set(re.findall(r"[^\s`'\";()]*[{*][^\s`'\";()]*", log)):
+        todo = [tok.rstrip(",.:")]
+        while todo:  # each `{a,b}` spelled out
+            t = todo.pop()
+            m = re.search(r"\{([^{}]*)\}", t)
+            if m:
+                todo += [t[:m.start()] + x.strip() + t[m.end():] for x in m.group(1).split(",")]
+            elif "/" in t or "." in t:
+                patterns.add(t)
+
+    def test(rel):
+        parts = rel.split(os.sep)
+        named = [r"(?<![\w.-])%s(?![\w-])" % re.escape("/".join(parts[-2:])), r"(?<![\w./-])%s(?![\w-])" % re.escape(parts[-1])]
+        for i in range(1, len(parts)):  # a folder above it: `a/`, `a/b/`, and from the third level down `a/b` too
+            tail = re.escape("/".join(parts[max(0, i - 2):i]))
+            named.append(r"(?<![\w.-])%s(?:/(?![\w.{*])%s)" % (tail, r"|(?![\w./-])" if i > 2 else ""))
+        return (rel in changed or rel == spec or any(re.search(n, log) for n in named)
+                or any(fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(rel, "*/" + p.lstrip("./")) for p in patterns))
+    return test
+
+
+def own_dirty(root, workdir, fid, changed=(), foreign=False):
+    """The lane-relative uncommitted files of feature fid outside its working dir, a nested lane and a mount repo; with
+    foreign the others, which refuse nothing."""
+    phys = os.path.realpath(os.path.abspath(root))
+    mine = own_file(phys, fid, changed)
+    rels = [e.split("\0")[0] for e in git_dirty(phys, ["."], os.path.realpath(workdir), set(), lane_leave(lane_scope(phys)))]
+    return [r for r in rels if mine(r) != foreign]
+
+
+def record_feature(record):
+    """The feature id of a record named gate-<id>.md, or None."""
+    m = re.fullmatch(r"gate-(.+?)\.md", os.path.basename(record or ""))
+    return m.group(1) if m else None
+
+
 def digest(entries):
     h = hashlib.sha256()
     for e in sorted(set(entries)):
@@ -354,12 +406,13 @@ def identity(root, record=None, rev="HEAD"):
         dirty = [] if now == at_head else ["lane\0%s\n" % now]
         own_paths = mine + ["CHANGELOG.md"]  # skill text outside the mounts
         tree += tree_entries(phys, own_paths, skip, counted, leave, rev)
-        dirty += git_dirty(phys, own_paths, skip, counted, leave) if rev == "HEAD" else []
+        mine_only = own_file(phys, record_feature(record)) if record_feature(record) else lambda rel: True
+        dirty += git_dirty(phys, own_paths, skip, counted, lambda rel: leave(rel) or not mine_only(rel)) if rev == "HEAD" else []
         for m, repo in repos.items():
             if repo:
                 head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD:./"], capture_output=True, text=True)
                 tree.append("mount\0%s\0%s\n" % (m, head.stdout.strip() if head.returncode == 0 else "no-head"))
-                dirty += ["%s\0%s" % (m, e) for e in git_dirty(repo, ["."], skip, counted)] if rev == "HEAD" else []
+                dirty += ["%s\0%s" % (m, e) for e in git_dirty(repo, ["."], skip, counted, lambda rel: not mine_only(os.path.normpath(os.path.join(m, rel))))] if rev == "HEAD" else []
         return "tree %s dirty %s" % (digest(tree), digest(dirty)) if dirty else "tree " + digest(tree)
     entries = []
     for m in mounts:
@@ -751,7 +804,8 @@ def write(path, store, rows, history):
 
 
 def update(path, root, mutate, expect=None):
-    """Rewrite the record at the current store: rows of another store dropped but the feature read's, history kept,
+    """Rewrite the record at the current store: of another store's rows only the feature read's and a skill-doctor row
+    whose file is unchanged stay (sd_holds), history kept,
     mutate(store, rows, history). With `expect` (the identity the caller validated its rows at), a store that differs
     now is Moved: nothing is written."""
     store = identity(root, path)
@@ -760,11 +814,21 @@ def update(path, root, mutate, expect=None):
     prior = load(path)
     rows, history = [], []
     if prior is not None:
-        rows = prior[1] if prior[0] == store else [ln for ln in prior[1] if ln.startswith("feature-review: ")]
+        rows = prior[1] if prior[0] == store else [
+            ln for ln in prior[1] if ln.startswith("feature-review: ") or sd_holds(root, ln)]
         history = prior[2]
     rows, history = mutate(store, rows, history)
     write(path, store, rows, history)
     return store
+
+
+SD_ROW = re.compile(r"skill-doctor: (\S+) open-P1=([0-9]+) reviewer=(\S+)(?: base=([0-9a-f]{40}))?(?: file=([0-9a-f]{40}))?")
+
+
+def sd_holds(root, line):
+    """True when a skill-doctor row names the digest its file has now; a row of an older form names none."""
+    m = SD_ROW.fullmatch(line)
+    return bool(m and m.group(5)) and file_digest(os.path.join(root, m.group(1))) == m.group(5)
 
 
 def round_fields(line):
@@ -840,8 +904,8 @@ def report(root, path):
     """The Inspect report of the record at path, derived from the record and the lane's store on every call and never
     written: {record, store, lane, state, owed, sections}. state is the check line over every read; each section (the
     three reads, then the skill-doctor rows) carries a status and its rows. A read the check line names, a run that
-    left a unit out, a FAIL row, an open P1 or a moved store reads owed; no section reads current that the check line
-    does not."""
+    left a unit out, a FAIL row, an open P1 or a moved store reads owed; no read is current that the check line does not
+    name current; a skill-doctor row is judged by its own file."""
     rec = load(path)
     lane = identity(root, path)
     rep = {"record": path, "store": None, "lane": lane, "state": "gate owed", "owed": [], "sections": []}
@@ -897,13 +961,18 @@ def report(root, path):
         st = "current, verdict PASS"
     rep["sections"].append(("feature-review", st, fr))
 
-    sd = mine("skill-doctor: ")
+    held = [ln for ln in rows if ln.startswith("skill-doctor: ") and (
+        sd_holds(root, ln) if " file=" in ln else not moved)]  # a row belongs to its file, not to the store
+    fallen = [ln.split(" ")[1] for ln in rows if ln.startswith("skill-doctor: ") and ln not in held]
+    sd = [ln[len("skill-doctor: "):] for ln in held]
     open_p1 = [r.split(" ")[0] for r in sd if not re.search(r" open-P1=0( |$)", r)]  # no count reads open
-    if moved:
-        st = stale
-    elif open_p1:
+    if fallen:
+        rep["owed"].append("skill-doctor owed: changed since its review: " + ", ".join(fallen))
+    if open_p1:
         st = "owed: open P1 in %d file(s)" % len(open_p1)
         rep["owed"].append("skill-doctor owed: open P1 in " + ", ".join(open_p1))
+    elif fallen:
+        st = "owed: %d file(s) changed since the review" % len(fallen)
     else:
         st = "%d row(s), open-P1=0" % len(sd)
     rep["sections"].append(("skill-doctor", st, sd))

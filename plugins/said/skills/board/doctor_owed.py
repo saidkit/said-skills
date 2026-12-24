@@ -9,11 +9,12 @@ extension (.md, .json, .txt, .tsv, .yaml, .yml; a script owes no row), plus the 
 is covered by a `skill-doctor: <file> open-P1=0 reviewer=<id> base=<sha>` row of the record whose base is the task
 base or an ancestor of it, so the review read the whole task's change. Each owed file not covered prints
 `skill-doctor owed: <file> (<why>)`: no row, an open P1, a row with no base, or a row whose base is after the task
-base. A record whose store is not the lane's current one adds `gate owed: ...`: its rows hold at its own store
-only. A record at a dirty store (uncommitted change under the mounts) adds `gate owed: the record is at a dirty
-store ...`: the diff reads commits only, so the change is committed before its rows are written. The last line is `skill-doctor: current, <n> file(s) covered` or `skill-doctor: <k> of <n> file(s) owed`.
+base. A row belongs to its file: it holds while the file at HEAD has the bytes the row's `file=<sha1>` names, whatever
+else moved; a row that names none holds at the record's own store only. An uncommitted change of the feature's own
+files adds `gate owed: ... commit the change`: the diff reads commits only. A foreign uncommitted file adds nothing. The last line is `skill-doctor: current, <n> file(s) covered` or `skill-doctor: <k> of <n> file(s) owed`.
 Exit 0 nothing owed, 1 something owed, 2 a usage, record, lane or git error (`error: <why>`).
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -24,7 +25,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate_record  # noqa: E402  the one reader of the record and the lane block
 
 TEXT = (".md", ".json", ".txt", ".tsv", ".yaml", ".yml")  # a reference a skill reads; a script is run, not read
-ROW = re.compile(r"(\S+) open-P1=([0-9]+) reviewer=(\S+)(?: base=([0-9a-f]{40}))?")
 
 
 class Error(Exception):
@@ -68,14 +68,21 @@ def is_after(root, row_base, task_base):
     return rc != 0
 
 
+def digest_at(root, rev, path):
+    """The sha1 of a file's bytes at rev, None when it is not there."""
+    r = subprocess.run(["git", "-C", root, "show", "%s:./%s" % (rev, path)], capture_output=True)
+    return hashlib.sha1(r.stdout).hexdigest() if r.returncode == 0 else None
+
+
 def rows_by_file(rows):
-    """{file: (open_p1, reviewer, base or None)} of the record's skill-doctor rows; a malformed row is skipped."""
+    """{file: (open_p1, reviewer, base or None, file digest or None)} of the record's skill-doctor rows; a malformed row
+    is skipped."""
     out = {}
     for ln in rows:
         if ln.startswith("skill-doctor: "):
-            m = ROW.fullmatch(ln[len("skill-doctor: "):])
+            m = gate_record.SD_ROW.fullmatch(ln)
             if m:
-                out[m.group(1)] = (int(m.group(2)), m.group(3), m.group(4))
+                out[m.group(1)] = (int(m.group(2)), m.group(3), m.group(4), m.group(5))
     return out
 
 
@@ -92,6 +99,7 @@ def owed(root, record, base):
     tip, task_base = m.group(1) or resolve(root, "HEAD"), resolve(root, base)  # a tree store names no commit
     files = owed_files(root, task_base, tip)
     have = rows_by_file(rows)
+    lane = gate_record.identity(root, record)
     out = []
     for f in files:
         if f not in have:
@@ -102,16 +110,18 @@ def owed(root, record, base):
             why = "row has no base"
         elif is_after(root, have[f][2], task_base):
             why = "row base %s is after the task base %s" % (have[f][2][:12], task_base[:12])
+        elif have[f][3] is None and store != lane:
+            why = "the row is of another store and names no file digest"
+        elif have[f][3] is not None and have[f][3] != digest_at(root, tip, f):
+            why = "the file changed after its review"
         else:
             continue
         out.append("skill-doctor owed: %s (%s)" % (f, why))
     n = len(out)
-    lane = gate_record.identity(root, record)
-    if store != lane:
-        out.append("gate owed: the record is at %s, the lane at %s" % (store, lane))
-    elif m.group(2):
-        out.append("gate owed: the record is at a dirty store (%s): commit the change, then write its rows" % store)
-    held = not n and store == lane and not m.group(2)
+    dirty = " dirty " in lane or any(gate_record.file_digest(os.path.join(root, f)) != digest_at(root, tip, f) for f in files)
+    if dirty:
+        out.append("gate owed: the feature's own files have an uncommitted change: commit the change")
+    held = not n and not dirty
     out.append("skill-doctor: current, %d file(s) covered" % len(files) if held
                else "skill-doctor: %d of %d file(s) owed" % (n, len(files)))
     return out, 0 if held else max(n, 1)
