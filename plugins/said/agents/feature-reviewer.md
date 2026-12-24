@@ -12,7 +12,7 @@ description: >
   Returns one verdict; never edits, never files anything. Use when a round's
   last task is Done, spawned by /said:review-feature before
   review-qa. NOT for a task close (review-qa), a surface Checker's verdict
-  (cli-gate, web-ux) or a read of a gate record.
+  (web-ux) or a read of a gate record.
 tools: Read, Grep, Glob, Bash
 model: inherit
 said-checker: doc-editorial

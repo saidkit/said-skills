@@ -81,11 +81,12 @@ Run this ONLY when about to reason over a surface-shape rule — the shape vocab
 ## Step 2 — Decide the tasks
 
 1. **Cut.** Small tasks, each one change that lands and is checked on its own; by default one per piece of §B, plus what the spec needs before or after (a preparation, a removal).
-2. **Order.** Two tasks that edit the same file are put in order; tasks that share none can be built side by side.
-3. **Ids.** The form is `SAID.id-shape:`, the counter two digits.
+2. **The first real run.** One task, right after the first part that works by itself, runs the product on real data the way its user will and files a fix task for what breaks. A feature with nothing to run (`**Surface:** none`, a document) has none.
+3. **Order.** Two tasks that edit the same file are put in order; tasks that share none can be built side by side.
+4. **Ids.** The form is `SAID.id-shape:`, the counter two digits.
    - One lane: `<PREFIX><NN>-<NN>`, from `01`.
    - Two or more lanes: `<PREFIX><NN>-<LANE>-<NN>`, a counter from `01` for each lane, one task for each lane a piece touches. The legal lanes are the `SAID.lanes:` registry, read WHOLE by `python3 ${CLAUDE_SKILL_DIR}/../board/said_status.py --registry --root <root>` (`<root>` = the directory whose `CLAUDE.md` declares it); echo its token and count. `refused:` -> HALT with that reason and point at `/said:setup`; never read the lanes off the line, a glob or example ids. A lane the feature needs and the registry lacks -> ASK.
-4. **A surface-governed task:** run Step 0.SC once, find the task's shape in the loaded registry, read in full each rule bundle the registry routes that shape to, and cite the rule ids that apply in the task's Approach and Acceptance. A shape two rows could fit -> ASK. A task with no surface shape skips this.
+5. **A surface-governed task:** run Step 0.SC once, find the task's shape in the loaded registry, read in full each rule bundle the registry routes that shape to, and cite the rule ids that apply in the task's Approach and Acceptance. A shape two rows could fit -> ASK. A task with no surface shape skips this.
 
 ## Step 3 — Write the tasks log
 

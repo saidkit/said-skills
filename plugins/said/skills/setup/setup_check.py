@@ -92,7 +92,7 @@ def axis_value(block, key):
 
 
 def parse_reviewers(val):
-    """Parse a list value like '[cli-gate, web-ux]' into ['cli-gate','web-ux']."""
+    """Parse a list value like '[web-ux, completeness]' into ['web-ux','completeness']."""
     if not val:
         return []
     inner = val.strip().strip("[]")
@@ -594,7 +594,7 @@ def check_lane(lane_root, schema, claude_md=None):
             present = False  # an empty list is not a declared value; a surface-bearing lane with reviewers: [] is a nominal gate
         required = ax.get("required", False)
         if ax.get("required_if") == "surface != none":
-            required = (surface not in (None, "", "none"))
+            required = (surface not in (None, "", "none", *ax.get("not_required_for", [])))
         problem = check_path_list(ax["key"], val) if present and ax.get("value") == "path-list" else None
         if not problem and present and ax.get("resolve") == "lane-paths":
             problem = check_lane_paths(lane_root, ax["key"], val, keys)
@@ -668,6 +668,7 @@ def check_lane(lane_root, schema, claude_md=None):
     # Reviewer resolvability (surface-bearing lanes)
     if surface not in (None, "", "none"):
         reviewers = parse_reviewers(axis_value(keys, "SAID.reviewers"))
+        retired = {w["id"]: w["remediation"] for w in schema.get("withdrawn_reviewers", [])}
         docs_root = axis_value(keys, "SAID.docs-root") or "docs"
         idx = resolve_reviewers(lane_root, docs_root)
         if idx is None:
@@ -678,7 +679,7 @@ def check_lane(lane_root, schema, claude_md=None):
                 meta = idx.get(cid)
                 if meta is None:
                     findings.append({"item": "reviewer:%s" % cid, "verdict": "unresolvable", "severity": "BLOCKER",
-                                     "remediation": "reviewer %r resolves to no Checker; a nominal gate reports PASS while running nothing" % cid})
+                                     "remediation": retired.get(cid) or "reviewer %r resolves to no Checker; a nominal gate reports PASS while running nothing" % cid})
                 elif meta.get("said-governs") and re.search(r"surface\s*=\s*<", meta["said-governs"]):
                     findings.append({"item": "reviewer:%s" % cid, "verdict": "stale", "severity": "BLOCKER",
                                      "remediation": "reviewer %r carries an un-instantiated said-governs placeholder; set surface= to the lane medium" % cid})

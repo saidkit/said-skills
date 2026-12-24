@@ -43,7 +43,7 @@ BLOCK + redirect if:
 A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed:` line is empty; `/said:add-task` opens it and owns its grammar. Its listed set is the ids on its `tasks:` line plus every task carrying `**Fast-track:** F<NN>`.
 
 - **Scope:** the listed ids' `### Acceptance` items, as task-mode does for each id, in one run; the spec's acceptance lines stay with the feature's Inspect run (feature-mode). BLOCK when the log has no open `## Fast-track F<NN>` block (absent, or its `closed:` filled).
-- **Checker verdicts:** a run's `review-<checker-id>-<feature-id>-F<NN>.md` verdict replaces a per-task verdict for a listed task and must read `verdict: PASS`; for `doc-editorial` no run verdict exists: its item is carried to the feature-mode accept, which reads the round's `review-doc-editorial-<feature-id>.md`.
+- **Checker verdicts:** a run's `review-<checker-id>-<feature-id>-F<NN>.md` verdict replaces a per-task verdict for a listed task and must read `verdict: PASS`; for `doc-editorial` there is none: the feature read judges it.
 - **Report:** In run-mode `<id>` is `<feature-id>-F<NN>` everywhere this skill writes it: `docs/working/<feature-id>/accept-<feature-id>-F<NN>.md`. It is the run's gate report, never the feature's verdict.
 - **Verdict:** the Phase C rules. FAIL keeps the run open. MANUAL-PENDING lets the run close: its open items come up again in the feature-mode run, and the merge waits for the operator's marks (**Gate effect**).
 
@@ -97,11 +97,13 @@ Above the gate-reader threshold, steps 1 and 2 start from the gate reader's prop
 
    **Evidence-source must resolve (no self-grading; downgrade-only).** A `mechanical` or `recorded-probe` label counts ONLY if its **evidence-source resolves** to a real assertion/artifact -- a `mechanical` row's command/grep main composed from the AC item actually runs, a `recorded-probe` row's artifact actually exists under `docs/working/<feature-id>/`. If it does not resolve, the row is forced to **`manual` -> `MANUAL-PENDING`** (which holds the merge): the builder **cannot self-grade** its own work to a passing mechanical verdict. **Downgrade-only** -- a row may be reclassified toward MORE review (`mechanical` / `recorded-probe` -> `manual`), never upgraded to self-gradable without a resolving evidence-source. A row whose evidence-source DOES resolve stays as classified (**not over-blocked** -- the negative control). The `[N/A]` special case below is **exempt** from this resolution requirement -- it is operator-attributed and auto-PASS at task close, not a self-graded mechanical claim. Autonomy never lifts this: a self-grade attempt still forces `manual` and holds the merge.
 
-3. **Special cases:**
+3. **The end-to-end run (feature-mode, a feature with a screen, on trial).** One more mechanical item: run the product from start to end with the one command the lane has for it, then read that run's log for errors. A behaviour that breaks is FAIL; a lane with no such command gets the remark `end-to-end run: no command`, which refuses nothing. The trial ends, and this step goes, when ten features with a screen show no defect by it.
+
+4. **Special cases:**
    - `[N/A — <reason>]` -> classify as mechanical, auto-PASS with reason recorded verbatim. No re-litigation (task closure already approved the N/A).
    - `[x]` items -> DO NOT auto-trust the check; still classify + verify the assertion. The `[x]` is a task-claim, not the verdict.
 
-4. **Skip when empty.** No AC item (mechanical, recorded-probe or manual) and no not-read row: nothing runs; write the Phase C report with `Verdict: PASS (nothing to accept)`, its `- Tasks:` line filled as always: a task left off it is owed again at every close.
+5. **Skip when empty.** No AC item (mechanical, recorded-probe or manual) and no not-read row: nothing runs; write the Phase C report with `Verdict: PASS (nothing to accept)`, its `- Tasks:` line filled as always: a task left off it is owed again at every close.
 
 ## Phase B — Execute
 

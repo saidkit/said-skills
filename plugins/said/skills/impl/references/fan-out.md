@@ -4,7 +4,7 @@ Read from the spine (`SKILL.md` Contract rule 1) at the moment it names; every r
 
 ## Fan-out forms — `arm` and `close`
 
-Two SKILL-level forms let `said:said` fan out a feature's **write-disjoint** tasks (arms build, main decides). `said:said` spawns them via the Workflow tool, one arm per disjoint task, at most two at a time — **never from inside this skill** (a subagent has no Workflow tool). Decisions, gate verdicts, closes and the append-only log stay in main.
+Two SKILL-level forms let `said:said` fan out a feature's **write-disjoint** tasks (arms build, main decides). `said:said` spawns them via the Workflow tool, one arm per disjoint task, two at a time (three only when the directive asks to try a third) — **never from inside this skill** (a subagent has no Workflow tool). Decisions, gate verdicts, closes and the append-only log stay in main.
 
 ### `/said:impl <task-id> arm` — build under **forced autonomy**, decide nothing
 Runs Step 0 + Phase A + Phase B under **forced autonomy** — a subagent has no operator, no task-log write, no commit; a Step 0 #9 HALT (no `## Earned rules`) is returned immediately as the close block, building nothing:

@@ -294,8 +294,8 @@ def lane_reviewers(root):
 def gate_ticks(workdir, reviewers=(), fid=None):
     """Presence of the working-dir gate artifacts. The review gate ticks from a `review-ux*` report or
     when EVERY Checker the lane declares in `SAID.reviewers:` has a verdict file
-    `review-<checker-id>-<feature-id>*.md` (the feature id after the Checker id, so `cli` never ticks
-    from a `cli-gate` file); one declared Checker's file alone does not tick."""
+    `review-<checker-id>-<feature-id>*.md` (the feature id after the Checker id, so `web` never ticks
+    from a `web-ux` file); one declared Checker's file alone does not tick."""
     def has(pat):  # a run's `-F<NN>` report never ticks a feature-level gate
         return any(not RUN_REPORT_RE.search(p) for p in glob.glob(os.path.join(workdir, pat)))
     ux = has("review-ux*.md") or bool(fid) and bool(reviewers) and all(
@@ -1348,6 +1348,8 @@ def reviewer_gate(workdir, surface, reviewers, checker_index, head_sha, root="."
     reviewers = [r.strip() for r in reviewers if r and r.strip()]
     if surface in ("", "none"):
         return True, [("surface", True, "none — declared skip")]
+    if not reviewers and surface == "cli":  # a command surface is checked by the lane's own tests, in review-qa
+        return True, [("reviewers", True, "none -- a cli surface is checked by the lane's own tests")]
     if not reviewers:
         return False, [("reviewers", False,
                         "surface-bearing (%s) but no reviewers declared — declare reviewers:, or surface: none" % surface)]

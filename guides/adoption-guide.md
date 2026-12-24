@@ -118,12 +118,12 @@ Common pairings:
 | `SAID.surface:` | `SAID.reviewers:`        | Checker form + what it does |
 | --------------- | ------------------------ | --------------------------- |
 | `web`           | `[web-ux, completeness]` | `web-ux` (agent-form, shipped): Playwright visual/interaction parity vs `feature-ux-checklist.md`. `completeness` (recipe-form -- YOU declare it, see below): the `uxtoc` outline is fully built, per the grammar. |
-| `cli`           | `[cli-gate]`             | `cli-gate` (agent-form, shipped): structural + eval gate over the shipped command surface. |
+| `cli`           | `[]`                     | none needed: `/said:review-qa` runs the lane's `SAID.commands:` line and its tests. |
 | `doc`           | `[doc-editorial]`        | `doc-editorial` (agent-form, shipped): editorial review over the shippable artifacts (also loads `docs/qa/feature-qa-checklist.md`). |
 | `api` / `mcp`   | `[<your-checker>]`       | **No Checker ships for these yet** -- author one. Prefer a **recipe-form** block in your registry (schema/contract checks; additive to the shipped Checkers). An agent-form Checker is possible but needs `SAID.checkers-dir:` (mind its replacement caveat in the Step-3 legend). |
 | `none`          | `[]`                     | no surface reviewer runs (a non-surface lane). |
 
-Only `web-ux`, `cli-gate`, and `doc-editorial` ship as agent-form Checkers you name directly. `completeness` is **recipe-form** -- it does not exist until you declare it in `docs/ux/feature-ux-rules.md` as a Checker block:
+Only `web-ux` and `doc-editorial` ship as agent-form Checkers you name directly. `completeness` is **recipe-form** -- it does not exist until you declare it in `docs/ux/feature-ux-rules.md` as a Checker block:
 
 ```markdown
 said-checker:   completeness
@@ -138,7 +138,7 @@ Adapt that block into your `docs/ux/feature-ux-rules.md`, instantiating `said-go
 Prerequisites by Checker:
 - **`web-ux`** needs a running dev server URL the task ships to, a **seeded reference fixture** (visual-parity walks fail against an empty/404 backend -- provision seed data first), and a way to mint a dev auth token if the app is gated (document the recipe in your `## Lane` block).
 - **`completeness`** needs the Checker block above + `docs/ux/feature-ux-grammar.md` (the per-surface section) + a `uxtoc` `toc.md`; it re-derives the designed element set from the outline + grammar and checks it against the built surface. `/said:review-qa` runs it as one row of your `docs/qa/feature-qa-checklist.md` (below). On a surface-bearing lane an absent grammar HALTs -- surface-gated, never version-gated.
-- **`cli-gate` / `doc-editorial` / your api Checker** need whatever their `verify:` / `said-recompute:` actions call for (a built binary, the shippable docs, a reachable endpoint + schema).
+- **`doc-editorial` / your api Checker** need whatever their `verify:` / `said-recompute:` actions call for (the shippable docs, a reachable endpoint + schema).
 
 The `completeness` row. The plugin ships no recompute for it: `<your recompute>` is your lane's own script, the one your Checker block names. Its class is `mechanical`, and it applies to every feature that bears a surface; a feature with `**Surface:** none` passes it:
 
@@ -146,7 +146,7 @@ The `completeness` row. The plugin ships no recompute for it: `<your recompute>`
 | **<row id>** | every feature that bears a surface | Every element the design names is built or has a recorded drop. | mechanical | `if grep -q '^[*][*]Surface:[*][*][^a-z]*none' docs/features/<feature-id>.md; then echo PASS no surface; else SAID_ROOT=. SAID_WORKDIR=docs/working/<feature-id> SAID_GRAMMAR=docs/ux/feature-ux-grammar.md SAID_SURFACE=<your surface> SAID_PLUGIN_ROOT=<said-plugin> <your recompute>; fi` |
 ```
 
-A surface-bearing lane does not skip its gate: if it declares a surface, its reviewers run -- so every reviewer named must resolve to a real Checker.
+A surface-bearing lane other than `cli` does not skip its gate: if it declares a surface, its reviewers run -- so every reviewer named must resolve to a real Checker.
 
 ## Step 5 -- Smoke-test
 

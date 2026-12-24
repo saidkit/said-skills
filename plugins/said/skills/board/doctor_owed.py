@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""The skill-doctor rows a task owes, derived from its diff, never from a hand list.
+"""The skill-doctor rows a feature owes, derived from its diff, never from a hand list.
 
-  doctor_owed.py --root <lane-root> --record <record> --base <task base>
+  doctor_owed.py --root <lane-root> --record <record> --base <base>
 
-The owed files are the files the diff `<task base>..<the record's store>` adds or changes (a deleted file owes
+The owed files are the files the diff `<base>..<the record's store>` adds or changes (a deleted file owes
 nothing) that are skill text: under the lane's `SAID.mounts:` (the lane root when `none` or absent) with a text
 extension (.md, .json, .txt, .tsv, .yaml, .yml; a script owes no row), plus the lane root's `CHANGELOG.md`. A file
-is covered by a `skill-doctor: <file> open-P1=0 reviewer=<id> base=<sha>` row of the record whose base is the task
-base or an ancestor of it, so the review read the whole task's change. Each owed file not covered prints
-`skill-doctor owed: <file> (<why>)`: no row, an open P1, a row with no base, or a row whose base is after the task
-base. A row belongs to its file: it holds while the file at HEAD has the bytes the row's `file=<sha1>` names, whatever
+is covered by a `skill-doctor: <file> open-P1=0 reviewer=<id> base=<sha>` row of the record whose base is that
+base or an ancestor of it, so the review read the whole change. No record yet: every owed file reads `no row`. Each owed file not covered prints
+`skill-doctor owed: <file> (<why>)`: no row, an open P1, a row with no base, or a row whose base is after
+it. A row belongs to its file: it holds while the file at HEAD has the bytes the row's `file=<sha1>` names, whatever
 else moved; a row that names none holds at the record's own store only. An uncommitted change of the feature's own
 files adds `gate owed: ... commit the change`: the diff reads commits only. A foreign uncommitted file adds nothing. The last line is `skill-doctor: current, <n> file(s) covered` or `skill-doctor: <k> of <n> file(s) owed`.
 Exit 0 nothing owed, 1 something owed, 2 a usage, record, lane or git error (`error: <why>`).
@@ -90,8 +90,8 @@ def owed(root, record, base):
     """(lines, owed count): the owed lines, the gate-owed line and the last line."""
     root = os.path.realpath(os.path.abspath(root))
     rec = gate_record.load(record)
-    if rec is None:
-        return ["gate owed: no record", "skill-doctor: owed, no record"], 1
+    if rec is None:  # the first read of a feature comes before any gate run
+        rec = (gate_record.identity(root, record), [], [])
     store, rows, _ = rec
     m = re.fullmatch(r"(?:git ([0-9a-f]{40})|tree [0-9a-f]{64})( dirty [0-9a-f]{64})?", store or "")
     if not m:

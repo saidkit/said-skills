@@ -11,6 +11,7 @@ Scope: every Done task of the feature's task log (`SAID.task-log:`), or the `--t
   - a command with a `<task-id>` or `<task-base>` slot: run once per task in scope; `<task-base>` is --base when
     one --task is given, else the parent of the first commit whose subject names the task;
   - any other: run once. Slots `<feature-id>`, `<tasks-log>`, `<said-plugin>` (this plugin's root) always fill;
+    `<feature-base>` fills from --base when no --task is given (a row due once a feature);
     `<base>` and `<head>` fill from --base and --head (--head defaults to HEAD when --base is given).
 A row with no id, or fewer cells than its header, is ERROR (`no id`, `short row`); an escaped pipe stays a pipe inside its
 cell. A command with a slot left unfilled is NOT RUN, naming the slot. A run command is run from the lane root by the
@@ -153,6 +154,8 @@ def main(argv):
     fixed = {"<feature-id>": fid, "<tasks-log>": log, "<said-plugin>": PLUGIN}
     if base:
         fixed.update({"<base>": base, "<head>": opts.get("head", "HEAD")})
+        if not want:
+            fixed["<feature-base>"] = base
     for rid, cmd, bad in table:
         if bad:
             out.append((rid, rid, "ERROR", bad))
@@ -180,7 +183,7 @@ def main(argv):
                     slots["<task-base>"] = tb
             c = SLOT.sub(lambda m: slots.get(m.group(0), m.group(0)), cmd)
             check = "%s %s" % (rid, tid) if tid else rid
-            left = [s for s in SLOT.findall(c) if s in ("<feature-id>", "<task-id>", "<task-base>", "<tasks-log>", "<base>", "<head>", "<said-plugin>")]
+            left = [s for s in SLOT.findall(c) if s in ("<feature-id>", "<task-id>", "<task-base>", "<tasks-log>", "<base>", "<feature-base>", "<head>", "<said-plugin>")]
             if left:
                 out.append((rid, check, "NOT RUN", "slot %s not given" % ", ".join(sorted(set(left)))))
                 continue
