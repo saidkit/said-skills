@@ -63,7 +63,7 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
    - **Primary** — the `## Lane` `SAID.commands:` key (in `CLAUDE.md`): the umbrella target (`pre-commit`, `qa`, `check`, `all`).
    - **Secondary** — if `Makefile` present: prefer `make pre-commit`; fall back to `make qa` / `check` / `all`.
    - **Tertiary** — if `package.json` present (JS/TS only): scripts named `pre-commit` / `qa` / `check` / `validate`; invoke via `npm run` or `bun run` per lockfile.
-   - **Quaternary** — operator-prompt: "What's this project's full quality-gate command + per-step typecheck / test / lint commands?" Cache for session.
+   - **Quaternary** — operator-prompt, when no record answers (`/said:precedent`, **Before an operator question**): "What's this project's full quality-gate command + per-step typecheck / test / lint commands?" Cache for session.
    - **Doc terminal — `SAID.surface: doc`.** The `SAID.commands:` value is a plugin-provided verb, not a shell command: `doc-gate` expands, run from the lane root as ONE Bash line, to `set -o pipefail; python3 <skill-dir>/doc-gate.py --repo-root . --tasks '<SAID.task-log glob for this feature>' --artifacts <each path of SAID.mounts: as its own argument, brackets and commas dropped> --banned <docs-root>/qa/banned-lexicon.txt <the lane's arguments after the verb> 2>&1 | tee <SAID.working:>/doc-gate-<id>.log` (`<id>` = this invocation's task or feature id; `<skill-dir>` = this skill's own installed dir, as `status` runs `said_status.py`). The arguments after the verb (`--soft <rule>` / `--off <rule>`) are the lane's whole bar. Exit 2 (a root matched nothing, an unknown rule, every rule off) is a **HALT** — a config error, never a verdict. If `SAID.mounts:` is `none`, the lane ships nothing: do not run the gate, record `nothing to gate`. The Secondary/Tertiary/Quaternary steps never apply to a `doc` lane.
 
    Cache placeholder bindings for Phase B:
@@ -138,8 +138,6 @@ Finalize `<SAID.working:>/review-qa-<id>.md`:
 ## Anti-patterns
 
 - **NEVER hardcode language-specific commands in this SKILL.md.** No literal `bunx tsc`, `go test`, `cargo run`, `npm run` actions inside skill steps. Always resolve via Step 0 #3. (Examples in the resolution chain are illustrative for the resolver, not action prescriptions.)
-- **Don't re-implement what `/said:accept` does.** Strict scope separation: hygiene (this skill) vs behavioral contract (sibling). Don't read `### Acceptance` sections; don't classify AC items.
 - **Don't run every unit at a task or run close on a lane whose selector names the units.** A close runs what the selector selects; every unit runs once, at the feature-mode run of acceptance, or at the close of a run opened after the feature's `## Debrief close`. The record (`<SAID.working:>/gate-<id>.md`) is the one place the full set runs: `debrief` reads it and reruns nothing.
 - **Don't grow `docs/qa/feature-qa-checklist.md` from the skill side.** Project owns its rule corpus; skill reads. Operator adds entries as patterns earn their place per the earn-its-place-ADR. Skill stays rule-agnostic.
-- **Don't run UX rules.** This skill reads `docs/qa/feature-qa-checklist.md` only.
 - **Don't extract task-IDs from prose.** Require explicit input.

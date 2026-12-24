@@ -92,10 +92,25 @@ Append after a `---` separator:
 
 - **Covers:** the line right after the status: the requirements it builds, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. In an older spec with no `R<n>` ids, cover the requirement by `<spec file>#<heading-id>`. No requirement built -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
 - **Fast-track:** when the feature has an open run (a block with an empty `closed:`), the new task joins it with this field.
-- **Blocked-on question:** a field, never a `###` section; the id is the scope's §D id, else `Q-<n>`, explicit and never inferred from prose; the question's own text goes into `### Why` and into the report, with its options one line each, `- <id>-A: <option>`, one marked `(recommended)`. The task is held until one line in the log's `## Lifted holds` section lifts it: `- <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]`, words from outside the agent in that session.
+- **Blocked-on question:** only when no record answers it (`/said:precedent`, **Before an operator question**); a field, never a `###` section; the id is the scope's §D id, else `Q-<n>`, explicit and never inferred from prose; the question's own text goes into `### Why` and the report, with its options one line each, `- <id>-A: <option>`, one marked `(recommended)`. The task is held until one line in the log's `## Lifted holds` section lifts it: `- <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]`, words from outside the agent in that session.
 - **Decisions:** the operator's decisions, a boundary that must not be crossed, what is left out, a source outside the repo the builder must read. A way of building goes here only when the operator decided it; a code sample only when the sample is itself the decision.
+- **First real run:** a task that changes something that can run gets the line `- First real run: owed` in `### Decisions` (`/said:impl` Phase B makes the run), unless an earlier task of the same open run carries it.
 - **Surfaces:** the Acceptance has one line for every surface the task changes (a screen, a command, an endpoint, a file format, a document), the surfaces that show the same value today included: look for them in the code before you write. The lines of the covered requirement are not repeated: `accept` reads them with these; they say it all -> `- [ ] R2 as the spec states it.`
 - **Acceptance** also carries what applies of: the rule ids the shape must satisfy; for a changed wire method, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. No general "gates green" line.
+
+## A task that fixes a gate FAIL
+
+One task a cause. Its `### Why` carries the line `Gate FAIL: <gate> <row>`, in the same words each time: the gate (`review-feature`, `review-qa`, `review-ux`, `accept`, `debrief`), then the id of what failed: the feature-read row, the acceptance line (`R2.1`, `<task-id>.2`), the halt; a rule or a checklist row, which can fail in many places, with its place (`UX-04 /app/users`, `R-QA-02 src/api.ts`); for a red command the test, file or lint rule with its file it names, and the command itself only when it names none. Never a reading of why it failed. Count the line before the append:
+
+```
+awk '{sub(/[ \t]+$/,"")} /^## /{t=$2;c=0} /^## Debrief close/{split("",n)} /^\*\*Status:\*\* Canceled/{c=1} /^Gate FAIL: /&&!c{print ++n[$0],t,$0}' <tasks log>
+```
+
+It prints every FAIL with its task and its running count since the debrief close above it, a Canceled task aside: go by the last line of that cause below the last close.
+
+- **Not there:** a plain fix task.
+- **There once (the second FAIL):** the check or the fix is redesigned, never repeated. `### Decisions` says what was tried and which of the two is rebuilt: a check that accepts only the known-good forms, with a test over generated variants, or a fix that goes another way.
+- **There twice or more (the third FAIL):** the task is written held on a `**Blocked-on question:**`, whose text names the three attempts (the first build and both fixes: the task, what it tried, what failed) and the options, such as another way, a change of the requirement or rule that fails, or taking that part out with its requirement; never a FAIL left standing, which every later gate would find again. No record answers it; other ready work goes on.
 
 ## Fast-track runs
 

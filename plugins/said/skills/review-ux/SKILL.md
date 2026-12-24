@@ -30,7 +30,7 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
 3. **Web arm: once per screen shape the listed tasks touch.** Gather Step 1's inputs per shape across the listed tasks (one entity and feature-url per shape, the task ids that touch it), pre-stage once (Step 1.5), and spawn the agent once per shape (Step 2).
 4. **The verdict.** One verdict per web-ux Checker, `docs/working/<feature-id>/review-<checker-id>-<feature-id>-F<NN>.md`; `verdict:` reads PASS only when every shape passes, and a missing file is a FAIL of this gate. The verdict is the run's, never a task's or the feature's; while it is the newest at HEAD, the reviewer gate reads it for that Checker, as intended.
    - **Written by main,** after every shape's report is in: first the reports verbatim to `capture-web-ux-<feature-id>-F<NN>.md` in the same folder, then the verdict with a five-key header, each key on its own line between `---` lines: `checker-id: web-ux`, `target-sha: <HEAD at the run>`, `capture-evidence-ref: capture-web-ux-<feature-id>-F<NN>.md`, `verdict: PASS|FAIL`, `timestamp: <UTC ISO>`, then a body summarizing each shape.
-   - **Each shape's report maps:** READY-TO-CLOSE -> `verdict: PASS`, BLOCKED-ON-FIXES -> `verdict: FAIL`; NEEDS-OPERATOR-ANSWER writes no verdict and holds the run's close as an operator question; after the operator answers, re-run the run scope.
+   - **Each shape's report maps:** READY-TO-CLOSE -> `verdict: PASS`, BLOCKED-ON-FIXES -> `verdict: FAIL`; NEEDS-OPERATOR-ANSWER writes no verdict and, when no record answers it (`/said:precedent`, **Before an operator question**), holds the run's close as an operator question; after the operator answers, re-run the run scope.
 
 ## Step 1: Gather inputs
 
@@ -47,7 +47,7 @@ Before spawning the agent, collect — by reading sources, NOT by asking the use
    - dashboard / cards -> `/app/reference/dashboard`
   If the task spec names a different reference, use that instead.
 
-If any input cannot be resolved without guessing, ask the user **one focused question per missing input** (not five at once). Wait for the answer before spawning the agent.
+If any input cannot be resolved without guessing and no record gives it, ask the user **one focused question per missing input** (not five at once). Wait for the answer before spawning the agent.
 
 ## Step 1.5: Pre-stage artifacts (the speedup)
 
@@ -139,13 +139,3 @@ Output the agent's structured report verbatim, followed by:
 ## Step 4: Do NOT auto-fix
 
 The skill stops at the report. If the user wants the FAILs fixed, they re-run feature-dev or invoke a normal edit pass. The QA agent and this skill are deliberately read-only — the bug pattern this guards against is "implementation agent declares done, QA agent rubber-stamps, regression ships." Separating verification from implementation keeps the gate honest.
-
-## Anti-patterns
-
-- **Skipping pre-stage (Step 1.5).** This is the speedup. Spawning the agent without pre-staged artifacts forces it to mint its own JWT, re-run quality gates, and grep the task log itself — easily adds 4-5 minutes of wall-clock per run.
-- **Pre-staging sequentially.** The three sub-steps in 1.5 are independent — run them in one assistant message with three parallel Bash tool calls. Sequential pre-stage defeats the purpose.
-- **Trusting `/tmp/qa-*` from a previous run blindly.** JWTs expire (8h TTL); quality gates go stale on every commit. Always re-run quality gates as part of pre-stage — they're fast in parallel.
-- Inferring screen-shape from filename guesses without consulting the task's spec entry.
-- Spawning the agent before the dev server is up — wire probes will BLOCK and the report will be uninformative.
-- Editing the checklist file itself during a QA run — the checklist is versioned; updates go through a normal commit, not a QA pass.
-- Asking the user the full five-input questionnaire when most inputs are resolvable from the task log and `git log`.

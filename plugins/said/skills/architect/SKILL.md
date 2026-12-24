@@ -81,7 +81,7 @@ Run this ONLY when about to reason over a surface-shape rule — the shape vocab
 ## Step 2 — Decide the tasks
 
 1. **Cut.** Small tasks, each one change that lands and is checked on its own; by default one per piece of §B, plus what the spec needs before or after (a preparation, a removal).
-2. **The first real run.** One task, right after the first part that works by itself, runs the product on real data the way its user will and files a fix task for what breaks. A feature with nothing to run (`**Surface:** none`, a document) has none.
+2. **The first real run.** One task, right after the first part that works by itself, runs the product on real data the way its user will and files a fix task for what breaks; its `### Decisions` says `- First real run: owed` (`/said:impl` Phase B makes the run). A feature with nothing to run (`**Surface:** none`, a document) has none.
 3. **Order.** A task that needs what another builds stands after it; two that change the same surface stand one after the other.
 4. **Ids.** The form is `SAID.id-shape:`, the counter two digits.
    - One lane: `<PREFIX><NN>-<NN>`, from `01`.

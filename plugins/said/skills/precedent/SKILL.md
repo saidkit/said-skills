@@ -34,6 +34,14 @@ List what was found per source, with citations. Then:
 - If precedent EXISTS -> default to it; cite the source; surface conflicts between precedent and the current proposal (especially agent-produced ones) as the FIRST thing in your output.
 - If precedent DOES NOT exist -> name the gap explicitly; propose a default grounded in adjacent precedents (similar features, related ADRs) AND surface the gap as something the project may want to codify (e.g., as a new ADR or memory entry).
 
+## Before an operator question
+
+A skill or a gate that is about to hold on a question, or to ask one, runs this search first, once for each question, never once a phase:
+
+- **A record decides this very question** (a decision with the operator's words, a decision record, an earned rule; never an agent's own proposal or default): the caller applies it, writes no hold, goes on, and reports `<question> -> <answer> (<path>:<line>)`.
+- **No record does,** or two records disagree: the question is asked or held as usual, the records that come near named in it, its text ending `No record answers it (<date>).` A question that carries this sentence is not searched for again.
+- **His whatever a record says, so never searched for:** a manual mark, a sign-off or an `[N/A]`; his yes to a guarded text; a push, a merge, a release, a deploy, a send, a deletion, a spend; the skip of a mandatory stage; a cause that failed a gate three times. A hold already written is lifted by his words only: a record found later is shown to him with the question.
+
 ## Retrieval status — the loop-ready stop signal
 
 Close every run with an explicit status block, so a driver (or a future `--exhaustive` sweep) can decide whether another pass is worth it:

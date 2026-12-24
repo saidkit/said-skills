@@ -55,8 +55,6 @@ Hard exit. The skill stops at the report + suggestion. NEVER auto-invoke `/said:
 
 ## Anti-patterns
 
-- **Don't edit code.** Read-only by design. If the agent's report includes edits, reject and re-prompt — investigation only.
-- **Don't auto-invoke downstream skills.** `/said:add-task` and `/said:impl` are operator-triggered. The skill stops at "here's what I found."
 - **Don't fan-out to multiple agents.** Single comprehensive trace is the calibration. If surface is too wide for one trace, ask the operator to narrow scope.
 - **Don't paraphrase the operator's description.** Pass it verbatim to the agent. Paraphrase loses precision (file paths, version numbers, error messages).
 - **Don't run on a description that's actually a feature spec.** If the operator's input describes a NEW feature (not a bug or behavior to trace), redirect to `/said:scope-grill` for thin-idea ideation or `/said:scope-refine` for substantive handoffs.

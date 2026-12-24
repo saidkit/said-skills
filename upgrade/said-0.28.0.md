@@ -84,7 +84,7 @@ lines with it; any other use is a leftover.
 - `skills/flow/SKILL.md`: 9
 - `skills/impl/SKILL.md`: 2
 - `skills/review-qa/SKILL.md`: 1
-- `skills/said/SKILL.md`: 7
+- `skills/said/SKILL.md`: 6
 - `skills/scope-grill/SKILL.md`: 11
 - `skills/scope-refine/SKILL.md`: 3
 - `skills/setup/references/lane-schema.json`: 1

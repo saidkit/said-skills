@@ -71,7 +71,7 @@ The last line of every run is one of:
 - `review-feature: FAIL` or `review-feature: FAIL, not-read=<N>`: Inspect does not start; the caller sends each build FAIL row of the gate record to `/said:add-task <id>`, and after the fixes are committed this skill runs again as a recheck.
 - `review-feature: owed: <why>` or `review-feature: error: <why>`: the caller stops.
 
-**A second FAIL on the same class of defect** ends form-by-form fixing: the task that fixes it redesigns the check to accept only the known-good forms and refuse the rest, with a test over generated variants, before the next recheck.
+**A second FAIL of a row, or of its class of defect,** is redesigned and a third goes to the operator, by `/said:add-task`, **A task that fixes a gate FAIL**; a new row of a class that failed before is counted under the first row's id.
 
 ## Anti-patterns
 
