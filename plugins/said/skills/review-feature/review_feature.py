@@ -12,6 +12,7 @@ prepare reads the state of the feature read on the record (gate_record.fr_state)
   review-feature: owed (no read: <why>)    the read is owed and cannot run (no --base, no HEAD, no capture file,
                                            the capture reference names the gate record, or the filed verdict file
                                            is not the one the record binds)
+  review-feature: not read (<why>)         the lane is outside git: no diff to read; a remark, nothing is owed
   review-feature: ready                    then `mode: full` or `mode: recheck`, `out: <verdict file>`,
                                            `estimate: ...`, the read set line and the brief between the lines
                                            `--- brief` and `--- end`
@@ -321,7 +322,7 @@ def open_rows(text):
 
 
 def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, docs_base=None):
-    """{state: current | FAIL | owed | ready, why, ...}; on ready also base, head, records, out, doc, brief, chars,
+    """{state: current | FAIL | owed | no-diff | ready, why, ...}; on ready also base, head, records, out, doc, brief, chars,
     tokens. An Error when the lane's keys, the spec or the task log are missing."""
     working = lane_path(root, "working", fid)
     record = os.path.join(working, "gate-%s.md" % fid)
@@ -339,6 +340,8 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, docs_base=None
             if why:
                 return {"state": "owed", "why": why}
             rows = open_rows(text)
+    if gate_record.no_read(root, held):
+        return {"state": "no-diff", "why": gate_record.NO_DIFF}
     if not base:
         return {"state": "owed", "why": "no read: --base <rev> names the feature's base commit"}
     head = (git(root, "rev-parse", "HEAD") or "").strip()
@@ -533,8 +536,8 @@ def main(argv):
             p = prepare(fid, root, opts.get("base"), opts.get("capture-ref"), spec_ledgers, mount_bases(opts["mount-base"]),
                         opts.get("docs-base"))
             if p["state"] != "ready":
-                print("review-feature: %s" % {"current": "current", "FAIL": "FAIL recorded (not read again)"}.get(
-                    p["state"], "owed (%s)" % p["why"]))
+                print("review-feature: %s" % {"current": "current", "FAIL": "FAIL recorded (not read again)",
+                                              "no-diff": "not read (%s)" % p["why"]}.get(p["state"], "owed (%s)" % p["why"]))
                 if p["state"] == "FAIL":
                     print("why: the recorded verdict is FAIL and nothing is committed since the read; send its FAIL rows "
                           "to /said:add-task %s, and the fix commits then give a recheck" % fid)

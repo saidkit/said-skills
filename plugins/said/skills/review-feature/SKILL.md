@@ -42,6 +42,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <
 - `review-feature: current` -> end with `review-feature: current`.
 - `review-feature: FAIL recorded (not read again)` -> no fix is committed since the read; end with `review-feature: FAIL`.
 - `review-feature: owed (no read: <why>)` -> end with `review-feature: owed: no read: <why>`.
+- `review-feature: not read (<why>)` -> the lane is outside git: there is no diff, so no reader is started; end with `review-feature: not read: <why>`.
 - `error: <why>` (exit 2) -> end with `review-feature: error: <why>`.
 - `review-feature: ready` -> its `mode:` line reads `full` or `recheck`; report its `estimate:`, `read set:` and `left out:` lines to the caller, then Step 2. A `left out:` line names uncommitted files the feature does not name: they refuse nothing; one that is the feature's own is committed first, then Step 1 again.
 
@@ -61,13 +62,12 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lan
 - **Exit 1:** nothing written; the writer printed its `feature review owed: <why>` line, or the reply had no verdict line; re-spawn the reviewer once with the same brief plus one last line, `Your last reply was refused by the row writer: <that line>. Keep the Output rules exactly.`, then this step; a second exit 1 ends with `review-feature: owed: <that line>`.
 - **Exit 2:** an `error:` line; end with `review-feature: error: <that line>`.
 
-A lane outside git has no HEAD to brief, so the read reads owed there (a known limit).
-
 ## Outcome
 
 The last line of every run is one of:
 
 - `review-feature: current` or `review-feature: PASS, not-read=<N>`: the caller goes on to `/said:review-qa <id>` and reports `not-read=<N>`.
+- `review-feature: not read: <why>`: a remark, nothing is owed; the caller repeats it to the operator and goes on to `/said:review-qa <id>`.
 - `review-feature: FAIL` or `review-feature: FAIL, not-read=<N>`: Inspect does not start; the caller sends each build FAIL row of the gate record to `/said:add-task <id>`, and after the fixes are committed this skill runs again as a recheck.
 - `review-feature: owed: <why>` or `review-feature: error: <why>`: the caller stops.
 

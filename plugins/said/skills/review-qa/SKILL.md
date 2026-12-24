@@ -76,6 +76,8 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
 
 > **Stance: run the script once; record its rows. No STOP.**
 
+First, before any check, take the lane's store: `python3 <skill-dir>/../board/gate_record.py store --root <lane-root> --record <SAID.working:>/gate-<feature-id>.md` prints one `store: ...` line, on every lane. The report keeps it word for word; `/said:debrief` compares it with the code as it then stands.
+
 Run `python3 <skill-dir>/qa_checks.py <feature-id> --root <lane-root>`: task-mode adds `--task <task-id>` and `--base <the task's base commit>`; run-mode adds one `--task` per listed id; feature-mode adds `--base <rev>`, the base its `/said:review-feature` ran with, which fills `<feature-base>`: a row that names it is due once a feature, and is `N/A` at a task or a run of an open feature. On a run opened after the feature's `## Debrief close` the session runs such a row itself with the block's `opened:` sha. Exit 2 is a HALT naming its `error:` line. A row with a command runs once, or once per task in scope when the command names `<task-id>` or `<task-base>`; a row whose command is `-` is a judgment: the script leaves it out on a lane that declares no `SAID.reviewers:`, else prints it `READ IN SESSION`. `BY RECOMPUTE` is discharged by Phase B #1; `READ IN SESSION`, `NOT RUN` and `ERROR` rows go to Phase B #3. Write the script's table into `<SAID.working:>/review-qa-<id>.md` under `## Checks — <id> (YYYY-MM-DD)`: its counts and the rows that are not `PASS`; the whole table is printed in the session.
 
 ## Phase B — Execute
@@ -123,6 +125,7 @@ Finalize `<SAID.working:>/review-qa-<id>.md`:
 ```
 ## Review-QA verdict — <id> (YYYY-MM-DD)
 
+- Store: <the `store:` line's value, taken before the first check>
 - Quality gates: PASS | FAIL (1/1), <old red units> old red
 - Checks: <pass>/<total> PASS, <fail> FAIL, <n/a> N/A
 - Remarks: <n>, <where: what> | none

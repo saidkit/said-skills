@@ -35,9 +35,10 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Added:** the close line counts what three checks on trial caught: `caught: inventory <n>, leak scan <n>, matrix <n>`.
 - **Changed:** a Canceled task of a fast-track run is set aside at its close; a late task sends a feature back to `/said:accept` for that task alone.
 - **Changed:** gate reports keep the verdict, the counts and the rows that did not pass; the full table is printed in the session.
-- **Changed:** `/said:review-feature` refuses a reply only when something in it was not read or could be lost. A wrong citation is named in its row (a FAIL stays FAIL, any other row becomes `NOT-READ`), and the script settles the verdict word, the checker id, column names and separators itself, so the reader is not started a second time for them.
-- **Changed:** `/said:debrief` reads the gate record once, for the tests and the feature read together; the record's round and matrix hold no close. A `review-qa` report older than the code still does.
-- **Changed:** a release commit (only the package's own version and CHANGELOG headings, not a dependency's version) leaves the gate record current by itself. `gate_record.py carry` is removed.
+- **Changed:** `/said:review-feature` refuses a reply only when something in it was not read or could be lost. A wrong citation is named in its row (a FAIL stays FAIL, a REMARK stays REMARK, any other row becomes `NOT-READ`), and the script settles the verdict word, the checker id, separators and known column names itself, so the reader is not started a second time for them.
+- **Changed:** `/said:debrief` reads the gate record once, for the tests and the feature read together; the record's round and matrix hold no close. A `review-qa` report that ran on other code does: the report keeps the store it ran on, and `gate_record.py stands` compares it with the code as it stands.
+- **Changed:** a release commit (only the package's own version, in its manifest and its npm, Cargo or uv lock file, and CHANGELOG headings, not a dependency's version) leaves the gate record current by itself; a moved file does not. `gate_record.py carry` is removed.
+- **Changed:** on a lane outside git the feature read cannot be made. `/said:review-feature` says so in a remark and the close goes on; it was owed for ever before.
 - **Changed:** an open task stops `/said:review-qa <feature-id>` and `/said:accept <feature-id>` with its id and `/said:impl`; the question whether it is in scope is gone.
 - **Changed:** a bad header of the lane's rules file or QA checklist is a remark, not a stop; the file is read whole either way. A covers read or a round that cannot be written is a remark too.
 

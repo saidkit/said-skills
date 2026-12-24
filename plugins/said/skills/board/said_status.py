@@ -1862,7 +1862,16 @@ class _FrStop(Exception):
     pass
 
 
-FR_VERDICT_WORD = re.compile(r"\b(?:PASS|FAIL|REMARK|NOT-READ)\b|N/A", re.I)
+FR_COLUMN_WORDS = frozenset("""id requirement requirements need decision decisions choice where built build rule evidence item
+capture defect path line file location source attack or checklist row finding fix shape what description""".split())
+
+
+def _fr_column_line(cells):
+    """True when the cells can only be column names: the last is a name of the verdict column and every word of the others
+    is a known column word. Any other first line may be a finding, so it is refused and never dropped."""
+    names = [re.findall(r"[^\s*`_:/]+", c.lower()) for c in cells]
+    return (len(names) > 1 and names[-1] in (["verdict"], ["status"], ["result"])
+            and all(n and set(n) <= FR_COLUMN_WORDS for n in names[:-1]))
 
 
 def _fr_scan(text, head_sha, workdir, verdict_path="", doc=False, record_path=""):
@@ -1951,7 +1960,7 @@ def _fr_scan_body(text, head_sha, workdir, verdict_path, record_path, FR_GROUPS,
             colbad = tuple(cells) != cols
             if colbad and all(c and set(c) <= set("-: ") for c in cells):
                 state = "rows"  # the line is the separator: the column row is missing, the rows are read
-            elif colbad and (len(cells) != width or FR_VERDICT_WORD.search(cells[-1])):  # another table, or a lost row
+            elif colbad and (len(cells) != width or not _fr_column_line(cells)):  # another table, or a lost row
                 faults.append("group %s table columns are not: %s" % (group, " | ".join(cols)))
                 width = len(cells)  # the table is read at its own width: one fault, not one per row
             continue

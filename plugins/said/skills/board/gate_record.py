@@ -4,6 +4,8 @@
   gate_record.py check    --root <lane-root> --record <record> --reads <read>[,<read>...]
   gate_record.py round    --root <lane-root> --record <record> --matrix-from <file> [--set <key>=<value>]...
   gate_record.py report   --root <lane-root> --record <record>
+  gate_record.py store    --root <lane-root> --record <record>
+  gate_record.py stands   --root <lane-root> --record <record> --report <review-qa report>
 
 Line grammar, one kind per line, read by a line parser:
   store: tree <sha256> [dirty <sha256>] | store: content <sha256>   first line; the store identity
@@ -18,7 +20,7 @@ and is rewritten as `store:` at the next write; `head: none` matches no store. A
 
 identity: `tree <sha256>` where the physical lane root is in git (see identity()), else `content <sha256>` over every file under
   the lane's `SAID.mounts:` (the lane root when `none` or absent), by relative path and bytes, leaving out the
-  `SAID.working:` tree, the record itself, `.git` and `__pycache__`; a mount that is a file counts as that file; a
+  `SAID.working:` tree, the record itself, feature specs and task logs, `.git` and `__pycache__`; a mount that is a file counts as that file; a
   symlink counts by its target text and is never followed. A mount that is missing, leaves the lane root or lies
   inside the working tree is a lane error.
   The dirty part counts the feature's own files only: an uncommitted file that neither its task log names nor its spec
@@ -30,6 +32,7 @@ check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or it
   `Inspect owed: <read>, ...` (exit 1) when a named read has no well-formed rows at the current store. Reads:
   gate-recompute (its rows: `<unit> exit=<n> <status> ...`, `<unit> skip (<reason>)` or `<unit> skipped (not selected)`), matrix (the current store's round and its snapshot, every cell non-empty),
   feature-review (the state of the feature read is `current`; a FAIL state is `Inspect owed: feature-review FAIL`).
+  A lane outside git has no diff to read: with no feature read on record it is a `remark:` line after `current`, never owed.
 round: writes this store's round row and the snapshot from the `matrix: ` lines of --matrix-from (covers-read.py
   output; `-` reads stdin). The same store replaces its own round; a moved store appends round n+1. Keys:
   decisions, leaks, look, operator-min, rework-min, elapsed-min, tokens; a value is one token of printable ASCII
@@ -38,10 +41,15 @@ report: the Inspect report, derived from the record and the lane's store, never 
   over every read, each owed line, then each read and the skill-doctor rows with a status and their rows. A read the
   check names, a run that left a unit out, a FAIL row, an open P1 or a moved store reads owed, never current. Exit 0
   nothing owed, 1 something owed.
+store: the `store: ` line of the lane as it stands now, for a report to keep; writes nothing.
+stands: whether a report's checks ran on the lane as it stands: its last `store: ` line against the current store, read
+  as check reads the record's (a release, a spec, a task log or the working dir moves nothing). `current` (exit 0) or
+  `gate owed: <why>` (exit 1), also when the report holds no such line.
 release: a record's store reads as the lane's current one over a release (version_only()): when every file the store
   counts that changed since the commit of the record's store, one of the last 20, is CHANGELOG.md with only `## [`
-  headings, `[<label>]: <url>` link lines or blank lines changed, or a .json or .toml file with only a `version` field
-  changed, the `## Lane` block is unchanged and the tree is clean.
+  headings, `[<label>]: <url>` link lines or blank lines changed, or a manifest or lock file of OWN_VERSION with only
+  the version of the lane's own packages changed, the `## Lane` block is unchanged and the tree is clean. A moved file
+  counts at both its paths.
 A refused round value prints `refused: <why>` and writes nothing (exit 1); exit 2 = a usage, read or lane error
 (`error: <why>`).
 """
@@ -229,7 +237,7 @@ def entry(p, phys):
         digest = "link:" + os.readlink(p)
     else:
         with open(p, "rb") as fh:
-            digest = hashlib.sha256(fh.read()).hexdigest()
+            digest = hashlib.sha256(fh.read()).hexdigest() + (" x" if os.stat(p).st_mode & 0o100 else "")
     return "%s\0%s\n" % (os.path.relpath(p, phys), digest)
 
 
@@ -250,7 +258,7 @@ def git_dirty(phys, mounts, skip, own, leave=lambda rel: False):
         if len(rec) < 4:
             continue
         p = os.path.join(top, os.fsdecode(rec[3:]))
-        real = os.path.realpath(p)
+        real = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))  # a link is its own path, as in tree_entries
         if real in own or (skip and inside(real, skip)) or not inside(os.path.abspath(p), phys):
             continue
         if leave(os.path.relpath(os.path.abspath(p), phys)):
@@ -356,10 +364,22 @@ def mount_repo(phys, m):
     joined = os.path.join(phys, m)
     if m in ("", ".") or not os.path.isdir(joined):
         return None
-    if os.path.islink(joined.rstrip("/")):  # git pathspecs do not pass through a link
+    if os.path.realpath(joined) != os.path.normpath(joined):  # git pathspecs do not pass through a link, at any level
         return os.path.realpath(joined)
     other, lane_top = git_top(joined), git_top(phys)
     return os.path.realpath(joined) if other and other != lane_top else None
+
+
+def other_case(phys, m):
+    """True when a mount exists only by a file system that folds case: git would find no file under it."""
+    d = phys
+    for part in os.path.normpath(m or ".").split(os.sep):
+        if part not in (".", "..") and os.path.lexists(os.path.join(d, part)) and part not in os.listdir(d):
+            return True
+        d = os.path.normpath(os.path.join(d, part))
+        if not os.path.isdir(d):
+            return False
+    return False
 
 
 def tree_entries(phys, mounts, skip, own, leave, rev="HEAD"):
@@ -397,6 +417,9 @@ def identity(root, record=None, rev="HEAD"):
     if sha:
         counted = own | {os.path.join(phys, "CLAUDE.md")}  # the lane block counts, not the whole file
         leave = feature_file(phys)
+        for m in mounts:
+            if other_case(phys, m.strip("`'\"")):
+                raise Error("mount %s is written in another case than its folder" % m)
         repos = {m: mount_repo(phys, m.strip("`'\"")) for m in mounts}
         mine = [m for m in mounts if not repos[m]]
         held = os.path.realpath(os.path.join(phys, "CLAUDE.md"))  # a linked file is read at its own repo's HEAD
@@ -417,7 +440,7 @@ def identity(root, record=None, rev="HEAD"):
                 tree.append("mount\0%s\0%s\n" % (m, head.stdout.strip() if head.returncode == 0 else "no-head"))
                 dirty += ["%s\0%s" % (m, e) for e in git_dirty(repo, ["."], skip, counted, lambda rel: not mine_only(os.path.normpath(os.path.join(m, rel))))] if rev == "HEAD" else []
         return "tree %s dirty %s" % (digest(tree), digest(dirty)) if dirty else "tree " + digest(tree)
-    entries = []
+    entries, leave = [], feature_file(phys)
     for m in mounts:
         m = m.strip("`'\"")
         joined = os.path.join(phys, m)
@@ -438,7 +461,7 @@ def identity(root, record=None, rev="HEAD"):
                            and os.path.join(dp, d) != skip)
             for f in sorted(fn) + sorted(linked):
                 p = os.path.join(dp, f)
-                if p not in own:
+                if p not in own and not leave(os.path.relpath(p, phys)):
                     entries.append(entry(p, phys))
     return "content " + digest(entries)
 
@@ -534,6 +557,31 @@ def docs_pathspec(phys, docs, fid):
         if rel:
             out.append(":(exclude,literal)%s" % rel.rstrip(os.sep))
     return out
+
+
+def outside_git(root):
+    """True when neither the lane root nor a declared mount or docs root lies in a git repo: there is no diff to read.
+    Read from the folders, so a git that fails, or a repo with no commit, is not taken for one."""
+    phys = os.path.realpath(os.path.abspath(root))
+    tops = [phys] + [os.path.realpath(os.path.join(phys, m.strip("`'\"")))
+                     for m in mount_list(lane_key(phys, "mounts")) + mount_list(lane_key(phys, "docs-root"))]
+    for d in tops:
+        while True:
+            if os.path.lexists(os.path.join(d, ".git")):
+                return False
+            if os.path.dirname(d) == d:
+                break
+            d = os.path.dirname(d)
+    return git_sha(phys) is None
+
+
+NO_DIFF = ("the lane is outside git, so there is no diff to read and nobody read the feature against its sources; for a "
+           "read on the next feature run `git init` in the lane root and commit before its first task")
+
+
+def no_read(root, rec):
+    """True when no feature read is on the record and none can be made (outside_git)."""
+    return not any(ln.startswith("feature-review: ") for ln in (rec[1] if rec else [])) and outside_git(root)
 
 
 def fr_state(root, path, rec=None):
@@ -711,26 +759,48 @@ def operator_words(root, words, session):
 
 RELEASE_DEPTH = 20
 CHANGELOG_LINE = re.compile(r"[-+](## \[.*|\[[^\]]+\]: \S+|\s*)$")
-VERSION_LINE = re.compile(r'[-+]\s*("version"\s*:\s*"[^"]*",?|version\s*=\s*"[^"]*")\s*$')
-
-
+VERSION_LINE = re.compile(r'[-+]\s*("version"\s*:\s*"[^"]*",?|version\s*=\s*"[^"]*"\s*(?:#.*)?)\s*$')
 TOML_OWN = ("package", "workspace.package", "project", "tool.poetry")
+NPM_LOCK = ("package-lock.json", "npm-shrinkwrap.json")
+TOML_LOCK = ("Cargo.lock", "uv.lock")
+LOCAL_PACKAGE = re.compile(r"""\[\[package\]\]\r?\n(?![\s\S]*^source = (?!\{ (?:editable|virtual) = "(?!\.\.)))""", re.M)
+# the files whose version is the package's own; a version in any other file is a change of what runs
+OWN_VERSION = ("package.json", "plugin.json", "marketplace.json", "manifest.json", "composer.json", "deno.json", "jsr.json",
+               "pyproject.toml", "Cargo.toml") + NPM_LOCK + TOML_LOCK
 
 
-def without_own_version(name, text):
-    """The file's text or data without the version of the package itself: a dependency's version stays in it. None when
-    it cannot be read."""
-    if name.endswith(".json"):
+def without_own_version(name, text, crates=()):
+    """The file's text or data without the version of the lane's own packages: a dependency's version stays in it. None
+    when it cannot be read. crates: the package names the lane's own Cargo.toml files give; a Cargo.lock does not say
+    whether a package with no source is the lane's."""
+    base = os.path.basename(name)
+    if base.endswith(".json"):
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
-        if isinstance(data, dict):
-            plugins = data.get("plugins")  # a marketplace file names the version of each plugin it ships
-            for d in [data, data.get("metadata")] + (plugins if isinstance(plugins, list) else []):
-                if isinstance(d, dict):
-                    d.pop("version", None)
+        if not isinstance(data, dict):
+            return data
+        mine = [data]
+        if base == "marketplace.json":  # it names the version of each plugin; one it ships has a `./` source
+            plugins = data.get("plugins")
+            meta = data.get("metadata")
+            based = isinstance(meta, dict) and str(meta.get("pluginRoot", "")).startswith("./")  # then a bare name is a folder in it
+            mine += [meta] + [p for p in (plugins if isinstance(plugins, list) else []) if isinstance(p, dict)
+                              and isinstance(p.get("source"), str) and ".." not in p["source"].split("/")
+                              and (p["source"].startswith("./") or based and re.fullmatch(r"[\w.-]+(/[\w.-]+)*/?", p["source"]))]
+        if base in NPM_LOCK and isinstance(data.get("packages"), dict):  # the root and the workspaces
+            mine += [p for k, p in data["packages"].items() if not {"node_modules", ".."} & set(k.split("/"))]
+        for d in mine:
+            if isinstance(d, dict):
+                d.pop("version", None)
         return data
+    if base in TOML_LOCK:  # one block a package: a local one has no source, or the folder itself as its source
+        blocks = re.split(r"(?m)^(?=\[)", text)
+        def own(b):
+            named = re.search(r'(?m)^name = "([^"]*)"', b)
+            return LOCAL_PACKAGE.match(b) and named and (base != "Cargo.lock" or named.group(1) in crates)
+        return [re.sub(r"(?m)^version = .*$", "", b) if own(b) else b for b in blocks]
     out, table = [], ""
     for ln in text.split("\n"):
         m = re.match(r"\s*\[+\s*([^\]]+?)\s*\]+", ln)
@@ -741,7 +811,7 @@ def without_own_version(name, text):
 
 
 def version_only(root, path, old, now):
-    """True when only version fields and CHANGELOG headings changed between the record's store `old` and the lane's
+    """True when only own version fields and CHANGELOG headings changed between the record's store `old` and the lane's
     store `now`: such a release leaves the tests and the reads of the record standing. Reads only."""
     if not old or " dirty " in now or not now.startswith("tree "):
         return False
@@ -760,24 +830,47 @@ def version_only(root, path, old, now):
     spec = [m.strip("`'\"") or "." for m in (mount_list(lane_key(phys, "mounts")) or ["."])
             if not mount_repo(phys, m.strip("`'\""))] + ["CHANGELOG.md"]
 
+    def git_out(*args):
+        r = subprocess.run(["git", "--literal-pathspecs", "-C", phys] + list(args), capture_output=True)
+        return r.stdout if r.returncode == 0 else None
+
+    # no rename pairs (a moved file is a removed one too), and no git config that hides a change
+    plain = ("diff", "--no-renames", "--no-relative", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=none")
+    top = git_top(phys)
+
+    def crates():
+        """The package names of the lane's own Cargo.toml files at HEAD."""
+        out = set()
+        for n in (git_out("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *spec) or b"").split(b"\0"):
+            if os.path.basename(os.fsdecode(n)) == "Cargo.toml":
+                text = (git_out("show", "HEAD:./" + os.fsdecode(n)) or b"").decode("utf-8", "replace")
+                m = re.search(r"(?ms)^\[package\]\s*$(.*?)(?=^\[|\Z)", text)
+                m = m and re.search(r'(?m)^\s*name\s*=\s*"([^"]+)"', m.group(1))
+                out |= {m.group(1)} if m else set()
+        return out
+
     def bump(rev):
-        names = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "--name-only", "-z", "--relative", rev,
-                                "HEAD", "--"] + spec, capture_output=True).stdout.split(b"\0")
-        for name in [os.fsdecode(n) for n in names if n]:
-            real = os.path.realpath(os.path.join(phys, name))
+        names = git_out(*plain, "--name-only", "-z", rev, "HEAD", "--", *spec)
+        if names is None or top is None:
+            return False
+        for name in [os.path.relpath(os.path.join(top, os.fsdecode(n)), phys) for n in names.split(b"\0") if n]:
+            full = os.path.join(phys, name)
+            real = os.path.join(os.path.realpath(os.path.dirname(full)), os.path.basename(full))  # as tree_entries reads it
             if real == os.path.realpath(path) or (skip and inside(real, skip)) or leave(name) or name == "CLAUDE.md":
                 continue
-            body = subprocess.run(["git", "--literal-pathspecs", "-C", phys, "diff", "-U0", "--relative", rev, "HEAD", "--",
-                                   name], capture_output=True, text=True, errors="replace").stdout.split("\n")
-            changed = [ln for ln in body if ln[:1] in ("+", "-") and not ln.startswith(("+++", "---"))]
-            shape = CHANGELOG_LINE if os.path.basename(name) == "CHANGELOG.md" else (
-                VERSION_LINE if name.endswith((".json", ".toml")) else None)
-            if shape is None or not changed or any(not shape.match(ln) for ln in changed):
+            base = os.path.basename(name)
+            shape = CHANGELOG_LINE if base == "CHANGELOG.md" else VERSION_LINE if base in OWN_VERSION else None
+            body = git_out(*plain, "-U0", rev, "HEAD", "--", name)
+            if shape is None or body is None:
+                return False
+            head, _, hunks = ("\n" + body.decode("utf-8", "replace")).partition("\n@@")
+            changed = [ln for ln in hunks.split("\n") if ln[:1] in ("+", "-")]
+            if "\nnew mode " in head or not changed or any(not shape.match(ln) for ln in changed):
                 return False
             if shape is VERSION_LINE:
-                was, new = [without_own_version(name, subprocess.run(
-                    ["git", "-C", phys, "show", r + ":./" + name], capture_output=True, text=True, errors="replace").stdout)
-                    for r in (rev, "HEAD")]
+                mine = crates() if base == "Cargo.lock" else ()
+                was, new = [without_own_version(name, (git_out("show", r + ":./" + name) or b"").decode("utf-8", "replace"), mine)
+                            for r in (rev, "HEAD")]
                 if was is None or was != new:
                     return False
         return not lane_in_git or lane_block(rev) == lane_block("HEAD") == lane
@@ -921,7 +1014,7 @@ def check(root, path, reads, ident=None):
             ok = bool(mine) and all(gate_row_ok(ln) for ln in mine)
         elif r == "feature-review":
             state = fr_state(root, path, rec)
-            ok = state == "current"
+            ok = state == "current" or no_read(root, rec)
             if state == "FAIL":
                 r = "feature-review FAIL"  # its own owed line: the FAIL rows go to tasks, then a recheck
         else:
@@ -934,6 +1027,26 @@ def check(root, path, reads, ident=None):
     if owed:
         return 1, "Inspect owed: " + ", ".join(owed)
     return 0, "current"
+
+
+STORE_LINE = re.compile(r"(?mi)^[-*\s]*\**store:[ *`]*(?:store: )?((?:tree|content) [0-9a-f]{64}(?: dirty [0-9a-f]{64})?)(?![0-9a-f])")
+OLD_STORE_ROW = re.compile(r"(?m)^\|.*gate_recompute\.sh.*\bstore: ((?:tree|content) [0-9a-f]{64}(?: dirty [0-9a-f]{64})?)(?![0-9a-f])")
+
+
+def stands(root, path, qa_report):
+    """(exit, line): `current` when the checks of the review-qa report ran on the lane as it stands, else `gate owed: <why>`."""
+    try:
+        with open(qa_report, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError as e:
+        raise Error("cannot read the report %s: %s" % (qa_report, e))
+    found = STORE_LINE.findall(text) or OLD_STORE_ROW.findall(text)  # the report's own line, never one quoted in a remark
+    if not found:
+        return 1, "gate owed: the report names no store it ran on"
+    lane = identity(root, path)
+    if found[-1] == lane or version_only(root, path, found[-1], lane):
+        return 0, "current"
+    return 1, "gate owed: the report ran on %s, the lane is at %s" % (found[-1], lane)
 
 
 def report(root, path):
@@ -993,7 +1106,7 @@ def report(root, path):
     if state == "FAIL":
         st = "owed: verdict FAIL, each FAIL row goes to a new task, then a recheck"
     elif state == "owed":
-        st = "owed"
+        st = "not read: " + NO_DIFF if no_read(root, rec) else "owed"
     else:
         st = "current, verdict PASS"
     rep["sections"].append(("feature-review", st, fr))
@@ -1074,12 +1187,12 @@ def do_round(root, path, src, sets):
 
 
 def parse(argv):
-    if not argv or argv[0] not in ("check", "round", "report"):
-        raise Error("usage: " + __doc__.strip().splitlines()[2].strip() + " | round ... | report ...")
+    if not argv or argv[0] not in ("check", "round", "report", "store", "stands"):
+        raise Error("usage: " + __doc__.strip().splitlines()[2].strip() + " | round ... | report ... | store ... | stands ...")
     cmd, opts, sets, i = argv[0], {}, [], 1
     while i < len(argv):
         k = argv[i]
-        if i + 1 >= len(argv) or k not in ("--root", "--record", "--reads", "--matrix-from", "--set"):
+        if i + 1 >= len(argv) or k not in ("--root", "--record", "--reads", "--matrix-from", "--set", "--report"):
             raise Error("usage: unknown or incomplete option %s" % k)
         if k == "--set":
             sets.append(argv[i + 1])
@@ -1087,7 +1200,7 @@ def parse(argv):
             opts[k[2:]] = argv[i + 1]
         i += 2
     need = {"check": ("root", "record", "reads"), "round": ("root", "record", "matrix-from"),
-            "report": ("root", "record")}[cmd]
+            "report": ("root", "record"), "store": ("root", "record"), "stands": ("root", "record", "report")}[cmd]
     for k in need:
         if k not in opts:
             raise Error("usage: %s needs --%s" % (cmd, k))
@@ -1103,7 +1216,17 @@ def main(argv):
     try:
         cmd, o, sets = parse(argv)
         if cmd == "check":
-            code, text = check(o["root"], o["record"], [r for r in o["reads"].split(",") if r])
+            reads = [r for r in o["reads"].split(",") if r]
+            code, text = check(o["root"], o["record"], reads)
+            print(text)
+            if "feature-review" in reads and no_read(o["root"], load(o["record"])):
+                print("remark: feature-review: " + NO_DIFF)
+            return code
+        if cmd == "store":
+            print("store: " + identity(o["root"], o["record"]))
+            return 0
+        if cmd == "stands":
+            code, text = stands(o["root"], o["record"], o["report"])
             print(text)
             return code
         if cmd == "report":
