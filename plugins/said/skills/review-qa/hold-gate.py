@@ -14,8 +14,9 @@ free-form prose judgement. For each marker it returns PASS iff:
      a later record supersedes an earlier one);
   2. its words, one line of any length, stand as whole words in a turn that came in from outside the
      agent in the named session, found by its id in any project folder of the transcript store
-     (the gate record's check of the principal's words); on a task not Done that turn also answers this question:
-     it names <id>, by the id, an option's id, the number of the shown item that asks it or a quote from it, or
+     (the gate record's check of the principal's words), a `>` line apart; on a task not Done that turn also answers
+     this question: it names <id>, by the id, an option's id, the number of the shown item that asks it, a quote from
+     it or a word for all the questions shown, the words standing in what it says of <id>; or
      it names no question and the text shown just before it names <id> and no other open one;
      a Done task closed on or before the log's latest `## Debrief close (<date>)` footer, whose
      session is no longer in the store, has its lift read on its form, a round having read it;
@@ -24,7 +25,7 @@ free-form prose judgement. For each marker it returns PASS iff:
      date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier
      lift of the session form.
 With `[record: <path>:<line>]` the words were said before the question was asked: the operator typed them himself in that
-session, and on a task not Done that line, its path from the lane root, quotes them. It never lifts a task built ahead.
+session, and on a task not Done that line, its path from the lane root, quotes them. It never lifts a task built ahead, nor one held by a repeated gate FAIL.
 A record written before this form, `- <id> lifted-by: user@WR-<seconds> -- "<quote>" -- <date>`,
 is read as a recorded lift on its form on a Done task only: the fixed role word `user`, an old
 record id, a non-empty quote and the date rule above; on an open task it HOLDs, the gate running
@@ -475,17 +476,26 @@ def debrief_closed(text):
     return last
 
 
-def other_questions(tasks, qid, records, day):
-    """What the check of an answer needs of the log's other questions: `closed`, the ids whose every task was Done before `day`,
-    and `lifts`, {id: the words of its last lift, or "" for one with none}."""
+def other_questions(tasks, records, rec, root):
+    """What the check of an answer needs of the log's other questions: `closed`, the ids whose every task was Done before the
+    day of the lift `rec`; `lifts`, {id: the words of its last lift in the same session, or "" for one with none}; `past`, {id: the
+    day of its last lift}, for a lift by a record or in another session that stands above `rec` and passes."""
+    qid, day, gate = rec["id"], rec["date"], _gate_record()
     states = {}
     for _name, lines in tasks:
         state, done = task_status_of(lines)
         for other in markers_of(lines)[0]:
             states.setdefault(other, []).append((state or "").casefold() == "done" and calendar_date(done or "") and done < day)
+    last = {q: next((r for r in reversed(records) if r["id"] == q and r["session"]), None) for q in states if q != qid and is_id(q)}
+
+    def passes(q, r):
+        how = {"typed": True} if r["record"] else {"about": q, "lifts": dict.fromkeys(set(states) - {q}, "")}
+        return not (gate.operator_words(root, r["quote"], r["session"], **how) or r["record"] and gate.record_quotes(root, r["record"], r["quote"]))
+    above = {q: r for q, r in last.items() if r and (r["record"] or r["session"] != rec["session"])
+             and records.index(r) < records.index(rec) and r["date"] <= day}
     return {"closed": [q for q, past in states.items() if q != qid and all(past)],
-            "lifts": {q: next((r["quote"] for r in reversed(records) if r["id"] == q and r["session"] and not r["record"]), "")
-                      for q in states if q != qid and is_id(q)}}
+            "lifts": {q: r["quote"] if r and not r["record"] and r["session"] == rec["session"] else "" for q, r in last.items()},
+            "past": {q: r["date"] for q, r in above.items() if passes(q, r)}}
 
 
 def judge_marker(task_name, task_status, qid, records, root, closed=None, tasks=()):
@@ -522,9 +532,11 @@ def judge_marker(task_name, task_status, qid, records, root, closed=None, tasks=
         return Verdict("HOLD", task_name, qid,
                        f"the lift ({r['date']}) is dated after the task closed ({status_day}) -- put the task "
                        "back to Todo, keep the lift, and close it again with a new date")
+    if r["record"] and any(line.startswith("Gate FAIL: ") for _n, lines in tasks if qid in markers_of(lines)[0] for line in lines):
+        return Verdict("HOLD", task_name, qid, "a record never lifts a task held by a repeated gate FAIL: ask the question")
     if r["session"]:
         try:
-            how = {"typed": True} if r["record"] else {} if done else dict(other_questions(tasks, qid, records, r["date"]), about=qid)
+            how = {"typed": True} if r["record"] else {} if done else dict(other_questions(tasks, records, r, root), about=qid)
             bad = _gate_record().operator_words(root, r["quote"], r["session"], **how)
             why = _gate_record().record_quotes(root, r["record"], r["quote"]) if r["record"] and not (bad or done) else None
             gone = bool(bad and done and closed and status_day <= closed and bad[1].startswith("not words from outside")
@@ -535,7 +547,7 @@ def judge_marker(task_name, task_status, qid, records, root, closed=None, tasks=
             return Verdict("PASS", task_name, qid, f"a lift the round read before the debrief close ({form}, "
                            f"{r['date']}; the session has left the transcript store)")
         if bad:
-            return Verdict("HOLD", task_name, qid, "the lift's words: " + bad[1])
+            return Verdict("HOLD", task_name, qid, ("" if bad[1].startswith("ask again") else "the lift's words: ") + bad[1])
         if why:
             return Verdict("HOLD", task_name, qid, "the record %s: %s; ask the question" % (shown(r["record"]), why))
     return Verdict("PASS", task_name, qid, f"operator-attributed ({form}, {r['date']})")
