@@ -92,7 +92,7 @@ def axis_value(block, key):
 
 
 def parse_reviewers(val):
-    """Parse a list value like '[web-ux, completeness]' into ['web-ux','completeness']."""
+    """Parse a list value like '[web-ux, my-checker]' into ['web-ux','my-checker']."""
     if not val:
         return []
     inner = val.strip().strip("[]")

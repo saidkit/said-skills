@@ -2,11 +2,11 @@
 UXP-R-1
 
 The deterministic, medium-agnostic projection from an emitted `toc.md` outline to its element set.
-LOADed WHOLE + VERIFY-TOKEN by `uxtoc` (to count) and by the completeness check (to derive DESIGNED).
+LOADed WHOLE + VERIFY-TOKEN by `uxtoc` (to count).
 This file owns the RULE only. The per-surface vocabulary - the container set, the attribute set, and
 the scaffolding excluded from the projection - lives in the injected lane grammar
 (`docs/ux/feature-ux-grammar.md`, one SC-HEADER section per surface), read via `$SAID_GRAMMAR` +
-`$SAID_SURFACE`. Neither consumer re-derives the rule or the vocabulary from memory.
+`$SAID_SURFACE`. `uxtoc` never re-derives the rule or the vocabulary from memory.
 
 ## Rule
 - A `## <Unit> <ID> - <title>` line opens a unit; the unit key is `<ID>` (the token after

@@ -188,6 +188,17 @@ def docs_read(root, fid, given, start=None):
             "files": [p for p in (git(docs, *gate_record.DOCS_DIFF, span, "--relative", "-z", "--name-only", "--", *spec) or "").split("\0") if p]}, None
 
 
+def screen_specs(root, fid):
+    """The lane's screen files the feature's spec or task log names by path, `screens/<ID>.md`, as files under
+    <docs-root>/screens/, relative to the lane root."""
+    home = os.path.join((gate_record.lane_key(root, "docs-root") or "docs/").strip().strip("`'\""), "screens")
+    named = set()
+    for key in ("feature-spec", "task-log"):
+        with open(lane_path(root, key, fid), encoding="utf-8", errors="replace") as fh:
+            named.update(re.findall(r"(?<![\w-])screens/([\w.-]+\.md)(?!\w)", fh.read()))
+    return [p for p in (os.path.join(home, n) for n in sorted(named)) if os.path.isfile(os.path.join(root, p))]
+
+
 def estimate(root, base, head, records, spec, mounts=(), scope=(), docs=None):
     """(characters, tokens) of what the reader reads once: the lane's own diff and the mount diffs, every file they
     touch at HEAD, the spec, the decision records, the task log and the lane's CLAUDE.md."""
@@ -215,6 +226,8 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
     lines = ["feature id: %s" % fid, "lane root: %s" % root, "working dir: %s" % working, "base commit: %s" % base,
              "target commit: %s" % head, "capture reference: %s" % ref]
     lines += ["decision record: %s" % p for p in records]
+    lines += ["screen spec: %s (a source, read whole: an element of it the feature owes and the build lacks is a FAIL row"
+              " in Uncovered requirements)" % p for p in screen_specs(root, fid)]
     rules, decs = demanded(root, records)  # the ids a reply must name
     if rules:
         lines.append("rule ids (one Earned rules row each): %s" % ", ".join(rules))
@@ -384,7 +397,8 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, docs_base=None
                 "out": out, "doc": doc, "chars": chars, "tokens": tokens,
                 "read_set": read_set(root, fid, target, head, scope, docs), "docs": docs,
                 "brief": recheck_brief(fid, root, working, head, ref, target, scope, mounts, docs, rows)}
-    chars, tokens = estimate(root, base_sha, head, records, spec, mounts, scope, docs)
+    seen = records + [os.path.join(root, p) for p in screen_specs(root, fid)]
+    chars, tokens = estimate(root, base_sha, head, seen, spec, mounts, scope, docs)
     return {"state": "ready", "mode": "full", "why": "ready", "foreign": foreign, "base": base_sha, "head": head, "records": records, "out": out,
             "doc": doc, "chars": chars, "tokens": tokens, "read_set": read_set(root, fid, base_sha, head, scope, docs), "mounts": " ".join(m["base"] + ":" + m["head"] for m in mounts),
             "docs": docs,

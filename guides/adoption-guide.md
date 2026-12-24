@@ -10,7 +10,7 @@ SAID skills reference things every project has but names differently -- your ADR
 
 ## Step 1 -- Adopt the docs layout (or remap it)
 
-SAID's default layout. If yours differs, note the remapping in your `## Lane` block (Step 3, the `SAID.docs-root:` / path keys); the conventions below are the only project paths the skills assume. If you remap `docs-root`, the completeness reviewer resolves the grammar from your `SAID.docs-root:` (`<docs-root>/ux/feature-ux-grammar.md`), so a remapped layout works -- keep the grammar reachable under your docs-root.
+SAID's default layout. If yours differs, note the remapping in your `## Lane` block (Step 3, the `SAID.docs-root:` / path keys); the conventions below are the only project paths the skills assume. If you remap `docs-root`, `uxtoc` resolves the grammar from your `SAID.docs-root:` (`<docs-root>/ux/feature-ux-grammar.md`), so a remapped layout works -- keep the grammar reachable under your docs-root.
 
 | Default path                        | Holds                                                                               |
 | ----------------------------------- | ----------------------------------------------------------------------------------- |
@@ -19,7 +19,7 @@ SAID's default layout. If yours differs, note the remapping in your `## Lane` bl
 | `docs/features/<FEAT>.tasks.md`     | append-only task log                                                                |
 | `docs/adr/`                         | architecture decision records                                                       |
 | `docs/ux/feature-ux-rules.md`       | the surface-contract **rule registry** (screen-shape taxonomy + routing the architect/impl skills consume; carries a proof-of-load sentinel) -- required on a surface-bearing lane |
-| `docs/ux/feature-ux-grammar.md`     | the per-surface **unit grammar** (one `SC-HEADER` section per surface: `unit`, `containers` in emit order, per-container attribute schema, and a `## Unit-spec stencil`) -- `uxtoc` **emits from it**, the completeness check projects against it; required on a surface-bearing lane |
+| `docs/ux/feature-ux-grammar.md`     | the per-surface **unit grammar** (one `SC-HEADER` section per surface: `unit`, `containers` in emit order, per-container attribute schema, and a `## Unit-spec stencil`) -- `uxtoc` **emits from it**; required on a surface-bearing lane |
 | `docs/ux/feature-ux-checklist.md`   | UX-gate rules (read by the `web-ux` reviewer for a `web` surface)                   |
 | `docs/qa/feature-qa-checklist.md`   | hygiene-gate rules (read by `said:review-qa`)                                        |
 
@@ -62,7 +62,7 @@ SAID.working:      docs/working/PROJ-01/
 SAID.id-shape:     PROJ-01
 SAID.adr-prefix:   ADR-<PREFIX>-*
 SAID.surface:      web
-SAID.reviewers:    [web-ux, completeness]
+SAID.reviewers:    [web-ux]
 SAID.commands:     make pre-commit
 SAID.profile:      code
 SAID.version:      <starter>@<semver>
@@ -117,34 +117,27 @@ Common pairings:
 
 | `SAID.surface:` | `SAID.reviewers:`        | Checker form + what it does |
 | --------------- | ------------------------ | --------------------------- |
-| `web`           | `[web-ux, completeness]` | `web-ux` (agent-form, shipped): Playwright visual/interaction parity vs `feature-ux-checklist.md`. `completeness` (recipe-form -- YOU declare it, see below): the `uxtoc` outline is fully built, per the grammar. |
+| `web`           | `[web-ux]`               | `web-ux` (agent-form, shipped): Playwright visual/interaction parity vs `feature-ux-checklist.md`. |
 | `cli`           | `[]`                     | none needed: `/said:review-qa` runs the lane's `SAID.commands:` line and its tests. |
 | `doc`           | `[doc-editorial]`        | `doc-editorial` (agent-form, shipped): editorial review over the shippable artifacts (also loads `docs/qa/feature-qa-checklist.md`). |
 | `api` / `mcp`   | `[<your-checker>]`       | **No Checker ships for these yet** -- author one. Prefer a **recipe-form** block in your registry (schema/contract checks; additive to the shipped Checkers). An agent-form Checker is possible but needs `SAID.checkers-dir:` (mind its replacement caveat in the Step-3 legend). |
 | `none`          | `[]`                     | no surface reviewer runs (a non-surface lane). |
 
-Only `web-ux` and `doc-editorial` ship as agent-form Checkers you name directly. `completeness` is **recipe-form** -- it does not exist until you declare it in `docs/ux/feature-ux-rules.md` as a Checker block:
+Only `web-ux` and `doc-editorial` ship as agent-form Checkers you name directly. Any other Checker is **recipe-form** -- it does not exist until you declare it in `docs/ux/feature-ux-rules.md` as a Checker block:
 
 ```markdown
-said-checker:   completeness
+said-checker:   <your-checker>
 said-governs:   surface=<your surface>
 said-capture:   process-spawn
 said-judge:     oracle
 said-recompute: <your recompute>
 ```
 
-Adapt that block into your `docs/ux/feature-ux-rules.md`, instantiating `said-governs: surface=` to your medium (a left-in `<...>` is a config-error gate FAIL). `said-capture: process-spawn` means an oracle-tier container is verified by executing a read-only probe **when your capture manifest supplies a per-unit `cmd:`** -- for a **cli** lane that probe is the command's own `--help` (nothing extra to wire); for a **web** lane it is a DOM/route probe your lane supplies under its own cycle. **Absent a probe `cmd:`, the container falls to declared-evidence honestly** (read from the manifest's `built:` lines, reported as such) -- so the block applies one-shot on any surface and auto-strengthens to the oracle tier once you add a probe. Naming `completeness` in `SAID.reviewers:` WITHOUT this block makes the gate a BLOCKER.
+Adapt that block into your `docs/ux/feature-ux-rules.md`, instantiating `said-governs: surface=` to your medium (a left-in `<...>` is a config-error gate FAIL). `said-capture: process-spawn` marks a Checker whose `said-recompute` is a command: its exit code is the verdict. Put the same command in a row of your `docs/qa/feature-qa-checklist.md`, where `/said:review-qa` runs it. Naming a recipe-form Checker in `SAID.reviewers:` WITHOUT its block makes the gate a BLOCKER.
 
 Prerequisites by Checker:
 - **`web-ux`** needs a running dev server URL the task ships to, a **seeded reference fixture** (visual-parity walks fail against an empty/404 backend -- provision seed data first), and a way to mint a dev auth token if the app is gated (document the recipe in your `## Lane` block).
-- **`completeness`** needs the Checker block above + `docs/ux/feature-ux-grammar.md` (the per-surface section) + a `uxtoc` `toc.md`; it re-derives the designed element set from the outline + grammar and checks it against the built surface. `/said:review-qa` runs it as one row of your `docs/qa/feature-qa-checklist.md` (below). On a surface-bearing lane an absent grammar HALTs -- surface-gated, never version-gated.
 - **`doc-editorial` / your api Checker** need whatever their `verify:` / `said-recompute:` actions call for (the shippable docs, a reachable endpoint + schema).
-
-The `completeness` row. The plugin ships no recompute for it: `<your recompute>` is your lane's own script, the one your Checker block names. Its class is `mechanical`, and it applies to every feature that bears a surface; a feature with `**Surface:** none` passes it:
-
-```markdown
-| **<row id>** | every feature that bears a surface | Every element the design names is built or has a recorded drop. | mechanical | `if grep -q '^[*][*]Surface:[*][*][^a-z]*none' docs/features/<feature-id>.md; then echo PASS no surface; else SAID_ROOT=. SAID_WORKDIR=docs/working/<feature-id> SAID_GRAMMAR=docs/ux/feature-ux-grammar.md SAID_SURFACE=<your surface> SAID_PLUGIN_ROOT=<said-plugin> <your recompute>; fi` |
-```
 
 A surface-bearing lane other than `cli` does not skip its gate: if it declares a surface, its reviewers run -- so every reviewer named must resolve to a real Checker.
 
