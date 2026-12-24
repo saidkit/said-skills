@@ -374,8 +374,8 @@ If any [ ] fails, finish before presenting.
 - Treating the handoff as raw ideation when it's already substantive.
 - Carrying `TBD` / `decide at execution` from the handoff into the
   draft — those are blockers, not deferrals.
-- Applying the spec template (Context-to-load, Acceptance Criteria,
-  Feature Tasks) — that's the Architect step's job.
+- Applying the spec template (Sources, Requirements, acceptance
+  lines) — that's the Architect step's job.
 - Under `audit-mode: auto`, auditing more than 20 files inline when
   an agent can be started, or starting agents for a handful of
   files.

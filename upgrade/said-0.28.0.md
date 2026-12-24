@@ -79,7 +79,7 @@ lines with it; any other use is a leftover.
 - `agents/scope-refiner.md`: 1
 - `skills/accept/SKILL.md`: 1
 - `skills/add-task/SKILL.md`: 4
-- `skills/architect/SKILL.md`: 7
+- `skills/architect/SKILL.md`: 3
 - `skills/debrief/SKILL.md`: 1
 - `skills/flow/SKILL.md`: 9
 - `skills/impl/SKILL.md`: 2

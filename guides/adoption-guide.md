@@ -15,7 +15,7 @@ SAID's default layout. If yours differs, note the remapping in your `## Lane` bl
 | Default path                        | Holds                                                                               |
 | ----------------------------------- | ----------------------------------------------------------------------------------- |
 | `docs/working/<feature>/`           | transient operator workspace -- `scope.md`, `toc.md`, handoff drafts, probe captures, debriefs |
-| `docs/features/<FEAT>.md`           | feature spec (recreation contract)                                                  |
+| `docs/features/<FEAT>.md`           | feature spec (purpose, non-goals, sources, requirements)                            |
 | `docs/features/<FEAT>.tasks.md`     | append-only task log                                                                |
 | `docs/adr/`                         | architecture decision records                                                       |
 | `docs/ux/feature-ux-rules.md`       | the surface-contract **rule registry** (screen-shape taxonomy + routing the architect/impl skills consume; carries a proof-of-load sentinel) -- required on a surface-bearing lane |
@@ -34,7 +34,7 @@ npx degit saidkit/said-<stack> my-app
 
 No starter for your stack yet? The plain files you can author directly; the **surface-contract files are the involved part** -- copy them from a starter for the nearest surface and adapt, rather than hand-writing from scratch:
 
-- `docs/features/template.md` -- the feature-spec shape `said:architect` writes (the recreation contract). A surface-bearing lane's per-unit design lives inline as `### <Unit> <ID>` sub-sections (or one file per unit under a declared unit-home dir).
+- `docs/features/template.md` -- the feature-spec shape `said:architect` writes (purpose, non-goals, sources, requirements). A surface-bearing lane's per-unit design lives inline as `### <Unit> <ID>` sub-sections (or one file per unit under a declared unit-home dir).
 - `docs/features/template-tasks.md` -- the append-only task-log shape; carries the discipline + an app-segment vocab token you set to your project's vocab.
 - `docs/qa/feature-qa-checklist.md` (+ `docs/ux/feature-ux-checklist.md` for UI stacks) -- your rule set. The gate/wire label convention (`R-GATE-*` / `R-WIRE-*`) is what the review machinery emits; the rest are your own `<RULE-LABEL>` rules citing your ADRs/UX-specs.
 - `docs/adr/` -- seed decisions the ADR-shortname table (Step 3) points at.

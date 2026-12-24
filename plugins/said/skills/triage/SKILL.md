@@ -48,7 +48,7 @@ Spawn a read-only code-exploration subagent (use your harness's `Explore` agent,
 
 Output the agent's report verbatim. Add a one-line suggested next step:
 
-- If the report identifies a clear root cause + fix shape: "Next: `/said:add-task <feature-id> bug` — use the root-cause findings to fill Problem / Root cause / Approach / Reading list / Acceptance."
+- If the report identifies a clear root cause + fix shape: "Next: `/said:add-task <feature-id> bug` — use the root-cause findings to write its Why (the cause), Files, Approach and Acceptance."
 - If the report is inconclusive (no root cause, multiple candidates): "Triage inconclusive. Reply with additional context (e.g., reproduction steps, environment) and re-run, or investigate manually before `/said:add-task`."
 
 Hard exit. The skill stops at the report + suggestion. NEVER auto-invoke `/said:add-task`; operator owns the decision.

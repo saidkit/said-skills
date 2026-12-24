@@ -120,7 +120,7 @@ A grant is in force when `grant=<words>` was passed, or the operator's directive
 
 1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant='<words>'` (Skill tool), adding `budget=<usd>` when this run was given one; follow it to its last line.
 2. A last line `scope-settle: stopped: <why>` or `scope-settle: refused: <why>`: print that line, then Step 5 without a settle run; `scope.md` stays as the join wrote it.
-3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file> --grant '<words>'`. Pass `--grant` whenever a grant is in force. The confirm items `/said:scope-settle` recorded under the grant move to section C with the settled ones, after a `done` or a bulk; each `'` in `<words>` written `'\''`; the script refuses grant words holding a backtick or `)`, so pass plain words. Exit 1 -> STOP with its line; never repair either file.
+3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file> --grant '<words>'`. Pass `--grant` whenever a grant is in force. The defaults `/said:scope-settle` recorded move to section C with the settled ones, after a `done` or a bulk; each `'` in `<words>` written `'\''`; the script refuses grant words holding a backtick or `)`, so pass plain words. Exit 1 -> STOP with its line; never repair either file.
 
 ## Step 5: Present the output
 
@@ -130,9 +130,9 @@ A grant is in force when `grant=<words>` was passed, or the operator's directive
 - **§D - Open questions** - after a settle run (Step 4b): `scope-settle ran under the grant: <words>`, the `settled: <count>` line of Step 4b when it ran, then what `/said:scope-settle` printed, verbatim, ending with its `scope-settle:` line. Otherwise (no grant, or a settle that stopped): the section verbatim, then `Settle it in rounds: /said:scope-settle <output-path> section='§D — Open questions'`. Each entry names a conflict, a question, an applied default or a decision no rule bears on.
 - **Recommended next step** - depends on §D state:
   - **§D empty** (no item but the `### Handoff findings` block) -> "Scope is done. Act's Architect step starts. Run `/said:architect` when ready, or build the spec interactively per `docs/features/template.md`."
-  - **§D non-empty** -> "Scope is BLOCKED on §D. Run or answer `/said:scope-settle <output-path> section='§D — Open questions'` (a reply as `reply=<line> message-id=<id>`) until it prints `scope-settle: done`, then resolve §D from its outcomes (rounds after the first are placed by hand), re-run `/said:scope-refine` to regenerate, or hand-edit `scope.md`, until §D is empty, before `/said:architect`."
+  - **§D non-empty** -> "Scope is BLOCKED on §D. Run or answer `/said:scope-settle <output-path> section='§D — Open questions'` (a reply as `reply=<line> message-id=<id>`) until it prints `scope-settle: done`, then move each settled item, default and answered choice of its record from §D to §C with its answer and its place in the record (rounds after the first are placed by hand), re-run `/said:scope-refine` to regenerate, or hand-edit `scope.md`, until §D is empty, before `/said:architect`."
 
-DO NOT silently resolve §D items. The judge and the agent surface conflicts in §D deliberately; only `/said:scope-settle` sorts them, and this skill carries its bulk to the operator unchanged. When unattended (a subagent, or a run with no operator turn), an operator question (a §D choice item; a confirm item is a confirmation `/said:scope-settle` accepts only under a grant) is never resolved, defaulted, or emptied: it routes into the announce-once-then-hold class -- the `goal: stop` line carries `OPERATOR-QUESTION-HELD` -- then holds, as `said` and `flow` do.
+DO NOT silently resolve §D items. The judge and the agent surface conflicts in §D deliberately; only `/said:scope-settle` sorts them, and this skill carries its bulk to the operator unchanged. When unattended (a subagent, or a run with no operator turn), an operator question (a §D choice item; a default is taken and recorded by `/said:scope-settle`, never asked) is never resolved, defaulted, or emptied: it routes into the announce-once-then-hold class -- the `goal: stop` line carries `OPERATOR-QUESTION-HELD` -- then holds, as `said` and `flow` do.
 
 ## Step 6: Do NOT auto-fix or auto-architect
 
@@ -141,7 +141,7 @@ The skill stops after presenting §D. If the operator wants conflicts resolved o
 ## Anti-patterns
 
 - **Don't merge with `/said:scope-grill`.** Different cases (Case 1 = handoff exists, Case 2 = thin idea), different drivers, different content shapes inside §A/§B/§C/§D. Conflating them produces shape-incoherent `scope.md`.
-- **Don't auto-resolve §D.** Conflicts and open questions are operator questions by design; `/said:scope-settle` moves only the items a rule or a record settles, and under a grant the confirm items it accepts. Carry the rest visibly to the operator; never pick the side yourself.
+- **Don't auto-resolve §D.** Conflicts and open questions are operator questions by design; `/said:scope-settle` moves only the items a rule or a record settles and the defaults it takes. Carry the rest visibly to the operator; never pick the side yourself.
 - **Don't write `spec.md`.** This is Scope. `spec.md` is the Architect step's.
 - **Don't ask the operator the full input questionnaire** when most inputs resolve from path / branch / git state. Reach for an `ASK` only on the gap that genuinely can't be derived.
 - **Don't read a rule document in this context, and don't give one to the attacker or to `said:scope-refiner`.** The judge of `/said:scope-rules` is the one reader of the rules; the one exception is the cited line `/said:scope-settle` opens to check a settled item (Step 4b).

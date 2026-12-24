@@ -128,7 +128,7 @@ def render_roster(data, stale_only=False, lane=None):
     return "\n".join(out)
 
 
-SEC_ORDER = ["Problem", "Root cause", "Approach", "Reading list", "Acceptance",
+SEC_ORDER = ["Why", "Problem", "Root cause", "Approach", "Reading list", "Acceptance",
              "Fix", "Deviations", "Gotchas", "Out of scope"]
 
 

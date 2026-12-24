@@ -93,7 +93,7 @@ Resolve these EARLY in the loop, not at the end:
 
 ## Anti-patterns
 
-- **Don't write spec-shape.** No Acceptance Criteria, no Functional / UI-UX / API / Performance / Acceptance sections, no Feature Tasks table. Those are the Architect step artifacts. Scope is idea-shape; spec is implementation-shape.
+- **Don't write spec-shape.** No numbered requirements, no acceptance lines, no tasks. Those are the Architect step artifacts. Scope is idea-shape; spec is implementation-shape.
 - **Don't merge `scope.md` + `spec.md`.** Separate files, separate phases, different content shapes. Earned design decision.
 - **Don't auto-resolve §D.** Every operator question stays open until the operator answers it. Silent resolution defeats Scope's whole point.
 - **Don't ask five questions at once.** Focused, one-or-two-at-a-time. Compounding questions overwhelm and produce shallow answers.
