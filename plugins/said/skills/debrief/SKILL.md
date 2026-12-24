@@ -19,7 +19,7 @@ description: >
 
 ## Step 1 - Check once
 
-Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`, `SAID.task-log:` and `SAID.working:` of the `## Lane` block; a missing key is a HALT, never a guess. The scope is what the log holds below its last `## Debrief close` heading (all of it when there is none). Nothing Done below that heading and no `## Reopen` heading there: say `already closed on <date>, nothing new` and end, writing nothing.
+Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`, `SAID.task-log:` and `SAID.working:` of the `## Lane` block; a missing key is a HALT, never a guess. The scope is what the log holds below its last `## Debrief close` heading (all of it when there is none). Nothing Done below that heading but tasks of closed fast-track runs, and no `## Reopen` heading there: say `already closed on <date>, nothing new` and end, writing nothing.
 
 1. **Tasks.** A task that is still open -> BLOCK: "Cannot debrief, N task(s) still open", with the ids and `/said:impl <feature-id>`. A `## Fast-track F<NN>` block with an empty `closed:` line -> BLOCK: "Close run `F<NN>` first" (`/said:add-task <feature-id> fast-track F<NN> closed`).
 2. **The gate record.** Run `python3 ${CLAUDE_SKILL_DIR}/../board/gate_record.py check --root <lane-root> --record <SAID.working:>/gate-<id>.md --reads gate-recompute,matrix`. It passes on `current` with no `gate-recompute:` row whose status is FAIL (`EXPECTED` is fine). Nothing is rerun here.

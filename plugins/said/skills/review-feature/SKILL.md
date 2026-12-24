@@ -14,7 +14,7 @@ description: >
 
 ## Contract
 
-1. **One full read per feature, then rechecks only.** Spawn the reader only after `review_feature.py prepare` prints `review-feature: ready`. The first run is the full read. After it a run checks only the open FAIL rows, each fixed or not fixed, with no new search. No moved log, spec, rule or store owes a second full read; only a feature closed by debrief and reopened does, once.
+1. **One full read per feature, then rechecks only.** Spawn the reader only after `review_feature.py prepare` prints `review-feature: ready`. The first run is the full read. After it a run checks only the open FAIL rows, each fixed or not fixed, with no new search. No moved log, spec, rule or store and no later task owes a second full read.
 2. **The scripts write; this skill never does.** The brief is the one `prepare` printed, passed verbatim, and on the one re-spawn passed verbatim plus the refusal line (Step 3). `review_feature.py file` runs the row writer and files the verdict only when the writer accepts it: rows are never typed, and the verdict file and the gate record are never edited by hand.
 3. **The reader is cold and the only judge.** Spawn `said:feature-reviewer` cold with the printed brief alone, and on the one re-spawn its refusal line (Step 3); this skill judges nothing about the build.
 4. **One outcome line ends every run** (**Outcome**); the caller routes it.

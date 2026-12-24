@@ -25,8 +25,7 @@ row numbers a recheck read, 1-based over the verdict's table rows) only those ro
 it wrote. Exit 0 written, 1 refused (the validator's owed lines are printed, nothing written), 2 missing arguments or
 a record, lane or validator error (`error: <why>`, nothing written). Before it writes, the feature-review form sets the
 verdict file's `verdict:` line and each row the validator wrote REMARK to what the rows say, and after the rows it
-prints one `remark: <group> | <item> | <evidence>` line per REMARK row. Its `fr-target:` line records the number of
-`## Debrief close` footers the task log holds (`closes=<n>`).
+prints one `remark: <group> | <item> | <evidence>` line per REMARK row.
 """
 import argparse, os, re, subprocess, sys
 
@@ -152,8 +151,7 @@ def mutate(store, rows, history):
         docs_at = subprocess.run(["git", "-C", docs, "rev-parse", "HEAD"], capture_output=True,
                                  text=True).stdout.strip() if docs else ""  # the docs commit the read saw
         history = [l for l in history if not l.startswith("fr-target: ")] + (
-            ["fr-target: %s %s %s%s closes=%d" % (target, filed, said, " " + docs_at if docs_at else "",
-                                                  gate_record.log_closes(os.path.realpath(os.path.abspath(a.root)), a.out)[0])]
+            ["fr-target: %s %s %s%s" % (target, filed, said, " " + docs_at if docs_at else "")]
             if target and filed else [])  # the verdict outlives its rows
         return kept + new_rows, history
     rows = [l for l in rows if not l.startswith(mine)]

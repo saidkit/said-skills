@@ -11,7 +11,7 @@ Line grammar, one kind per line, read by a line parser:
   gate-recompute: <unit> exit=<n> <PASS|EXPECTED|FAIL> [ids]   rows of the current store (gate_recompute.sh)
   skill-doctor: <file> open-P1=<n> reviewer=<id> [base=<sha>]  rows of the current store (gate_record_row.py)
   feature-review: <row>                                         the feature read's rows, kept across stores
-  fr-target: <sha> <sha1> <PASS|FAIL> [<docs sha>] closes=<n>   the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores; on a lane whose docs root is a git repo of its own, the docs repo's HEAD at the filing; the number of `## Debrief close` footers of the task log at the filing (a line without it reads 0)
+  fr-target: <sha> <sha1> <PASS|FAIL> [<docs sha>]              the last filed feature read: its target commit, its verdict file digest and its verdict, kept across stores; on a lane whose docs root is a git repo of its own, the docs repo's HEAD at the filing (a `closes=<n>` at the end of an older line is read past)
   round: n=<k>, store=<identity>, <key>=<value>, ...            one per round, kept across stores
   matrix@<k>: <task> | covers: <c> | rules-applied: <r> | reviewer: <v>   round k's snapshot, kept across stores
 An old first line `head: <sha>` reads as `git <sha>`, a form no current store has (the record reads gate owed once),
@@ -22,9 +22,8 @@ identity: `tree <sha256>` where the physical lane root is in git (see identity()
   `SAID.working:` tree, the record itself, `.git` and `__pycache__`; a mount that is a file counts as that file; a
   symlink counts by its target text and is never followed. A mount that is missing, leaves the lane root or lies
   inside the working tree is a lane error.
-feature read: its state is `owed` (no sound rows, or the feature reopened after the filing: more close footers in the
-  task log than `closes=` and a task heading below the last), `FAIL` (a FAIL row), else `current`; no commit, store,
-  log, spec or rule moves it.
+feature read: its state is `owed` (no sound rows), `FAIL` (a FAIL row), else `current`; no commit, store, log, later
+  task, spec or rule moves it.
 check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or its store is not the current one and a
   read other than feature-review is named (an unreadable record is a read error, never overwritten);
   `Inspect owed: <read>, ...` (exit 1) when a named read has no well-formed rows at the current store. Reads:
@@ -117,15 +116,6 @@ def fr_docs(history):
         if m:
             return m.group(1)
     return None
-
-
-def fr_closes(history):
-    """The number of `## Debrief close` footers the log held when the last read was filed; 0 on a line without it."""
-    for ln in history:
-        m = re.fullmatch(r"fr-target: .* closes=(\d+)", ln)
-        if m:
-            return int(m.group(1))
-    return 0
 
 
 def file_digest(path):
@@ -490,40 +480,12 @@ def docs_pathspec(phys, docs, fid):
     return out
 
 
-def log_closes(root, path):
-    """(the `## Debrief close` footers of the feature's task log, True when a task heading stands below the last)."""
-    phys = os.path.realpath(os.path.abspath(root))
-    name = re.fullmatch(r"gate-(.+)\.md", os.path.basename(path))
-    shape = (lane_key(phys, "task-log") or "").strip().strip("`'\"")
-    if not name or not shape:
-        return 0, False
-    import said_status  # the board's one task-heading grammar; lazy: said_status imports this module
-    footers, below, fence = 0, False, False
-    try:
-        with open(os.path.join(phys, shape.replace("<id>", name.group(1))), encoding="utf-8") as fh:
-            for ln in fh:
-                mark = ln.lstrip()[:3]
-                if mark in ("```", "~~~") and (not fence or fence == mark):
-                    fence = False if fence else mark
-                elif not fence and re.match(r"##\s+Debrief close\b", ln, re.I):
-                    footers, below = footers + 1, False
-                elif not fence and said_status.HEADER_RE.match(ln.rstrip("\r\n")):
-                    below = True
-    except (OSError, UnicodeDecodeError):
-        return 0, False
-    return footers, below
-
-
 def fr_state(root, path, rec=None):
-    """The state of the feature read on the record: `owed` (no sound rows, or the feature was reopened after the
-    filing: more close footers than then and a task below the last), `FAIL` (a FAIL row is open), else `current`.
-    No commit, store, log, spec or rule moves it."""
+    """The state of the feature read on the record: `owed` (no sound rows), `FAIL` (a FAIL row is open), else
+    `current`. No commit, store, log, later task, spec or rule moves it."""
     rec = load(path) if rec is None else rec
     mine = [ln for ln in rec[1] if ln.startswith("feature-review: ")] if rec else []
     if not mine or feature_review_problem(mine, fr_doc_lane(root)) is not None:
-        return "owed"
-    footers, below = log_closes(root, path)
-    if footers > fr_closes(rec[2]) and below:
         return "owed"
     return "FAIL" if mine[0].startswith("feature-review: verdict | FAIL | ") else "current"
 

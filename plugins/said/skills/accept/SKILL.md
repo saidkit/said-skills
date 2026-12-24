@@ -20,7 +20,7 @@ description: >
 
 ## Contract
 
-1. **Read-only.** Never edits code, specs, or tasks. Surfaces verdicts; the operator decides the remediation path (re-open via `/said:impl`, or follow-up via `/said:add-task`).
+1. **Read-only.** Never edits code, specs, or tasks. Surfaces verdicts; a fix after a verdict is a new task (`/said:add-task`), never the old one set back to Todo.
 2. **Behaviour only.** Verifies the AC promises a feature or task made, bullet conditions or Gherkin scenarios. The test run and the QA checklist are the sibling `/said:review-qa`; no gate record is checked here.
 3. **Single pass.** One run classifies, executes and reports with no pause; it lands one PASS or one fix-and-re-run.
 4. **A record never refuses.** Only a wrong behaviour, a failed test or a failed build is a FAIL; wording and numbers are a printed remark.
@@ -28,7 +28,7 @@ description: >
 ## When this fires
 
 - `/said:accept <task-id>` — **task-mode**: that task's `### Acceptance` items.
-- `/said:accept <feature-id>` — **feature-mode (default)**: spec § Acceptance Criteria + every Done task's `### Acceptance`. With a verdict already in `accept-<feature-id>.md` it is a **late run** (see **Late run**).
+- `/said:accept <feature-id>` — **feature-mode (default)**: spec § Acceptance Criteria + every Done task's `### Acceptance`. With a verdict already in `accept-<feature-id>.md`, or a `## Debrief close` in the log, it is a **late run** (see **Late run**).
 - `/said:accept <feature-id> --feature-only` — feature-mode without the tasks: spec § Acceptance Criteria only.
 - `/said:accept <feature-id> fast-track F<NN>` -- **run-mode**: at a fast-track run's close, the listed ids' `### Acceptance` items only (see **Run-mode**).
 
@@ -49,7 +49,7 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
 
 ## Late run
 
-A task added after the last verdict sends the feature back here for that task alone. In feature-mode, when `accept-<feature-id>.md` holds a verdict section, take only:
+A task added after the last verdict sends the feature back here for that task alone; on a closed feature this is its run's accept. In feature-mode, when `accept-<feature-id>.md` holds a verdict section or the log a `## Debrief close`, take only:
 
 - the Done tasks no verdict covers: `python3 ${CLAUDE_SKILL_DIR}/../board/said_status.py <feature-id> --root <lane-root> --json` names them in `sub` as `accept owed: <ids>`; by hand, the Done tasks below the last `## Debrief close` that no section's `- Tasks:` line names, or that are Done after its date;
 - the items whose last verdict is FAIL (a manual one reads MANUAL-PENDING again), and the spec's Acceptance Criteria lines no section has checked;
@@ -120,7 +120,7 @@ In classification order (mechanical -> recorded-probe -> manual):
 2. **Recorded-probe (recorded-evidence mode).** Read the probe artifact (above the gate-reader threshold the gate reader reads a stored artifact and proposes the reading; a Checker's recorded verdict stays main's, Step 0 #5):
    - JSON wire probe -> parse + compare assertion against captured bytes.
    - Screenshot / Playwright snapshot (a `web`-surface probe) -> PASS if AC bullet says "captured" / "probe confirms X" and the artifact exists. The probe IS the evidence.
-   - An editorial verdict (a `doc` surface) -> read `review-doc-editorial-<feature-id>.md`.
+   - An editorial verdict (a `doc` surface) -> read `review-doc-editorial-<feature-id>.md`; for a task of a run on a closed feature, its `fast-track F<NN> code review:` line.
    - **NEVER re-execute a recorded UI / wire probe** -- a screenshot, a Playwright snapshot, a wire-JSON capture: the probe is evidence from the task close, and a re-run fails for reasons that are no AC drift.
 
 3. **Manual.** Emit checklist line with AC text verbatim + linked artifact path (if any). Verdict = `MANUAL-PENDING` until the operator marks it `PASS` or `FAIL`; the mark comes after the report (Phase C, **Gate effect**), and the run does not wait for it.
@@ -175,7 +175,7 @@ Gate effect for `/said:debrief`:
 - FAIL -> halt `/said:debrief` with redirect: "Resolve `/said:accept` failures first."
 - MANUAL-PENDING -> the close goes on; debrief names the open items on the close line and in its closing message. The merge waits for the operator's marks. Append each mark as a new verdict section (`- Tasks: none`), its `Verdict:` by the rules above.
 - **A PASS mark** on the last open item frees the merge.
-- **A FAIL mark** sends the fix back, before the close or after it: `/said:add-task <feature-id>` opens one fix task at once, with no question on where it lands. When it is Done, a late run checks that task and puts the failed item before the operator again, nothing else; debrief writes the next close line, and the merge keeps waiting until the item reads PASS.
+- **A FAIL mark** sends the fix back, before the close or after it: `/said:add-task <feature-id>` opens one fix task at once, with no question on where it lands. On a closed feature the task is a run of its own (`/said:said`, **Run close**), with no second debrief. When it is Done, a late run checks that task and puts the failed item before the operator again, nothing else; the merge keeps waiting until the item reads PASS.
 
 ## Anti-patterns
 
