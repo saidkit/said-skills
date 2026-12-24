@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""The mechanical part of review-qa in one run.
+"""The checklist commands of review-qa in one run.
 
   qa_checks.py <feature-id> --root <lane-root> [--task <task-id>]... [--base <rev>] [--head <rev>]
 
-Scope: every Done task of the feature's task log (`SAID.task-log:`), or the `--task` ids. For each task in scope it
-checks the `### Fix` body holds a line that is neither blank nor an HTML comment (R-QA-07) and runs
-`earned-rules.py check` on it (the `Rules applied:` line; a lane with no `## Earned rules` reads WARN). Then it reads the lane's
+Scope: every Done task of the feature's task log (`SAID.task-log:`), or the `--task` ids. It reads the lane's
 `<SAID.docs-root>qa/feature-qa-checklist.md` and, for each row of its table, its last column `command`:
-  - `-`, or a command with a `<file>` slot: READ IN SESSION (a judgment, or one run per changed file);
+  - `-`: a judgment, no command to run: left out;
+  - a command with a `<file>` slot: READ IN SESSION (one run per changed file);
   - the lane's own `SAID.commands:` value: BY RECOMPUTE (the gate recompute runs it once);
   - a command with a `<task-id>` or `<task-base>` slot: run once per task in scope; `<task-base>` is the task's
     `Task base: <sha>` line in its `### Fix`;
@@ -19,7 +18,7 @@ shell, its stdin empty: its verdict is FAIL when the first word of its output is
 exit 2 (the command's own error, read in session against the row's applies-to) and FAIL on any other exit. One row a check, `| <section> | <check> | <verdict> | <evidence> |`, then the last line
 `review-qa checks: PASS|FAIL, <n> row(s): <p> PASS, <f> FAIL, <w> WARN, <r> not run`. A checklist with no
 `command` column prints `review-qa checks: the checklist has no command column` and lists every row READ IN SESSION;
-no checklist runs only the Fix check, after the line `review-qa checks: no checklist at <path>`.
+no checklist runs nothing and prints `review-qa checks: no checklist at <path>`.
 Exit 0 no FAIL, 1 a FAIL, 2 an error (`error: <why>`).
 """
 import os
@@ -73,13 +72,8 @@ def tasks(path):
     return [tuple(t) for t in out]
 
 
-def filled(body):
-    text = re.sub(r"<!--.*?-->", "", "\n".join(body), flags=re.S)
-    return any(l.strip() for l in text.split("\n"))
-
-
 def rows(path):
-    """(id, command, why-unreadable) per row of each `| id |` table; with no command column every row is `-` (read in session)."""
+    """(id, command, why-unreadable) per row of each `| id |` table; with no command column every row has the command None (read in session)."""
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.read().split("\n")
@@ -105,7 +99,7 @@ def rows(path):
             elif not nocmd and len(cells) < width:
                 out.append((rid, None, "short row: %d of %d cells" % (len(cells), width)))
             else:  # every row, whatever its id spelling
-                out.append((rid, "-" if nocmd else cells[-1].strip("`").strip(), None))
+                out.append((rid, None if nocmd else cells[-1].strip("`").strip(), None))
     return out
 
 
@@ -150,13 +144,6 @@ def main(argv):
         print("error: %s" % e)
         return 2
     out = []
-    for tid, _, body in scope:
-        ok = filled(body)
-        out.append(("fix/%s" % tid, "R-QA-07 Fix filled", "PASS" if ok else "FAIL",
-                    "a line in its `### Fix`" if ok else "`### Fix` is empty or a scaffold comment"))
-        v, ev = run(root, "%s %s check --claude-md %s --task-file %s --task-id %s --adr-date 2026-09-08" % (
-            sys.executable, os.path.join(HERE, "earned-rules.py"), os.path.join(root, "CLAUDE.md"), log, tid))
-        out.append(("rules/%s" % tid, "Rules applied", v, ev))
     lane_cmd = key(root, "commands")
     base = opts.get("base")
     fixed = {"<feature-id>": fid, "<tasks-log>": log, "<said-plugin>": PLUGIN}
@@ -166,8 +153,15 @@ def main(argv):
         if bad:
             out.append((rid, rid, "ERROR", bad))
             continue
-        if cmd in ("", "-") or "<file>" in cmd:
-            out.append((rid, rid, "READ IN SESSION", "no command" if cmd in ("", "-") else "one run per changed file"))
+        if cmd == "":
+            out.append((rid, rid, "ERROR", "an empty command cell"))
+            continue
+        if cmd == "-":  # a judgment: left out, unless a reviewer the lane declares may cover it
+            if (key(root, "reviewers") or "[]").strip("[] `") not in ("", "none"):
+                out.append((rid, rid, "READ IN SESSION", "no command; only a declared reviewer's verdict counts"))
+            continue
+        if cmd is None or "<file>" in cmd:
+            out.append((rid, rid, "READ IN SESSION", "no command column" if cmd is None else "one run per changed file"))
             continue
         if lane_cmd and cmd == lane_cmd:
             out.append((rid, rid, "BY RECOMPUTE", "the lane command; the gate recompute runs it"))

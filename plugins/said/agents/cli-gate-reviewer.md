@@ -6,7 +6,7 @@ description: >
   and emitting an L1 verdict artifact. Deterministic:
   the oracle is the recompute `review-qa` runs once per feature, whose rows the script itself writes to the feature's record, so a fabricated PASS is caught.
   Runs when a lane declares `cli-gate` in `SAID.reviewers:` and its verdict is wanted
-  (`accept` reads the record instead when it is current); it does not modify code,
+  (`debrief` reads the record instead when it is current); it does not modify code,
   it runs the gate and records the verdict.
   NOT for a web or doc surface (their Checkers are web-ux and doc-editorial); NOT a substitute for review-qa, which runs the recompute once per feature.
 model: haiku
@@ -77,10 +77,9 @@ gate-recompute: evaluation/<unit> exit=1 FAIL <id>          (undeclared -> verdi
 
 Because the judge is a deterministic exit code, no verdict file is trusted. The oracle is the recompute
 `review-qa` runs once per feature: the script writes its rows to `<SAID.working:>/gate-<feature-id>.md`
-and this agent's L1 verdict file (`review-cli-gate-<task>.md`) copies its rows from that record. `accept` and
+and this agent's L1 verdict file (`review-cli-gate-<task>.md`) copies its rows from that record. `review-qa` and
 `debrief` read the record when its `store:` line matches the lane and rerun nothing; a stale or absent record stops them with
-`gate owed: run /said:review-qa <id>`. The engine's `said_status.py --reviewer-gate`, called by a gate for a
-Checker that is not oracle-kind or by an operator, still recomputes the gate (`said-recompute`) from the lane
+`gate owed: run /said:review-qa <id>`. The engine's `said_status.py --reviewer-gate`, called by an operator, still recomputes the gate (`said-recompute`) from the lane
 root. A fabricated `verdict: PASS` whose gate actually fails is caught at recompute. This is the
 one shipped Checker that exercises the recompute path on a live surface (`web-ux` is `comparative`
 and has no recompute).

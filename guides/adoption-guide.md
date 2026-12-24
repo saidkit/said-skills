@@ -130,15 +130,21 @@ said-checker:   completeness
 said-governs:   surface=<your surface>
 said-capture:   process-spawn
 said-judge:     oracle
-said-recompute: python3 "$SAID_PLUGIN_ROOT/skills/board/said_completeness.py"
+said-recompute: <your recompute>
 ```
 
 Adapt that block into your `docs/ux/feature-ux-rules.md`, instantiating `said-governs: surface=` to your medium (a left-in `<...>` is a config-error gate FAIL). `said-capture: process-spawn` means an oracle-tier container is verified by executing a read-only probe **when your capture manifest supplies a per-unit `cmd:`** -- for a **cli** lane that probe is the command's own `--help` (nothing extra to wire); for a **web** lane it is a DOM/route probe your lane supplies under its own cycle. **Absent a probe `cmd:`, the container falls to declared-evidence honestly** (read from the manifest's `built:` lines, reported as such) -- so the block applies one-shot on any surface and auto-strengthens to the oracle tier once you add a probe. Naming `completeness` in `SAID.reviewers:` WITHOUT this block makes the gate a BLOCKER.
 
 Prerequisites by Checker:
 - **`web-ux`** needs a running dev server URL the task ships to, a **seeded reference fixture** (visual-parity walks fail against an empty/404 backend -- provision seed data first), and a way to mint a dev auth token if the app is gated (document the recipe in your `## Lane` block).
-- **`completeness`** needs the Checker block above + `docs/ux/feature-ux-grammar.md` (the per-surface section) + a `uxtoc` `toc.md`; it re-derives the designed element set from the outline + grammar and checks it against the built surface. On a surface-bearing lane an absent grammar HALTs -- surface-gated, never version-gated.
+- **`completeness`** needs the Checker block above + `docs/ux/feature-ux-grammar.md` (the per-surface section) + a `uxtoc` `toc.md`; it re-derives the designed element set from the outline + grammar and checks it against the built surface. `/said:review-qa` runs it as one row of your `docs/qa/feature-qa-checklist.md` (below). On a surface-bearing lane an absent grammar HALTs -- surface-gated, never version-gated.
 - **`cli-gate` / `doc-editorial` / your api Checker** need whatever their `verify:` / `said-recompute:` actions call for (a built binary, the shippable docs, a reachable endpoint + schema).
+
+The `completeness` row. The plugin ships no recompute for it: `<your recompute>` is your lane's own script, the one your Checker block names. Its class is `mechanical`, and it applies to every feature that bears a surface; a feature with `**Surface:** none` passes it:
+
+```markdown
+| **<row id>** | every feature that bears a surface | Every element the design names is built or has a recorded drop. | mechanical | `if grep -q '^[*][*]Surface:[*][*][^a-z]*none' docs/features/<feature-id>.md; then echo PASS no surface; else SAID_ROOT=. SAID_WORKDIR=docs/working/<feature-id> SAID_GRAMMAR=docs/ux/feature-ux-grammar.md SAID_SURFACE=<your surface> SAID_PLUGIN_ROOT=<said-plugin> <your recompute>; fi` |
+```
 
 A surface-bearing lane does not skip its gate: if it declares a surface, its reviewers run -- so every reviewer named must resolve to a real Checker.
 

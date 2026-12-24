@@ -109,7 +109,7 @@ The script gives facts; you give the reading. After showing its output:
 
 ## The reviewer-set enforcement gate
 
-`said_status.py --reviewer-gate` is an **exit-coded** mode that validates a lane's declared `SAID.reviewers:` set (each Checker's verdict header + a deterministic-family recompute) and exits non-zero on a failing set. `/said:board` never invokes it; the gates do. No pre-close hook runs it automatically: the plugin's only hook is a `SessionStart` re-anchor that injects context and blocks nothing, and no artifact claims the close is auto-blocked; the live-close block stays the gates' own rule.
+`said_status.py --reviewer-gate` is an **exit-coded** mode that validates a lane's declared `SAID.reviewers:` set (each Checker's verdict header + a deterministic-family recompute) and exits non-zero on a failing set. No skill invokes it; an operator may. No pre-close hook runs it automatically: the plugin's only hook is a `SessionStart` re-anchor that injects context and blocks nothing, and no artifact claims the close is auto-blocked; the live-close block stays the gates' own rule.
 
 ## Reconstruction contract — what `said_status.py` computes (and the by-hand fallback)
 
@@ -118,8 +118,8 @@ Per registry feature-id, glob `<id>*` so sub-phased specs (`<id>-<slug>.md`) and
 **Phase — ordered checks, first match wins.** Order matters: a `Closed` feature also has `Todo == 0`, so check the footer before the count. Never key phase on `Todo == 0` alone.
 
 1. `## Debrief close` footer in a `<id>*.tasks.md` -> **Closed**
-2. spec + tasks, `Status: Todo` count `== 0`, no footer, `<working>/<id>/debrief.md` present -> **Debrief**
-3. spec + tasks, `Status: Todo` count `== 0`, no footer, no `debrief.md` -> **Inspect** — the gate window after the last task (`/said:flow` and `/said:said` name these same phases)
+2. spec + tasks, `Status: Todo` count `== 0`, no footer, an `accept*.md` report in `<working>/<id>/` (a run's `-F<NN>` report excluded) that covers every Done task below the last footer -> **Debrief**
+3. spec + tasks, `Status: Todo` count `== 0`, no footer, no such report -> **Inspect**, sub-state `accept owed: <ids>` when a report exists and leaves tasks out (no `- Tasks:` line of a verdict section names them, or they are Done after its date) — the gate window after the last task (`/said:flow` and `/said:said` name these same phases)
 4. spec + tasks, `Status: Todo` count `> 0` -> **Act**
 5. `<working>/<id>/scope.md` or a spec exists, no tasks -> **Act**, sub-state `architect step: scope.md, no spec` or `architect step: spec, no tasks`
 6. no scope.md, no spec -> **Scope** — append `, not started` when the working dir is absent or empty
@@ -128,7 +128,7 @@ Per registry feature-id, glob `<id>*` so sub-phased specs (`<id>-<slug>.md`) and
 Denominator = `Done + Todo` (Canceled + Backlog shown but excluded from the bar). If a `## Summary
 Table` exists, cross-check its rows vs the parsed counts; on mismatch emit a one-line **data-integrity** note — parsed `Status:` lines win, the table is a convenience index that can go stale.
 
-**Gate sub-ticks** (meaningful at Inspect, Debrief and Closed), from working-dir artifacts, a run's `-F<NN>.md` report excluded: `review-qa*.md`->qa; ->ux: `review-ux*.md`, or, when the lane's `## Lane` block declares Checkers in `SAID.reviewers:`, a `review-<checker-id>-<feature-id>*.md` for every one (the feature id right after the exact Checker id, so `cli` never ticks from a `cli-gate` file; one declared Checker's file alone does not tick; any verdict, PASS or FAIL: presence only; validation is the reviewer gate's), `accept*.md`->accept, `debrief.md`->debrief-started, `## Debrief close` footer->debrief-done; review-feature from the gate record's feature-review rows: `✓` pass, current, `FAIL`, `owed` (a filed read whose rows are gone or a reopened feature), `○` none filed. Render `✓` present, `○` pending, `-` n/a (`ux -` for a no-UI feature — absence of a UX gate is not a failure).
+**Gate sub-ticks** (meaningful at Inspect, Debrief and Closed), from working-dir artifacts, a run's `-F<NN>.md` report excluded: `review-qa*.md`->qa; ->ux: `review-ux*.md`, or, when the lane's `## Lane` block declares Checkers in `SAID.reviewers:`, a `review-<checker-id>-<feature-id>*.md` for every one (the feature id right after the exact Checker id, so `cli` never ticks from a `cli-gate` file; one declared Checker's file alone does not tick; any verdict, PASS or FAIL: presence only; validation is the reviewer gate's), `accept*.md`->accept (not while it leaves a Done task out), `## Debrief close` footer->debrief-done; review-feature from the gate record's feature-review rows: `✓` pass, current, `FAIL`, `owed` (a filed read whose rows are gone or a reopened feature), `○` none filed. Render `✓` present, `○` pending, `-` n/a (`ux -` for a no-UI feature — absence of a UX gate is not a failure).
 
 **Waiting on an operator question.** A separate axis from the gate ticks: a tick shows only that a file is present, never that it passed. A feature waits on one of two derived sources, the first that applies:
 1. The accept file: the newest `accept-*.md` in `<working>/<id>/` by modification time (a run's `-F<NN>` report excluded) whose last `Verdict:` line, bulleted (`- Verdict: ...`) or not, outside a code fence, reads exactly `MANUAL-PENDING` -> reason `accept MANUAL-PENDING`. The `accept` tick stays present; the wait says it has not passed.

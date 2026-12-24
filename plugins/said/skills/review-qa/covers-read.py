@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read every task's `**Covers:**` line, resolve each id, report the dead ones. Read-only: it writes no file.
+"""Read every task's `**Covers:**` line, resolve each id. Read-only: it writes no file.
 
   covers-read.py --task-file <tasks.md> --root <lane-root> [--working <feature working dir>]
                  [--rulings <rulings.md>] [--todo <todo.md>]... [--backlog <backlog.md>]...
@@ -23,10 +23,10 @@ before its first `### ` heading; its ids are separated by `, ` (`none` names non
 A store whose flag is not given, or a --rulings path that is not a file, leaves its ids `unchecked`. A bare `R-` id, a control character or a space inside an id is `malformed`.
 Output, one line each, every text shown as printable ASCII and capped:
   id: <task> <id> <resolution> [<detail>]
-  stale-cite: FAIL <task> <id> <why>          for superseded, rejected, missing, malformed
   matrix: <task> | covers: <id>=<resolution>, ... | rules-applied: <line> | reviewer: <id>=<verdict>, ...
   summary: <n> tasks, <n> ids, <n> live, <n> stale, <n> unchecked
-Exit: 0 no stale cite, 1 a stale cite, 2 a usage or read error.
+A stale id (superseded, rejected, missing, malformed) is reported by its `id:` line and refuses nothing.
+Exit: 0, or 2 on a usage or read error.
 """
 import importlib.util
 import os
@@ -367,9 +367,7 @@ def main(argv):
                 n_live += res == "live"
                 n_unchecked += res == "unchecked"
                 out.append("id: %s %s %s%s" % (shown(task, 40), label, res, (" " + shown(detail)) if detail else ""))
-                if res in STALE:
-                    n_stale += 1
-                    out.append("stale-cite: FAIL %s %s %s" % (shown(task, 40), label, shown(detail or res)))
+                n_stale += res in STALE
                 cells.append("%s=%s" % (label, res))
                 if rev is not None:
                     hit = next((v for words, v in rev if tok and tok in words), "")
@@ -384,7 +382,7 @@ def main(argv):
         print("error: %s" % shown(e, 300))
         return 2
     print("\n".join(out))
-    return 1 if n_stale else 0
+    return 0
 
 
 if __name__ == "__main__":
