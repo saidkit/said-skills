@@ -23,8 +23,9 @@ identity: `tree <sha256>` where the physical lane root is in git (see identity()
   `SAID.working:` tree, the record itself, feature specs and task logs, `.git` and `__pycache__`; a mount that is a file counts as that file; a
   symlink counts by its target text and is never followed. A mount that is missing, leaves the lane root or lies
   inside the working tree is a lane error.
-  The dirty part counts the feature's own files only: an uncommitted file that neither its task log names nor its spec
-  is belongs to someone else and moves nothing (own_file()); a record that is no feature's counts every file.
+  The dirty part counts the feature's own files only (own_file()): an uncommitted file that is not its spec, that its task
+  log does not name and that no commit carrying its id changed belongs to someone else and moves nothing; a record that is
+  no feature's counts every file.
 feature read: its state is `owed` (no sound rows), `FAIL` (a FAIL row), else `current`; no commit, store, log, later
   task, spec or rule moves it.
 check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or its store is not the current one (see release) and a
@@ -270,10 +271,29 @@ def git_dirty(phys, mounts, skip, own, leave=lambda rel: False):
     return sorted(set(entries))
 
 
+def committed_files(phys, ids):
+    """The lane-relative paths changed by the commits whose message carries one of the ids (a feature id, or a task id
+    less its counter), in the lane's repo, in each mount that is its own repo and in a docs repo beside it. The whole
+    message counts: one that only mentions the id names its files too, which can hold a read, never lose a file. A git
+    that fails names none."""
+    out, ids = set(), sorted(i for i in ids if re.fullmatch(r"[A-Za-z0-9-]+", i))
+    if not ids:
+        return out
+    pattern = "(^|[^A-Za-z0-9-])(%s)([^A-Za-z0-9]|$)" % "|".join(ids)
+    docs = [(lane_key(phys, "docs-root") or "").strip().strip("`'\"")] if docs_repo(phys) else []
+    for m in [""] + [m.strip("`'\"") for m in mount_list(lane_key(phys, "mounts")) if mount_repo(phys, m.strip("`'\""))] + docs:
+        here = os.path.realpath(os.path.join(phys, m))
+        r = subprocess.run(["git", "-C", here if os.path.isdir(here) else os.path.dirname(here), "log", "-E", "--grep=" + pattern,
+                            "--format=", "--name-only", "--no-renames", "--relative", "-z"], capture_output=True)
+        out |= {os.path.normpath(os.path.join(m, os.fsdecode(x))) for x in r.stdout.replace(b"\n", b"").split(b"\0") if x} if r.returncode == 0 else set()
+    return out
+
+
 def own_file(root, fid, changed=()):
-    """A test on a path: True for a file of feature fid: its spec, a path in changed (its committed diff), or one its
-    task log names: by its last two parts, by its bare name, by a folder above it, or by a `{a,b}` or `*` pattern. A
-    doubtful name counts as the feature's. With no log to read every file counts."""
+    """A test on a path: True for a file of feature fid: its spec, a path in changed (its committed diff), one its
+    task log names (by its last two parts, by its bare name, by a folder above it, or by a `{a,b}` or `*` pattern), or
+    one a commit of the feature changed (committed_files()). A doubtful name counts as the feature's. With no log to
+    read every file counts."""
     try:
         with open(os.path.join(root, (lane_key(root, "task-log") or "").strip().strip("`'\"").replace("<id>", fid or "")),
                   encoding="utf-8", errors="replace") as fh:
@@ -299,8 +319,14 @@ def own_file(root, fid, changed=()):
         for i in range(1, len(parts)):  # a folder above it: `a/`, `a/b/`, and from the third level down `a/b` too
             tail = re.escape("/".join(parts[max(0, i - 2):i]))
             named.append(r"(?<![\w.-])%s(?:/(?![\w.{*])%s)" % (tail, r"|(?![\w./-])" if i > 2 else ""))
-        return (rel in changed or rel == spec or any(re.search(n, log) for n in named)
-                or any(fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(rel, "*/" + p.lstrip("./")) for p in patterns))
+        if (rel in changed or rel == spec or any(re.search(n, log) for n in named)
+                or any(fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(rel, "*/" + p.lstrip("./")) for p in patterns)):
+            return True
+        if not commits:  # read once, and only for a file the log does not name
+            ids = {fid} | {m.group(1) for m in re.finditer(r"(?m)^## ([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)-\d+:", log)}
+            commits.append(committed_files(os.path.realpath(root), ids))
+        return rel in commits[0]
+    commits = []
     return test
 
 

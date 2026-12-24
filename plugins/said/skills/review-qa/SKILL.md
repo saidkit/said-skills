@@ -25,7 +25,7 @@ description: >
 1. **Read-only.** Never edits code, specs, or tasks. Surfaces verdicts (PASS / FAIL / WARN); the caller routes a FAIL. The one write besides the report is the gate record its scripts produce.
 2. **Hygiene only.** Runs the full test run and the checklist rows that name a command; the behavioral contract is the sibling `/said:accept`.
 3. **Project-agnostic commands.** Never hardcodes a language-specific command; quality-gate commands resolve at runtime via the same chain as `/said:impl` Step 0 #8.
-4. **A record never refuses.** Only a wrong behaviour, a new red test, a failed build or a failed command is a FAIL. A missing or malformed line of a log, a record or a field, a stale cite and a wrong number are remarks, printed in the report. A check that never ran is still owed.
+4. **A record never refuses.** Only a wrong behaviour, a new red test, a failed build or a failed command is a FAIL. A missing or malformed line of a log, a record or a field, a task or spec in an older form or with a field too many, a stale cite and a wrong number are remarks, printed in the report. A check that never ran is still owed.
 
 ## When this fires
 

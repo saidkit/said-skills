@@ -34,7 +34,7 @@ Task: attack a feature handoff before any rule is read. You are in the lane's ro
 - handoff: `{handoff}`
 - write: `{work}/attack.md`
 
-Do not read the lane's rule documents for this task: {rule-documents}. Read the handoff, the code and the files the handoff itself cites, other than those rule documents. Never read a post-implementation artifact, even a cited one: a running log (`wip*.md` and similar), a task log with `### Fix`, `### Deviations` or `### Gotchas` sections, a retrospective, a post-mortem, or another file of the handoff's folder.
+Do not read the lane's rule documents for this task: {rule-documents}. Read the handoff, the code and the files the handoff itself cites, other than those rule documents. Never read a post-implementation artifact, even a cited one: a running log (`wip*.md` and similar), a task log with `### Fix`, `### Notes`, `### Deviations` or `### Gotchas` sections, a retrospective, a post-mortem, or another file of the handoff's folder.
 
 1. List the handoff's decisions, D1, D2, ..., each with its handoff line number and its words: one bullet a line, `- D<n> ...`.
 2. Attack the handoff. For each finding give a kind, the handoff line it attacks, and the evidence as `path:line` with the words of that line:

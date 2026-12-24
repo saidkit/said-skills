@@ -128,8 +128,8 @@ def render_roster(data, stale_only=False, lane=None):
     return "\n".join(out)
 
 
-SEC_ORDER = ["Why", "Problem", "Root cause", "Approach", "Reading list", "Acceptance",
-             "Fix", "Deviations", "Gotchas", "Out of scope"]
+SEC_ORDER = ["Why", "Problem", "Root cause", "Decisions", "Approach", "Reading list", "Acceptance",
+             "Fix", "Notes", "Deviations", "Gotchas", "Out of scope"]
 
 
 TASK_STATUS_RANK = {"Todo": 0, "Backlog": 1, "Done": 2, "Canceled": 3, "Superseded": 4}

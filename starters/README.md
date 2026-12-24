@@ -13,7 +13,7 @@ A starter is its own cloneable git repo (e.g. a GitHub template) that a new proj
 | `docs/features/template.md`       | feature-spec template                               | `said:architect`                  |
 | `docs/features/template-tasks.md` | task-log template + discipline                      | `said:architect`, `said:add-task` |
 | `docs/qa/feature-qa-checklist.md` | hygiene-gate rules (your `R-*` labels)              | `said:review-qa`                  |
-| `docs/adr/`                       | ADR templates + seed decisions                      | all phases (`Refs:`)              |
+| `docs/adr/`                       | ADR templates + seed decisions                      | all phases                        |
 | `CLAUDE.md` bindings              | `## Lane` (surface, reviewers, ...), id-shape, `## Earned rules`, ADR short map | all skills          |
 
 ## Representation contract

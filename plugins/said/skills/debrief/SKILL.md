@@ -37,7 +37,7 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
 
 ## Step 2 - Make the spec true
 
-1. **False lines.** Read `### Deviations` and `### Gotchas` of the tasks in scope. Correct each spec line that a deviation made false; tick no box, sync no table, rewrite nothing else. Where the task does not settle which of the two is wrong, the spec or the product, that is a product or scope call, and a product or scope call stays an operator question: leave that line and name it in the closing message.
+1. **False lines.** Read `### Notes` of the tasks in scope (an older task: `### Deviations` and `### Gotchas`). Correct each spec line that the build made false; tick no box, sync no table, rewrite nothing else. Where the task does not settle which of the two is wrong, the spec or the product, that is a product or scope call, and a product or scope call stays an operator question: leave that line and name it in the closing message.
 2. **Decisions.** Run `python3 ${CLAUDE_SKILL_DIR}/rulings-read.py uncarried <SAID.working:>/rulings.md <spec>`. For the `uncarried` lines invoke `/said:architect` once, in its propagate path and on the spec alone, with each id, its line of the list read whole, and its evidence; it writes each decision under the clause it governs, the line ending `ruling: <id>`. The rulings list is read only.
    - Run the reader again: an id it still prints goes into the closing message with the prompt `/said:architect` propagate `<id>`.
    - `warn: no rulings list` means there is nothing to carry. An `error:` line (the list cannot be read) -> halt with it: decisions would be lost. A `malformed line` is named in the closing message; it holds nothing.

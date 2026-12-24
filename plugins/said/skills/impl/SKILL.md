@@ -7,7 +7,7 @@ description: >
   by the explicit command "/said:impl <task-id|feature-id> [<task-id> ...]"; a bare
   feature-id runs whole-feature mode. Two SKILL-level fan-out forms
   "/said:impl <task-id> arm" and "/said:impl <task-id> close" let `said:said` build
-  write-disjoint tasks concurrently (arms build, main decides). NOT for backlog
+  independent tasks concurrently (arms build, main decides). NOT for backlog
   additions — that's `/said:add-task`. NOT for spec authoring — that's `/said:architect`.
 ---
 
@@ -70,7 +70,7 @@ Resolve inputs and ground in calibration sources before Phase A starts:
    - **Heading present, `N = 0` -> proceed silently** (nothing earned yet is a valid state).
 10. **Resolve the lane's `## Significant ADRs (skill-referenced)` table** — a shortname -> this-lane's-ADR-file lookup, one row per shortname (the names a lane's rule lines or a task cite). Absent table -> the shortnames stay unbound; never a HALT.
 
-Don't load source UX specs upfront — the task's `**Files:**` `(full read)` mark (an older task: its Reading list) governs what to open at Phase A. Don't pull additional ADRs — Phase A's inventory surfaces task-specific needs.
+Don't load source UX specs upfront: Phase A reads what the task's Acceptance and Decisions cite, and finds the files itself.
 
 ## Phase A — Classify + Inventory
 
@@ -92,7 +92,7 @@ Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-c.md` (Contract rule 1) an
 
 ## Fan-out forms — `arm` and `close`
 
-Two SKILL-level forms let `said:said` fan out a feature's write-disjoint tasks (arms build, main decides). Procedure: `Read ${CLAUDE_SKILL_DIR}/references/fan-out.md` when Step 0 #1 selects either form.
+Two SKILL-level forms let `said:said` build independent tasks of a feature side by side (arms build, main decides). Procedure: `Read ${CLAUDE_SKILL_DIR}/references/fan-out.md` when Step 0 #1 selects either form.
 
 ## Step Final — Exit
 
@@ -102,7 +102,7 @@ Report:
 - Phase A inventory: <N> bullets satisfied at start / <M> at close.
 - Phase B rules implemented: <list>.
 - Phase C: parity `per profile.parity` <PASS / N/A>; quality gate `per profile.gate` <PASS / unbound>; `/said:review-ux` <PASS / N/A>; code-review `per profile.code-review` <PASS / SKIPPED — reason>; soft findings <fixed n, left n>.
-- `### Fix` / `### Deviations` / `### Gotchas` summary (one-line each).
+- `### Fix`, and `### Notes` if any (one line each).
 - Commit: <sha per repo / not committed — why>.
 - ADR / UX-spec edits made? (yes — paths / no).
 - Next task in batch (or batch complete); tasks held by a question, each with its id.

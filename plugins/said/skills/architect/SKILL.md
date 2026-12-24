@@ -17,7 +17,7 @@ description: >
 1. **Initial authoring only.** Writes a feature spec and its tasks log from a `scope.md`, as two files, never one; adding a task to an existing feature is `/said:add-task`, propagating new info is a surgical edit (When this fires).
 2. **Scope must be settled.** Section D empty, or resolved with an operator-attributed record (Step 0.2, cite-and-verify); otherwise BLOCK.
 3. **One pass, no stop.** Write both files, check them, report once. Ask only for a choice of how the feature behaves that the scope leaves open; the form of the text is never a question.
-4. **The spec says what is true once the feature is built, the tasks log says how.** A line the reader cannot check from outside belongs to a task.
+4. **The spec says what is true once the feature is built; the tasks log cuts it into pieces that land on their own.** Neither says which files change or how to build: the builder reads that from the code. A way of building the operator decided is a task's `### Decisions`.
 5. **Never implement.** The run ends at spec + tasks: no code edit, no coding agent; `/said:impl` is a separate call.
 
 ## When this fires
@@ -31,7 +31,7 @@ description: >
 **New info for a feature that has its spec** (a handoff result, a scope change, a discovery mid-build, a debrief's decisions, "process X and update spec + tasks") -> do not bounce; it is a direct edit, not a new authoring. Read the source, list the deltas, edit only the lines they touch, in the form each file already has:
 
 - Spec: change the requirement's line, or add one with the next number; a number is never reused. A line that carries a recorded decision ends with `ruling: <id>`.
-- Tasks: an uncommitted task is amended in place with a `### Deviations` note; for a committed one append a new task id.
+- Tasks: an uncommitted task is amended in place, its `### Decisions` and `### Acceptance`; for a committed one append a new task id.
 - The caller named the spec alone -> leave the log alone.
 
 Then run the self-test (Step 4) on the edited spec and report the diff. A change that turns a stated requirement around goes to the operator first, unless the source is the operator's own decision.
@@ -56,12 +56,12 @@ Fill `docs/features/template.md`, its sections in its order; a section the lane 
 - **Purpose** — one short paragraph from §A: who is stuck, on what, what changes.
 - **Non-goals** — what the scope puts out, one line each.
 - **Sources** — at most five: the documents that rule the feature, each with why. Never a `docs/working/` path: that folder is transient. The lane's decision ledger and the specs of sibling features go here when they rule the feature: the feature reader opens every file named here.
-- **Requirements** — `R1`, `R2`, ... One line each: the end state seen from outside, present tense, with the anchor of the rule that governs it (`<ux-spec>#<rule>`, never a paraphrase). Under it one to three `- [ ]` acceptance lines, each a thing to observe: what a user does and sees, what a caller sends and gets, a number with its limit.
+- **Requirements** — `R1`, `R2`, ... One line each: the end state seen from outside, present tense, every surface where it shows (a screen, a command, an endpoint, a file format, a document), with the anchor of the rule that governs it (`<ux-spec>#<rule>`, never a paraphrase). Under it one to three `- [ ]` acceptance lines, each a thing to observe: what a user does and sees, what a caller sends and gets, a number with its limit. Every surface the requirement names is in one of them.
 
 The requirements cover each of these the scope touches:
 
 - every user path that is new or changes, with its near miss;
-- every surface (screen, command, tool, page) where a changed value shows;
+- every surface where a changed value shows, those that show it today included: find them in the code, not in the scope alone;
 - every endpoint, file format or other contract with another lane or feature: its name and the document that holds its shape, never the shape itself;
 - a public surface another feature consumes and this one must keep.
 
@@ -82,35 +82,36 @@ Run this ONLY when about to reason over a surface-shape rule — the shape vocab
 
 1. **Cut.** Small tasks, each one change that lands and is checked on its own; by default one per piece of §B, plus what the spec needs before or after (a preparation, a removal).
 2. **The first real run.** One task, right after the first part that works by itself, runs the product on real data the way its user will and files a fix task for what breaks. A feature with nothing to run (`**Surface:** none`, a document) has none.
-3. **Order.** Two tasks that edit the same file are put in order; tasks that share none can be built side by side.
+3. **Order.** A task that needs what another builds stands after it; two that change the same surface stand one after the other.
 4. **Ids.** The form is `SAID.id-shape:`, the counter two digits.
    - One lane: `<PREFIX><NN>-<NN>`, from `01`.
    - Two or more lanes: `<PREFIX><NN>-<LANE>-<NN>`, a counter from `01` for each lane, one task for each lane a piece touches. The legal lanes are the `SAID.lanes:` registry, read WHOLE by `python3 ${CLAUDE_SKILL_DIR}/../board/said_status.py --registry --root <root>` (`<root>` = the directory whose `CLAUDE.md` declares it); echo its token and count. `refused:` -> HALT with that reason and point at `/said:setup`; never read the lanes off the line, a glob or example ids. A lane the feature needs and the registry lacks -> ASK.
-5. **A surface-governed task:** run Step 0.SC once, find the task's shape in the loaded registry, read in full each rule bundle the registry routes that shape to, and cite the rule ids that apply in the task's Approach and Acceptance. A shape two rows could fit -> ASK. A task with no surface shape skips this.
+5. **A surface-governed task:** run Step 0.SC once, find the task's shape in the loaded registry, read in full each rule bundle the registry routes that shape to, and cite the rule ids that apply in the task's Acceptance. A shape two rows could fit -> ASK. A task with no surface shape skips this.
 
 ## Step 3 — Write the tasks log
 
 The file header: the title, a line that the log is append-only (never overwrite an entry; a status change edits the `Status:` line only; a new task is appended), and one line pointing to `docs/features/template-tasks.md` and to the spec. No summary table: the board prints the status from the log.
 
-Each task is `## <task-id>: <Title>` in the form of `docs/features/template-tasks.md`, no other `###` header; what does not apply is left out, never written empty. A template still in the older form (`Priority`, `Refs`, `### Problem`) -> write the form below.
+Each task is `## <task-id>: <the outcome, in one line>` in the form of `docs/features/template-tasks.md`, no other `###` header; what does not apply is left out, never written empty. A template still in an older form (`Files`, `Priority`, `Refs`, `### Problem`, `### Approach`) -> write the form below. **Never write what the builder finds by reading the code:** a list of files to change or to read, a way of building, a step, a signature.
 
 - **Status:** `Todo (YYYY-MM-DD)`.
-- **Covers:** the line right after the status: the requirements it builds, `R1, R3`, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. Nothing covered -> `none`. Never a bare `R-` id: that is an earned rule. Never mint an id.
-- **Files:** `edit: <path>, ...; new: <path>; read: <path> (full read)`. Every file the task edits, a document included, then what must be read before the edit. The fan-out cuts tasks into parallel arms by the `edit:` and `new:` paths, so a file left out here is a collision.
+- **Covers:** the line right after the status: the requirements it builds, `R1, R3`, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. Nothing covered -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
 - **Blocked-on question (optional field):** emit `**Blocked-on question:** <id>` as a FIELD (a peer of Status, never a `###` section) when the task depends on an operator question the scope left open; the id is the §D item's, else `Q-<n>`. It follows that dependency, never a guess; the task is held until the question is lifted.
   - One line in the log's `## Lifted holds` section lifts it: `- <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]`, words from outside the agent in that session (example: `- Q-1 lifted-by: session 0f3c2a9e -- "use the Postgres advisory lock" -- 2026-09-23`).
-- **Why:** what is wrong or missing today; for a bug, its cause; what the task leaves out, when a reader would expect it in.
-- **Approach:** what to build and the decisions already made, rules cited by anchor. No step list, no signatures; a code sample only when the sample is itself the decision (a config literal, a folder layout).
-- **Acceptance:** `- [ ]` lines, each a thing to observe, citing anchors. Where it applies: the rule ids the shape must satisfy; for a wire method that is new or changed, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. A check only this feature needs is a line here. No general "gates green" line.
+- **Why:** what is wrong or missing today, and for whom; for a bug, its cause, if known.
+- **Decisions (optional section):** only what is already decided and the code does not show, each with its source: the operator's decisions of §D, a boundary that must not be crossed, what is left to another task, a source outside the repo the builder must read. A code sample only when the sample is itself the decision (a config literal, a folder layout). Nothing decided -> no section.
+- **Acceptance:** `- [ ]` lines, each a thing to observe that names the surface where it shows, one for every surface the task changes, citing anchors. The lines of the covered requirement are not repeated: `accept` reads them with these. They say it all -> one line, `- [ ] R2 as the spec states it.`; the task builds a part -> the line says which.
+  - Where it applies: the rule ids the shape must satisfy; for a wire method that is new or changed, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. A check only this feature needs is a line here. No general "gates green" line.
 
 ## Step 4 — Self-test
 
-Answer both from the two files, not from memory:
+Answer the three from the two files, not from memory:
 
 1. **Does each piece of the scope have a requirement?** Walk §B and §C: every piece, boundary and constraint is in a requirement or a non-goal.
 2. **Does each requirement have acceptance lines a stranger can check, and a task that covers it?** Every `R<n>` is in a `**Covers:**` line; every id a task covers is in the spec.
+3. **Is every surface checked?** Every surface a requirement names is in one of its acceptance lines, and each task says what to observe on the surfaces it changes.
 
-Run `ls` on every path the two files name: it exists, or a task's `new:` names it. A **no** -> add the missing line and test again. Still no because the scope does not say: BLOCK and report "scope.md is silent on `<gap>`. Need a scope update before `/said:impl`."
+Run `ls` on every path the two files name: it exists, or the line says the task creates it. A **no** -> add the missing line and test again. Still no because the scope does not say: BLOCK and report "scope.md is silent on `<gap>`. Need a scope update before `/said:impl`."
 
 ## Step 5 — Report
 

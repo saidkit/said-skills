@@ -90,7 +90,7 @@ Before you write a row, re-open each line it cites and confirm its quoted words 
 1. **Covers.** One row per id named in any task's `**Covers:**` line (a
    requirement `R<n>` of the spec, a todo or backlog id, a ledger id, a rule anchor, or a source anchor).
    Open the id's source, state the requirement in one clause, then give where
-   the build carries it (`path:line`).
+   the build carries it (`path:line`), on every surface the requirement names; a missing one is a FAIL.
 2. **Uncovered decisions.** One row per decision of the decision records (a
    ledger entry, a resolved open question) whose id no task's
    `**Covers:**` line names: where the build carries it. A decision is covered
@@ -99,7 +99,7 @@ Before you write a row, re-open each line it cites and confirm its quoted words 
    in this group or in group 1, never none.
 3. **Uncovered requirements.** One row per requirement of the spec, and per item
    of the upstream set that states something the build must carry, that no
-   task's `**Covers:**` line names: where the build carries it.
+   task's `**Covers:**` line names: where the build carries it, on each surface.
 4. **Earned rules.** One row per rule id of the `## Earned rules` section. A row judges the build at the
    target and the records as they now stand, not how an earlier task was
    done: a miss is PASS only with its repair opened at the target and cited; an

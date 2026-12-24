@@ -25,7 +25,7 @@ description: >
 ## Contract
 
 1. **Append-only, one writer.** Append a task entry, a fast-track block or its `closed:` line to an existing tasks log. Don't modify or reorder existing tasks, and never fill a gap in the numbers; the exceptions are a status change with its `### Fix`, which the close owns, and the `closed:` line below. Run in the main context only; a task found in a subagent or an arm returns as an owed item.
-2. **The template is the form.** Only the fields and sections of `docs/features/template-tasks.md`; what has nothing to say is left out. A template still in the older form (`Priority`, `Refs`, `### Problem`) -> write the form of Step 2.
+2. **The template is the form.** Only the fields and sections of `docs/features/template-tasks.md`; what has nothing to say is left out. A template still in an older form (`Files`, `Priority`, `Refs`, `### Problem`, `### Approach`) -> write the form of Step 2. Never write what the builder finds by reading the code: a list of files to change or to read, a way of building, a step, a signature.
 3. **No form.** Write the task from the request, the code and the spec. Ask only when neither says what is wrong or what should be true instead, and only that. A wish or a FAIL mark on a closed feature (one whose log has a `## Debrief close`) is its own answer: nothing is shown, asked or waited for.
 4. **The spec stays true.** A requirement the spec misses is added to the spec in the same edit; a task that contradicts the spec goes to the operator and nothing is written, unless the request is his own word (Step 1).
 5. **Never implement.** The run ends at the append: no code edit, no coding agent; `/said:impl` is a separate call.
@@ -33,7 +33,7 @@ description: >
 ## When this fires
 
 - `/said:add-task <feature-id>` — one task. `<feature-id>` in any case; read as UPPERCASE.
-- `bug` — the entry's `### Why` names the cause, with `file:line`; set only by the flag, never guessed from words in the request.
+- `bug` — the entry's `### Why` names the cause, with `file:line` when it is found; set only by the flag, never guessed from words in the request.
 - `lane=<LANE>` — the task belongs to that lane of a multi-lane feature.
 - `/said:add-task <feature-id> fast-track "<task ids>"` and `/said:add-task <feature-id> fast-track F<NN> closed` — see **Fast-track runs**.
 
@@ -73,30 +73,29 @@ A choice only the operator can make that the task depends on does not stop the a
 Append after a `---` separator:
 
 ```
-## <new-task-id>: <Title>
+## <new-task-id>: <the outcome, in one line>
 
 **Status:** Todo (YYYY-MM-DD)
-**Covers:** <R1, R3 and ledger ids, or none>
-**Files:** edit: <path>, <path>; new: <path>; read: <path> (full read)
+[optional] **Covers:** <R1, R3 and ledger ids>
 [optional] **Fast-track:** F<NN>
 [optional] **Blocked-on question:** <id>
 
 ### Why
-<what is wrong or missing; for a bug its cause; what is left out, when a reader would expect it in>
+<what is wrong or missing, and for whom; for a bug its cause, if known>
 
-### Approach
-<what to build and the decisions already made>
+[optional] ### Decisions
+- <what is already decided and the code does not show, with its source>
 
 ### Acceptance
-- [ ] <a thing to observe>
+- [ ] <the surface, and what to observe there>
 ```
 
-- **Covers:** the line right after the status: the requirements it builds, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. In an older spec with no `R<n>` ids, cover the requirement by `<spec file>#<heading-id>`. Never a bare `R-` id: that is an earned rule. Never mint an id.
-- **Files:** every file the task edits, a document included, then what must be read before the edit. The fan-out cuts tasks into parallel arms by the `edit:` and `new:` paths, so a file left out here is a collision.
+- **Covers:** the line right after the status: the requirements it builds, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. In an older spec with no `R<n>` ids, cover the requirement by `<spec file>#<heading-id>`. No requirement built -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
 - **Fast-track:** when the feature has an open run (a block with an empty `closed:`), the new task joins it with this field.
 - **Blocked-on question:** a field, never a `###` section; the id is the scope's §D id, else `Q-<n>`, explicit and never inferred from prose; the question's own text goes into `### Why` and into the report. The task is held until one line in the log's `## Lifted holds` section lifts it: `- <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]`, words from outside the agent in that session.
-- **Approach:** no step list, no signatures; rules cited by anchor; a code sample only when the sample is itself the decision.
-- **Acceptance:** what applies of: the rule ids the shape must satisfy; for a changed wire method, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. No general "gates green" line.
+- **Decisions:** the operator's decisions, a boundary that must not be crossed, what is left out, a source outside the repo the builder must read. A way of building goes here only when the operator decided it; a code sample only when the sample is itself the decision.
+- **Surfaces:** the Acceptance has one line for every surface the task changes (a screen, a command, an endpoint, a file format, a document), the surfaces that show the same value today included: look for them in the code before you write. The lines of the covered requirement are not repeated: `accept` reads them with these; they say it all -> `- [ ] R2 as the spec states it.`
+- **Acceptance** also carries what applies of: the rule ids the shape must satisfy; for a changed wire method, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. No general "gates green" line.
 
 ## Fast-track runs
 

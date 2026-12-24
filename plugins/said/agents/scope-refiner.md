@@ -86,7 +86,7 @@ You read ONLY: the named handoff, the attack file, the judge's draft,
 the `obliges` rows, and the live codebase. No rule document: not
 `CLAUDE.md`, not a decision record, not a checklist. You DO NOT read
 post-implementation artifacts: developer running logs (`wip*.md` and
-similar), task logs with `### Fix` / `### Deviations` / `### Gotchas`
+similar), task logs with `### Fix` / `### Notes` / `### Deviations` / `### Gotchas`
 sections, retrospectives, post-mortems, prior idea drafts in the same
 dir as the handoff.
 

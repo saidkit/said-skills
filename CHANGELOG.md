@@ -6,6 +6,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 **Breaking changes**
 
+- **A task says what must come out, not which files and how.** A new task has a title that states the outcome, `Status`, `Covers` (left out when it builds no requirement), `Fast-track` and `Blocked-on question` when they apply, then `### Why`, `### Decisions` (optional: only what is already decided and the code does not show, with its source), `### Acceptance` (what to observe on each surface) and, at the close, `### Fix` and an optional `### Notes`. The file list, `### Approach`, the reading list, `### Deviations` and `### Gotchas` are no longer written. A requirement of a new spec names every surface where it shows. Replace your lane's `docs/features/template-tasks.md` and `template.md` with the starter's; until you do, `/said:architect` and `/said:add-task` write the new form anyway. Older tasks, with or without a file list, still read.
 - **Records no longer written or read.** A task has no `Rules applied:` line, no note of a first failing run and no `Priority`; a tasks log has no summary table; a new spec has five parts (surface when it differs, purpose, non-goals, sources, requirements with acceptance lines). A script of yours that reads one of these finds nothing. Specs and logs in the older form still read.
 - **A record never refuses a close.** `/said:review-qa` and `/said:accept` refuse when the product, a test or a build is wrong, or when a check never ran. A wrong count, table, citation or wording is a printed remark.
 - **A close goes on with your own look open.** A manual item you have not marked no longer holds the close of a feature or of a fast-track run: the close line names it and only the merge waits. A mark of "fail" opens a fix task.
@@ -20,7 +21,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Changed:** a question to you holds only its own task and what depends on it. The session asks once and goes on with the next ready task, at most three features open. No step waits for "go", "next" or "proceed".
 - **Changed:** a small change to a closed feature, under a requirement its spec states, becomes a task in a run the session opens itself; only that task is reviewed and accepted, and all tests run once. Anything else is a new feature. The question "reopen or new" is gone.
 - **Changed:** a FAIL of `/said:review-qa`, `/said:accept` or a run's close that the session can fix itself becomes a fix task and the work goes on (`goal: continue`), as after a FAIL of the feature read. It stops only when the fix needs your decision or your action.
-- **Changed:** two tasks that share no file are built side by side by default; a third builder starts only when the directive asks to try one.
+- **Changed:** two tasks that change no surface in common are built side by side by default; a third builder starts only when the directive asks to try one. A builder leaves alone a file the other one changed and hands that work back; before the first close the session compares what the builders changed.
 - **Changed:** `/said:architect` writes the spec and the tasks in one pass, with no question on form and no stop for review; `/said:add-task` writes a task from your words, with no form. `short`, `auto` and `priority=` are accepted and do nothing.
 - **Changed:** `/said:scope-settle` shows you only real choices; the defaults stand in a file.
 - **Added:** a feature with something to run gets one task that runs it on real data, right after its first working part. `/said:accept` runs a feature with a screen from start to end with the lane's one command, on trial; a lane with no such command gets a remark.
@@ -39,6 +40,9 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 - **Changed:** `/said:debrief` reads the gate record once, for the tests and the feature read together; the record's round and matrix hold no close. A `review-qa` report that ran on other code does: the report keeps the store it ran on, and `gate_record.py stands` compares it with the code as it stands.
 - **Changed:** a release commit (only the package's own version, in its manifest and its npm, Cargo or uv lock file, and CHANGELOG headings, not a dependency's version) leaves the gate record current by itself; a moved file does not. `gate_record.py carry` is removed.
 - **Changed:** on a lane outside git the feature read cannot be made. `/said:review-feature` says so in a remark and the close goes on; it was owed for ever before.
+- **Changed:** `/said:accept` on a task or on a run also checks the acceptance lines of the requirements the task covers, since a task no longer repeats them.
+- **Changed:** `/said:impl` finds the files itself from the surfaces a task names, and at the close runs the tests of every unit it changed.
+- **Changed:** a file belongs to a feature when its log or spec names it, or when a commit that carries the feature's id or one of its task ids changed it.
 - **Changed:** an open task stops `/said:review-qa <feature-id>` and `/said:accept <feature-id>` with its id and `/said:impl`; the question whether it is in scope is gone.
 - **Changed:** a bad header of the lane's rules file or QA checklist is a remark, not a stop; the file is read whole either way. A covers read or a round that cannot be written is a remark too.
 
