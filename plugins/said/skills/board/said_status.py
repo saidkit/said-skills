@@ -121,7 +121,7 @@ def parse_tasks(paths):
     """Parse one feature's task log(s). Returns counts, dates, open items, footer, integrity."""
     counts = {"Done": 0, "Todo": 0, "Canceled": 0, "Backlog": 0}
     dates, todo_items, sections = [], [], 0
-    footer = False
+    footer, below = False, []  # below: the tasks after the last close footer, a Canceled or Backlog one aside
     cur_id, cur_title = None, None
     for path in sorted(paths):
         try:
@@ -130,12 +130,12 @@ def parse_tasks(paths):
             continue
         for ln in lines:
             if FOOTER_RE.match(ln):
-                footer = True
+                footer, below = True, []
                 continue
             h = HEADER_RE.match(ln)
             if h:
-                footer = False  # a task below the last close footer reopens the feature
                 cur_id, cur_title = h.group(1), h.group(2).strip()
+                below.append(cur_id)
                 sections += 1
                 continue
             s = STATUS_RE.match(ln)
@@ -147,9 +147,14 @@ def parse_tasks(paths):
                 d = DATE_RE.search(ln)
                 if d:
                     dates.append(d.group(1))
+                if status in ("Canceled", "Backlog") and cur_id in below:
+                    below.remove(cur_id)
                 if status == "Todo" and cur_id:
                     todo_items.append({"id": cur_id, "title": cur_title,
                                        "date": d.group(1) if d else None})
+    ran = {t for p in paths for r in parse_runs([p]) if not r["open"] for t in r["tasks"]}  # run ids repeat across logs
+    ran -= {t["id"] for t in todo_items}
+    footer = footer and all(t in ran for t in below)  # a task below the footer reopens, unless Done in a closed run
     total_status = sum(counts.values())
     integrity = None
     if sections and total_status and sections != total_status:
@@ -413,7 +418,7 @@ def feature_review_owed(root, workdir, fid):
 
 def feature_review_state(root, workdir, fid):
     """The gates field of the feature-reviewer's read: `pass` or `fail` from the record's rows, `owed` when the read on
-    record is owed (unsound rows, a reopen since the read, or a filed verdict whose rows a later write dropped), `-`
+    record is owed (unsound rows, or a filed verdict whose rows a later write dropped), `-`
     when no read was ever filed."""
     filed = any(os.path.isfile(os.path.join(workdir, n % fid)) for n in ("review-feature-%s.md", "review-doc-editorial-%s.md"))
     try:
@@ -2121,7 +2126,7 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
     if not faults:
         n = dirty()
         if n:
-            return _fr_owed("%d uncommitted file(s) outside the working dir" % n)
+            return _fr_owed("%d uncommitted file(s) of the feature" % n)
     if not stopped:  # the rows after a scan-ending fault are unread: their ids are not counted
         missing = [r for r in rule_ids if not any(_fr_names(c[0], r) for g, c in rows if g == "Earned rules")]
         if missing:
@@ -2241,7 +2246,7 @@ def feature_review_output(root, workdir, feature, decisions=(), cite_rows=None):
     sha = head_sha or (toks[1] if len(toks) > 1 else "")  # the verdict names a commit, the store does not
     wd = os.path.realpath(workdir)
     try:  # the lane's own paths: a nested lane, a mount repo and the working root are not counted
-        n = len(gate_record.git_dirty(root, ["."], wd, set(), gate_record.lane_leave(gate_record.lane_scope(root)))) if head_sha else 0
+        n = len(gate_record.own_dirty(root, wd, feature)) if head_sha else 0
     except gate_record.Error as e:
         return 2, ["error: %s" % e]
     try:
@@ -2258,7 +2263,7 @@ def feature_review_output(root, workdir, feature, decisions=(), cite_rows=None):
     except (OSError, UnicodeError):
         return 2, ["error: no readable %s in the working dir" % name]
     if n:
-        return 2, ["error: %d uncommitted file(s) outside the working dir" % n]
+        return 2, ["error: %d uncommitted file(s) of the feature" % n]
     said = re.match(r"target-sha:[ \t]*([0-9a-f]{40})[ \t\r]*$", (text.split("\n") + ["", ""])[1])
     if head_sha and said and said.group(1) != head_sha and subprocess.run(
             ["git", "-C", root, "merge-base", "--is-ancestor", said.group(1), head_sha], capture_output=True).returncode == 0:
