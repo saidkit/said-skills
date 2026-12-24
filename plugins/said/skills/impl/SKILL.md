@@ -60,7 +60,7 @@ Resolve inputs and ground in calibration sources before Phase A starts:
    - BLOCK + redirect on failure: missing tasks file (no glob match) -> `/said:architect`; missing task heading -> `/said:add-task`.
 2. **Resolve companion spec path** from `SAID.feature-spec:` on the `## Lane` block; no key -> HALT; sub-phased features use slug-suffixed names (e.g., `<feature-id>-phaseB.md`). If `<feature-id>.md` missing, scan `docs/features/<feature-id>*.md`; ask operator to confirm.
 3. **Read task body in full.** Locate `## <task-id>:` in the tasks file and read the whole entry. Verify `Status:` is `Todo (YYYY-MM-DD)`; BLOCK on Done per "When this fires" redirect.
-4. **Skim companion spec § Per-feature scope** for this task's piece. Don't full-read the spec — the task body's Reading list is canonical.
+4. **Read the requirements this task covers** in the companion spec: the lines its `**Covers:**` names, with their acceptance lines (an older spec: the section on this task's piece). Not the whole spec.
 5. **Read `docs/features/template-tasks.md`** in full. Phase C's close-of-task 5-step review enforces it.
 6. **Resolve surface + reviewers + profile.** Read `SAID.surface:` (the medium; required — an omitted key HALTs, never a last-resort default) and `SAID.reviewers:` (the Checkers, a list read WHOLE) from the `## Lane` block. Read `SAID.code-review:` (scalar; `on` | `off`; optional — absent -> the loaded profile's `code-review` slot decides). Read `SAID.profile:` and LOAD that profile WHOLE per Contract rule 2; echo `profile: <name>, <N> slots`.
 7. **Skim project calibration.** Scan `docs/features/*.tasks.md` for the most recent closed task with a multi-pass `### Fix` block (failure mode this driver prevents) and the most recent single-pass close (target shape every task lands on). If the project has no closed tasks yet, skip — the rules below stand on their own.
@@ -69,9 +69,9 @@ Resolve inputs and ground in calibration sources before Phase A starts:
 9. **Resolve the lane's implementation rules — `## Earned rules`.** Run the bundled counter from the sibling skill: `python3 ${CLAUDE_SKILL_DIR}/../review-qa/earned-rules.py count <lane-root>/CLAUDE.md`, where `<lane-root>` is the directory holding the `CLAUDE.md` whose `## Lane` block Step 0 #1 read — the root every `SAID.<axis>:` path is relative to. The section is the lines from the anchored heading `^## Earned rules` (leading-words match; canonical form `## Earned rules (full context in linked ADR)`) to the next `^## ` heading or EOF; the rule count `N` is its `^- ` lines (indented sub-bullets do not count); a rule id is the first whole token matching `R-[A-Z]+-[A-Z0-9-]+` on a line — a line without one is applied but uncitable. Echo `N rules` and the ids. Never count or recall the rules yourself — the loaded section is the only source.
    - **No heading (the counter exits 3) -> HALT, vocally:** *add a `## Earned rules` section to the lane's `CLAUDE.md` (one rule per `- ` line, an `R-*` id, a link to its ADR), then re-run.* Never proceed without it, never invent a rule. In the `arm` form the HALT is returned immediately as the close block — the arm builds nothing.
    - **Heading present, `N = 0` -> proceed silently** (nothing earned yet is a valid state).
-10. **Resolve the lane's `## Significant ADRs (skill-referenced)` table** — a shortname -> this-lane's-ADR-file lookup, one row per shortname (the names a lane's rule lines or a task's `Refs:` cite). Absent table -> the shortnames stay unbound; never a HALT.
+10. **Resolve the lane's `## Significant ADRs (skill-referenced)` table** — a shortname -> this-lane's-ADR-file lookup, one row per shortname (the names a lane's rule lines or a task cite). Absent table -> the shortnames stay unbound; never a HALT.
 
-Don't load source UX specs upfront — the task body's Reading list `(full read)` flag governs what to open at Phase A. Don't pull additional ADRs — Phase A's inventory surfaces task-specific needs.
+Don't load source UX specs upfront — the task's `**Files:**` `(full read)` mark (an older task: its Reading list) governs what to open at Phase A. Don't pull additional ADRs — Phase A's inventory surfaces task-specific needs.
 
 ## Phase A — Classify + Inventory
 
@@ -105,7 +105,6 @@ Report:
 - Phase C: parity `per profile.parity` <PASS / N/A>; quality gate `per profile.gate` <PASS / unbound>; `/said:review-ux` <PASS / SOFT-FLAGs / N/A>; code-review `per profile.code-review` <PASS / Soft-deferred / SKIPPED — reason>.
 - `### Fix` / `### Deviations` / `### Gotchas` summary (one-line each).
 - Commit: <sha per repo / not committed — why>.
-- `Refs:` filled? (yes — paths / no).
 - ADR / UX-spec edits made? (yes — paths / no).
 - Next task in batch (or batch complete).
 

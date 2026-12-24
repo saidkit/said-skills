@@ -26,7 +26,7 @@ description: >
   - `--mount-base`: the base of a declared mount that is its own git repo, one per such mount; without it `--base` is used when that commit is in the mount repo, else the read is owed. A `--base` found only in a mount repo reads no lane diff, and the brief says so with a `lane diff: none` line.
   - `--docs-base`: on a lane whose docs root is a git repo of its own, the docs repo's base commit; without it the base is the parent of the first docs commit that adds the feature's spec or working dir, and with no such commit the read is owed. The brief then names the docs diff by its command, cited as `docs/<path>`; `--mount-base docs=` stays refused.
   - `--capture-ref`: a non-empty capture file in the feature's `SAID.working:` dir, named relative to it, never the gate record; on a feature with no capture, the literal `none` (the reader then writes its Captures group as `none`).
-  - `--ledger`: one per ledger file the spec cites under `## Context to load`; the script adds the working dir's `scope.md` itself when it exists.
+  - `--ledger`: one per ledger file the spec cites under `## Sources` (an older spec: `## Context to load`); the script adds the working dir's `scope.md` itself when it exists.
   - `--root`: the lane root, the directory whose `CLAUDE.md` holds the lane's `## Lane` block; default the current lane's.
 
 ## Step 1 - Prepare

@@ -46,7 +46,7 @@ full before you write a row:
 - On `mode: recheck`, read only `delta diff:`, the `open row` lines and the files those rows cite, at the target. Judge only whether each finding is fixed; look for nothing else. Reply in the **Recheck** form (Output).
 - The feature spec.
 - The decision records your brief names, each in full: each decision-ledger
-  file the spec cites under `## Context to load`, and the resolved open
+  file the spec cites under `## Sources` or `## Context to load`, and the resolved open
   questions (section D) of the feature's `scope.md`, each citing the
   operator's answer (the rest of `scope.md` is not read). A record the brief
   does not name is not read.
@@ -87,15 +87,15 @@ When a missing file is itself the finding, name its path with no line number.
 So a row cites only a file you opened, and holds no other `path:line`-shaped string, not even in words quoted from a line you cite. An example, a placeholder or a path quoted from a source, such as the example path in the cite paragraph above, is named in words, never as a `path:line`: cite its line and write "the example path there".
 Before you write a row, re-open each line it cites and confirm its quoted words stand on that line; when they stand on another line, cite that line instead.
 
-1. **Covers.** One row per id named in any task's `**Covers:**` line (a todo
-   or backlog id, a ledger id, a rule anchor, or a source anchor).
+1. **Covers.** One row per id named in any task's `**Covers:**` line (a
+   requirement `R<n>` of the spec, a todo or backlog id, a ledger id, a rule anchor, or a source anchor).
    Open the id's source, state the requirement in one clause, then give where
    the build carries it (`path:line`).
 2. **Uncovered decisions.** One row per decision of the decision records (a
    ledger entry, a resolved open question) whose id no task's
    `**Covers:**` line names: where the build carries it. A decision is covered
-   only when a `Covers` line names it; a mention in a `Refs:` line does not
-   count, and you do not read `Refs:` for it. Every decision gets exactly one row,
+   only when a `Covers` line names it; a mention elsewhere in a task does not
+   count. Every decision gets exactly one row,
    in this group or in group 1, never none.
 3. **Uncovered requirements.** One row per requirement of the spec, and per item
    of the upstream set that states something the build must carry, that no
@@ -142,8 +142,7 @@ see. Do not widen your read set to resolve one.
       evidence cannot support, hype a mechanical check cannot catch.
 
 Add no group and no table beyond these. A requirement with no place in
-groups 1 to 5 goes to group 3 or group 6 (a doc-lane editorial finding goes to
-group 7), never into a table of your own.
+groups 1 to 5 goes to group 3 or group 6 (editorial: group 7).
 Keep each row to one or two lines.
 
 ## Output

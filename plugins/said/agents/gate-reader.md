@@ -46,7 +46,7 @@ model: inherit
 - **items**: main's complete item list. Main assigns one independently consumed claim, cite, AC or candidate per
   item; multiple items may share the same complete bounded source. Each entry gives one unique item id from the
   closed safe grammar `[A-Za-z0-9._/-]+`, its exact allowed reading subset, source and full bounded extent: a Fix
-  block, Refs cite item, or AC item plus named evidence source.
+  block or AC item plus named evidence source.
 - **rules**: the rules input the step needs but this agent cannot see; use `none` when the step is self-contained.
 
 ## Procedure

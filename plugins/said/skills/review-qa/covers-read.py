@@ -8,6 +8,7 @@
 A task is a `## <id>: <title>` heading outside a code fence, the id letters, digits and hyphens in two or more
 segments, the last all digits; its Covers line is the first `**Covers:**` line
 before its first `### ` heading; its ids are separated by `, ` (`none` names none; an empty line is `malformed`). Each id resolves as:
+  R<digits>           a requirement of the spec beside the log: a line whose first word is the id
   WR-<10 digits>[-<digits>]  a line of --rulings: live (pending, landed), superseded, rejected, or missing
   @<digits>           an entry id of a --todo or --backlog file (read with the board's todo-md reader)
   DL-<id>, CL-<id>    a --ledger line whose first word is the id (after list, heading and bold marks)
@@ -186,6 +187,9 @@ class Stores(object):
         self.line_ids = self._line_ids(args["todo"], args["backlog"])
         self.ledger = self._ledger(args["ledger"])
         self.files = {}
+        log = args["task-file"]
+        spec = log[:-len(".tasks.md")] + ".md" if log.endswith(".tasks.md") else ""
+        self.spec = spec if os.path.isfile(spec) else None  # the feature's spec, beside its log
 
     def _rulings(self, path):
         if path is None:
@@ -287,6 +291,10 @@ def resolve(tok, st):
         if e["status"] == "superseded":
             return "superseded", "cite %s instead" % shown(e.get("arrow") or "its successor", 40)
         return "rejected", "the ruling was rejected"
+    if tok[0] == "R" and tok[1:].isascii() and tok[1:].isdigit():
+        if st.spec is None:
+            return "unchecked", "no spec beside the log"
+        return ("live", "") if tok in st.fragments(st.spec)[1] else ("missing", "the spec has no such requirement")
     if tok.startswith("@") and tok[1:].isdigit() and tok[1:].isascii():
         if st.line_ids is None:
             return "unchecked", "no --todo or --backlog"
