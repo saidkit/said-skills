@@ -78,7 +78,8 @@ carries the item, a FAIL or REMARK row cites the line that contradicts it or
 says what is missing.
 
 **What blocks.** FAIL only when the product works wrongly or a requirement of
-the spec is not met; say which. Any other finding is REMARK: a slip in a
+the spec is not met; say which, and list in that row every variant of its class
+you can construct, not only the first. Any other finding is REMARK: a slip in a
 record, a wrong count, a wording, a rule broken with no effect on either.
 
 Write each cite as `path:line`, the path in full and relative to the lane root (a file beside the lane through `..`), never absolute: `docs/working/PROJ-01/scope.md:73`, never `scope.md:73`; the line's words may follow in double quotes, exactly as on the line, so quote a part with no pipe (`[pipe]` cannot match there). Never shorten a path to its file name. `/said:review-feature` checks every `path:line` in a row as a cite, in backticks or quotes too: a file that is not there, a line that is not there or quoted words not on that line refuse the whole reply.

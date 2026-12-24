@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL = "**Covers:**"
 STALE = ("superseded", "rejected", "missing", "malformed")
 LIVE_RULING = ("pending", "landed")
-REQUIREMENT = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(?:\*\*|__)?(R\d+)(?![A-Za-z0-9])", re.ASCII)
+REQUIREMENT = re.compile(r"(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?[*_`\[]{0,3}(R\d+)(?!\.?[A-Za-z0-9])", re.ASCII)  # a bullet at the margin
 
 
 class ReadError(Exception):
@@ -209,24 +209,27 @@ class Stores(object):
         after the id allowed when one file matches; without the key it is looked for beside the log."""
         log = os.path.abspath(args["task-file"])
         fid = os.path.basename(self.working) if self.working else os.path.basename(log).split(".")[0]
-        key = (_sibling("gate_record").lane_key(self.root, "feature-spec") or "").strip().strip("`'\"")
+        key = (_sibling("gate_record").lane_key(self.root, "feature-spec") or "").split(" #")[0].strip().strip("`'\"")
         spec = os.path.join(self.root, key.replace("<id>", fid)) if key else os.path.join(os.path.dirname(log), fid + ".md")
         if not os.path.isfile(spec):
             folder, stem = os.path.split(spec[:-len(".md")] if spec.endswith(".md") else spec)
             near = [n for n in (sorted(os.listdir(folder)) if os.path.isdir(folder) else [])
-                    if n.startswith(stem + "-") and n.endswith(".md") and not n.endswith(".tasks.md")]
+                    if n.startswith(stem + "-") and not n[len(stem) + 1].isdigit() and n.endswith(".md") and not n.endswith(".tasks.md")]
             if len(near) != 1:
                 return None
             spec = os.path.join(folder, near[0])
         ids, under, fences, comment = set(), False, Fences(), False
         for ln in read_lines(spec):
-            if comment or ln.lstrip().startswith("<!--"):
+            if comment:
                 comment = "-->" not in ln
                 continue
             if fences.skip(ln):
                 continue
+            if ln.lstrip().startswith("<!--"):
+                comment = "-->" not in ln
+                continue
             if ln.startswith("## "):
-                under = "requirements" in ln.lower().split()
+                under = "requirements" in ln.lower().replace(":", " ").split()
             m = under and REQUIREMENT.match(ln)
             if m:
                 ids.add(m.group(1))

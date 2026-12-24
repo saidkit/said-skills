@@ -142,7 +142,7 @@ Output the agent's structured report verbatim, followed by:
 - the recommended next step:
   - all PASS -> "Task is ready to close. Update status in `docs/features/{FEATURE}.tasks.md` and add a `### Fix` line."
   - any FAIL on a hard rule -> "Fix the FAIL list, then re-run /said:review-ux <task-id>."
-  - SOFT-FLAGs only -> "Soft flags do not block close. Decide whether to address now or defer."
+  - SOFT-FLAGs only -> "Soft flags do not block close: the session fixes each now or leaves it."
 - At run scope: all PASS -> "Continue the run's close: `/said:accept <feature-id> fast-track F<NN>`." SOFT-FLAGs only at run scope -> the verdict is PASS and the flags are listed in its body; continue the close the same way. Any FAIL -> "The run stays open: add a fix task under it (`/said:add-task`), build it, then re-run the run's close."
 
 **Nothing shipped.** When the lane's `SAID.mounts:` is `none` (the doc arm's head clause), there is no agent report and no FAIL list: print the verdict `N/A-NOTHING-SHIPPED` in place of the three above. The next step at task scope: "Nothing shipped, nothing to review: the task is ready to close; update status in `docs/features/{FEATURE}.tasks.md` and add a `### Fix` line." At feature scope: "Nothing shipped: the review-ux gate passes as N/A." The reviewer gate records `doc-editorial: N/A -- SAID.mounts: none, nothing shipped`. At run scope: "Nothing shipped: no review-ux report is owed for the run; continue the run's close with `/said:accept <feature-id> fast-track F<NN>`."

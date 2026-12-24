@@ -25,9 +25,9 @@ Standing for the whole run — the head of this file is what a compaction re-att
 
 This skill drives an architected task from `Status: Todo` to `Status: Done` through three phases: Phase A classifies + inventories the work against the task's Acceptance checklist; Phase B implements rule-by-rule, each new behaviour with its test; Phase C verifies via the parity check + the quality gate + `/said:review-ux` + the close-of-task 5-step review, each `per profile.<slot>`. The Architect step is the input boundary (this skill reads what `/said:architect` produced); the output boundary is Phase C step 7: it commits, or hands off, as the lane's `R-COMMIT-01` rule says; push and merge stay the operator's, never auto-driven.
 
-The skill itself is the orchestrator — there is NO separate agent. You — the main agent — drive three sequential phases within ONE invocation. Each phase declares its stance up front so verification work and implementation don't blur. **Operator pauses at every phase boundary are mandatory in the interactive forms; no auto-progression.** (The `arm` fan-out form is the exception — it forces autonomy and returns every pause as an owed item; see **Fan-out forms**.)
+The skill itself is the orchestrator — there is NO separate agent. You — the main agent — drive three sequential phases within ONE invocation. Each phase declares its stance up front so verification work and implementation don't blur. **No pause between phases, rules or tasks: report a line and go on.** Only an operator question waits, and it holds this task alone (`references/phase-b.md`, **Operator questions**).
 
-**Single-pass goal.** Multiple "Pass 1 / Pass 2 / Pass 3" entries in a closed task's `### Fix` block = failure mode. The whole point of conformance-fold Acceptance (the Architect step's settlement) + 3-phase driver is to make every task close single-pass. If you find yourself thinking "I'll defer X to a Pass 2" mid-Phase B — STOP. Either widen Phase B to satisfy X now, or surface X as an operator question (declare scope-creep, or split into a new task via `/said:add-task`).
+**Single-pass goal.** Multiple "Pass 1 / Pass 2 / Pass 3" entries in a closed task's `### Fix` block = failure mode. The whole point of conformance-fold Acceptance (the Architect step's settlement) + 3-phase driver is to make every task close single-pass. If you find yourself thinking "I'll defer X to a Pass 2" mid-Phase B — STOP. Either widen Phase B to satisfy X now, or split X into a new task via `/said:add-task`; X is an operator question only when it changes what the product does in a way no requirement states.
 
 ## When this fires
 
@@ -35,8 +35,8 @@ The user invokes:
 
 - `/said:impl <task-id>` — single-task run; feature-id auto-derived (see Step 0).
 - `/said:impl <task-id-1> <task-id-2> ...` — explicit batch; all task-ids must share one feature.
-- `/said:impl <feature-id>` — whole-feature mode: drives every `Status: Todo` task in file order with operator pause between. Idempotent — re-running picks up at the next `Status: Todo` after closures.
-- `/said:impl <task-id> arm` — **fan-out arm** (SKILL-level, issued only by `said:said`): Step 0 + Phase A + Phase B under forced autonomy — no operator pause, no log write, no commit — returning a close block (owed items included). See **Fan-out forms**.
+- `/said:impl <feature-id>` — whole-feature mode: drives every `Status: Todo` task in file order, one after another; a task held by an operator question, and one that depends on it, is passed over. Idempotent — re-running picks up at the next `Status: Todo` after closures.
+- `/said:impl <task-id> arm` — **fan-out arm** (SKILL-level, issued only by `said:said`): Step 0 + Phase A + Phase B under forced autonomy — no operator, no log write, no commit — returning a close block (owed items included). See **Fan-out forms**.
 - `/said:impl <task-id> close` — **fan-out close** (main): apply an arm's returned close block, then run Phase C. See **Fan-out forms**.
 
 If a task ID doesn't resolve, batch task-ids don't share a feature, or a task is already `Status: Done` — BLOCK + redirect (`/said:add-task <feature-id>` for follow-ups, never amend closed tasks; `/said:architect` for new features).
@@ -74,19 +74,19 @@ Don't load source UX specs upfront — the task's `**Files:**` `(full read)` mar
 
 ## Phase A — Classify + Inventory
 
-> **Stance: read the task. Classify it. Say how it is tested. Inventory current state against the Acceptance checklist with file:line evidence. Verification work, not coding. Report and STOP.**
+> **Stance: read the task. Classify it. Say how it is tested. Inventory current state against the Acceptance checklist with file:line evidence. Verification work, not coding. Report and go on to Phase B.**
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-a.md` (Contract rule 1) and follow it.
 
 ## Phase B — Build
 
-> **Stance: turn `[ ]` into `[x]` rule-by-rule. New behaviour gets its test in the same unit; work `per profile.carve-out` needs none. The `## Earned rules` briefing comes before every unit (Contract rule 3). One rule, one confirmation in chat. NO batching. NO "I'll defer X to a Pass 2" thinking. `<typecheck>` after every changed file.**
+> **Stance: turn `[ ]` into `[x]` rule-by-rule. New behaviour gets its test in the same unit; work `per profile.carve-out` needs none. The `## Earned rules` briefing comes before every unit (Contract rule 3). One rule, one line of evidence in chat. NO "I'll defer X to a Pass 2" thinking. `<typecheck>` after every changed file.**
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-b.md` (Contract rule 1) and follow it — it carries Step 0.SC (the surface-contract load) and the **Anti-patterns**, which are standing for every phase, not only B (a mid-flight scope addition is classified, never silently folded, in any phase).
 
 ## Phase C — Verify and close
 
-> **Stance: read the task body cold. Run the parity check `per profile.parity`. Run the quality gate `per profile.gate`. Invoke `/said:review-ux` for a lane with an agent-form Checker. Run the code-review `per profile.code-review`. Run the close-of-task 5-step, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers review-ux, the code review and the owed-rows check to the run's close (`references/phase-c.md`, **Fast-track run**).
+> **Stance: read the task body cold. Run the parity check `per profile.parity`. Invoke `/said:review-ux` for a lane with an agent-form Checker. Run the code-review `per profile.code-review`. After the last review run the quality gate `per profile.gate`, once. Run the close-of-task 5-step, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers review-ux, the code review and the owed-rows check to the run's close (`references/phase-c.md`, **Fast-track run**).
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-c.md` (Contract rule 1) and follow it.
 
@@ -101,10 +101,10 @@ Report:
 - Task ID closed; `Status: Done (YYYY-MM-DD)`.
 - Phase A inventory: <N> bullets satisfied at start / <M> at close.
 - Phase B rules implemented: <list>.
-- Phase C: parity `per profile.parity` <PASS / N/A>; quality gate `per profile.gate` <PASS / unbound>; `/said:review-ux` <PASS / SOFT-FLAGs / N/A>; code-review `per profile.code-review` <PASS / Soft-deferred / SKIPPED — reason>.
+- Phase C: parity `per profile.parity` <PASS / N/A>; quality gate `per profile.gate` <PASS / unbound>; `/said:review-ux` <PASS / N/A>; code-review `per profile.code-review` <PASS / SKIPPED — reason>; soft findings <fixed n, left n>.
 - `### Fix` / `### Deviations` / `### Gotchas` summary (one-line each).
 - Commit: <sha per repo / not committed — why>.
 - ADR / UX-spec edits made? (yes — paths / no).
-- Next task in batch (or batch complete).
+- Next task in batch (or batch complete); tasks held by a question, each with its id.
 
 Hard exit. Implementation is done; the commit is step 7's, as the lane's `R-COMMIT-01` rule says. Do NOT push, merge, amend or rebase. Do NOT mark batch complete until all tasks closed.
