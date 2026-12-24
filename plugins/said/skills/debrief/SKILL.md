@@ -56,6 +56,8 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
 
 ## Step 4 - The closing message
 
+First run `python3 ${CLAUDE_SKILL_DIR}/../review-qa/built_ahead.py list --root <lane-root>`: it names every task on the branch built ahead of an answer, of this feature and of any other. Exit 1: repeat its lines in the message, with `the merge waits for these answers`. Exit 2: say the merge waits until the command runs clean.
+
 One message: what closed, the `caught:` counts, the spec lines corrected, the decisions carried, whatever step 2 left open, and at most three proposals, one line each. A proposal is a real defect (the product works wrongly, or a shipped text states something untrue), or a rule with two cases on record, with its target document. Do not wait for an answer and file no proposal anywhere; it is applied only on the operator's yes.
 
 - **A real defect** also gets one plain line, every one of them and not only the three listed, at the end of the first section of the lane's `todo.md`, where that file exists: `- [ ] [<YYYY-MM-DD>] <statement> (from the <feature-id> debrief) ~@agent @<id>`. The words are one line of at most 285 characters less the author word (277 with ` ~@agent`), with no middle dot; the id is the Unix time in ms (13 digits), raised by one until the file does not hold it.

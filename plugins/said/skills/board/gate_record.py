@@ -23,9 +23,8 @@ identity: `tree <sha256>` where the physical lane root is in git (see identity()
   `SAID.working:` tree, the record itself, feature specs and task logs, `.git` and `__pycache__`; a mount that is a file counts as that file; a
   symlink counts by its target text and is never followed. A mount that is missing, leaves the lane root or lies
   inside the working tree is a lane error.
-  The dirty part counts the feature's own files only (own_file()): an uncommitted file that is not its spec, that its task
-  log does not name and that no commit carrying its id changed belongs to someone else and moves nothing; a record that is
-  no feature's counts every file.
+  The dirty part counts every uncommitted file of those, whoever changed it: a verdict is never read past a change of
+  the code it ran on. Whose file it is (whose()) only decides the `left out:` remark, never whether a recheck is owed.
 feature read: its state is `owed` (no sound rows), `FAIL` (a FAIL row), else `current`; no commit, store, log, later
   task, spec or rule moves it.
 check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or its store is not the current one (see release) and a
@@ -266,40 +265,93 @@ def git_dirty(phys, mounts, skip, own, leave=lambda rel: False):
             continue
         if os.path.islink(p) or (os.path.lexists(p) and not os.path.isdir(p)):
             entries.append(entry(p, phys))
+        elif os.path.isdir(p):  # a git repo of its own under a mount: git lists the folder alone
+            r = subprocess.run(["git", "-C", p, "ls-files", "-c", "-o", "--exclude-standard", "-z"], capture_output=True)
+            files = [os.path.join(p, os.fsdecode(n)) for n in r.stdout.split(b"\0") if n]
+            entries += [entry(f, phys) for f in files if os.path.islink(f) or os.path.isfile(f)]
+            entries.append("%s\0folder\n" % os.path.relpath(p, phys))
         else:
             entries.append("%s\0deleted\n" % os.path.relpath(p, phys))
     return sorted(set(entries))
 
 
-def committed_files(phys, ids):
-    """The lane-relative paths changed by the commits whose message carries one of the ids (a feature id, or a task id
-    less its counter), in the lane's repo, in each mount that is its own repo and in a docs repo beside it. The whole
-    message counts: one that only mentions the id names its files too, which can hold a read, never lose a file. A git
-    that fails names none."""
-    out, ids = set(), sorted(i for i in ids if re.fullmatch(r"[A-Za-z0-9-]+", i))
-    if not ids:
-        return out
-    pattern = "(^|[^A-Za-z0-9-])(%s)([^A-Za-z0-9]|$)" % "|".join(ids)
-    docs = [(lane_key(phys, "docs-root") or "").strip().strip("`'\"")] if docs_repo(phys) else []
-    for m in [""] + [m.strip("`'\"") for m in mount_list(lane_key(phys, "mounts")) if mount_repo(phys, m.strip("`'\""))] + docs:
-        here = os.path.realpath(os.path.join(phys, m))
-        r = subprocess.run(["git", "-C", here if os.path.isdir(here) else os.path.dirname(here), "log", "-E", "--grep=" + pattern,
-                            "--format=", "--name-only", "--no-renames", "--relative", "-z"], capture_output=True)
-        out |= {os.path.normpath(os.path.join(m, os.fsdecode(x))) for x in r.stdout.replace(b"\n", b"").split(b"\0") if x} if r.returncode == 0 else set()
+def task_logs(root):
+    """{feature id: path} of every task log of the lane at root."""
+    import glob
+    value = (lane_key(root, "task-log") or "").strip().strip("`'\"")
+    if "<id>" not in value:
+        return {}
+    head, tail = os.path.join(root, value).split("<id>", 1)
+    return {p[len(head):len(p) - len(tail)]: p for p in sorted(glob.glob(glob.escape(head) + "*" + glob.escape(tail)))}
+
+
+def log_ids(root):
+    """{id: feature id}: every feature with a task log in the lane, by its own id and by the ids of its tasks less the
+    counter."""
+    out = {}
+    for fid, path in task_logs(root).items():
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                ids = {m.group(1) for m in TASK_HEAD.finditer(fh.read())}
+        except OSError:
+            continue
+        out.update({i: fid for i in ids if i not in out})
+        out[fid] = fid
     return out
 
 
-def own_file(root, fid, changed=()):
-    """A test on a path: True for a file of feature fid: its spec, a path in changed (its committed diff), one its
-    task log names (by its last two parts, by its bare name, by a folder above it, or by a `{a,b}` or `*` pattern), or
-    one a commit of the feature changed (committed_files()). A doubtful name counts as the feature's. With no log to
-    read every file counts."""
+TASK_HEAD = re.compile(r"(?m)^## ([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)-\d+:")
+ANY_ID = re.compile(r"(?<![A-Za-z0-9-])[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-?\d+(?:-[A-Za-z0-9]+)*(?![A-Za-z0-9])")
+
+
+def feature_of(token, known):
+    """The feature an id in a commit message belongs to: the longest known id it is or starts with, else itself."""
+    best = max((i for i in known if token == i or token.startswith((i + "-", i + "."))), key=len, default=None)
+    return known[best] if best else token
+
+
+def commits_of(phys, known):
+    """{repo folder relative to the lane: [(sha, its features, mentioned, paths, message, day)] newest first} for the lane's repo, each mount
+    that is its own repo and a docs repo beside it. A commit belongs to the features its subject names in the scope
+    `type(<id>):` or at its start, else to the first known id of the subject; every other id of its message is only mentioned. A git that fails
+    names none."""
+    docs = [(lane_key(phys, "docs-root") or "").strip().strip("`'\"")] if docs_repo(phys) else []
+    out = {}
+    for m in [""] + [m.strip("`'\"") for m in mount_list(lane_key(phys, "mounts")) if mount_repo(phys, m.strip("`'\""))] + docs:
+        here = os.path.realpath(os.path.join(phys, m))
+        r = subprocess.run(["git", "-C", here if os.path.isdir(here) else os.path.dirname(here), "log", "--format=%x01%H%x02%cs%x02%B%x02",
+                            "--name-only", "--no-renames", "--relative", "-z"], capture_output=True)
+        rows = out.setdefault(m, [])
+        for chunk in (r.stdout if r.returncode == 0 else b"").split(b"\x01")[1:]:
+            sha, _, rest = chunk.partition(b"\x02")
+            day, _, rest = rest.partition(b"\x02")
+            text, _, names = rest.partition(b"\x02")
+            text = text.decode("utf-8", "replace")
+            subject = text.lstrip().split("\n", 1)[0]
+            scope = re.search(r"\(([^()]*)\)", subject.split(":", 1)[0]) if ":" in subject else None
+            lead = ANY_ID.match(subject)
+            tokens = [t.group(0) for t in ANY_ID.finditer(scope.group(1) if scope else lead.group(0) if lead else "")]
+            tokens = tokens or [t.group(0) for t in ANY_ID.finditer(subject) if feature_of(t.group(0), known) in known][:1]
+            doers = {feature_of(t, known) for t in tokens}
+            rows.append((sha.decode(), doers, {feature_of(t.group(0), known) for t in ANY_ID.finditer(text)} - doers,
+                         {os.path.normpath(os.path.join(m, os.fsdecode(x.lstrip(b"\n")))) for x in names.split(b"\0") if x.strip(b"\n")},
+                         text, day.decode()))
+    return out
+
+
+def whose(root, fid, changed=(), since=()):
+    """A test on a path: None for a file of feature fid alone, else why it is not: `shared with <id>`, `only mentioned`
+    or "" (nothing ties it to the feature). Its own: its spec, a file a commit that belongs to it changed
+    (commits_of()), a path in changed (its committed diff), one its task log names (by its last two parts, by its bare
+    name, by a folder above it, or by a `{a,b}` or `*` pattern). Shared: such a file that a commit of another feature
+    changed too, since the feature began: since, the base commits of its diff, else its own first commit. With no log to
+    read every file is its own."""
     try:
         with open(os.path.join(root, (lane_key(root, "task-log") or "").strip().strip("`'\"").replace("<id>", fid or "")),
                   encoding="utf-8", errors="replace") as fh:
             log = fh.read()
     except OSError:
-        return lambda rel: True
+        return lambda rel: None
     spec = os.path.normpath((lane_key(root, "feature-spec") or "").strip().strip("`'\"").replace("<id>", fid))
 
     patterns = set()
@@ -313,36 +365,66 @@ def own_file(root, fid, changed=()):
             elif "/" in t or "." in t:
                 patterns.add(t)
 
-    def test(rel):
+    def in_log(rel):
         parts = rel.split(os.sep)
         named = [r"(?<![\w.-])%s(?![\w-])" % re.escape("/".join(parts[-2:])), r"(?<![\w./-])%s(?![\w-])" % re.escape(parts[-1])]
         for i in range(1, len(parts)):  # a folder above it: `a/`, `a/b/`, and from the third level down `a/b` too
             tail = re.escape("/".join(parts[max(0, i - 2):i]))
             named.append(r"(?<![\w.-])%s(?:/(?![\w.{*])%s)" % (tail, r"|(?![\w./-])" if i > 2 else ""))
-        if (rel in changed or rel == spec or any(re.search(n, log) for n in named)
-                or any(fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(rel, "*/" + p.lstrip("./")) for p in patterns)):
-            return True
-        if not commits:  # read once, and only for a file the log does not name
-            ids = {fid} | {m.group(1) for m in re.finditer(r"(?m)^## ([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)-\d+:", log)}
-            commits.append(committed_files(os.path.realpath(root), ids))
-        return rel in commits[0]
-    commits = []
+        return any(re.search(n, log) for n in named) or any(
+            fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(rel, "*/" + p.lstrip("./")) for p in patterns)
+
+    found = []
+
+    def by_commits():
+        """(own, mentioned, {path: the other features that changed it since the feature began})"""
+        own, mentioned, others = set(), set(), {}
+        known = dict(log_ids(root))
+        known.update({i: fid for i in {fid} | {m.group(1) for m in TASK_HEAD.finditer(log)}})
+        for rows in commits_of(os.path.realpath(root), known).values():
+            first = next((n for n, row in enumerate(rows) if row[0] in since), None)
+            if first is None:
+                first = max((n + 1 for n, row in enumerate(rows) if fid in row[1]), default=0)
+            for n, (_sha, doers, named, paths, _text, _day) in enumerate(rows):
+                own |= paths if fid in doers else set()
+                mentioned |= paths if fid in named else set()
+                for other in (doers - {fid} if n < first else ()):
+                    for p in paths:
+                        others.setdefault(p, set()).add(other)
+        return own, mentioned, others
+
+    def test(rel):
+        if rel == spec:
+            return None
+        if not found:  # read once, and only when a file asks
+            found.append(by_commits())
+        own, mentioned, others = found[0]
+        mine = rel in own or rel in changed or in_log(rel)
+        if mine and rel in others:
+            return "shared with " + ", ".join(sorted(others[rel])[:3])
+        return None if mine else "only mentioned" if rel in mentioned else ""
     return test
 
 
-def own_dirty(root, workdir, fid, changed=(), foreign=False):
-    """The lane-relative uncommitted files of feature fid outside its working dir, a nested lane and a mount repo; with
-    foreign the others, which refuse nothing."""
-    phys = os.path.realpath(os.path.abspath(root))
-    mine = own_file(phys, fid, changed)
-    rels = [e.split("\0")[0] for e in git_dirty(phys, ["."], os.path.realpath(workdir), set(), lane_leave(lane_scope(phys)))]
-    return [r for r in rels if mine(r) != foreign]
+def own_dirty(root, workdir, fid, changed=(), since=()):
+    """The lane-relative uncommitted files of feature fid alone (whose()), outside its working dir, a nested lane and a
+    mount repo."""
+    return [r for r, why in _dirty(root, workdir, fid, changed, since) if why is None]
 
 
-def left_out(other):
-    """The `left out:` line naming these files (own_dirty with foreign), or None; it refuses nothing."""
-    return "left out: %d uncommitted file(s) the feature does not name (%s)" % (
+def left_out(root, workdir, fid, changed=(), since=()):
+    """The `left out:` line naming the other uncommitted files, with why each is not the feature's alone, or None. It
+    refuses nothing, and no session commits a file on it."""
+    other = [r + (" (%s)" % why if why else "") for r, why in _dirty(root, workdir, fid, changed, since) if why is not None]
+    return "left out: %d uncommitted file(s) not the feature's own, leave them: %s" % (
         len(other), ", ".join(other[:5]) + (", ..." if len(other) > 5 else "")) if other else None
+
+
+def _dirty(root, workdir, fid, changed, since):
+    phys = os.path.realpath(os.path.abspath(root))
+    test = whose(phys, fid, changed, since)
+    rels = [e.split("\0")[0] for e in git_dirty(phys, ["."], os.path.realpath(workdir), set(), lane_leave(lane_scope(phys)))]
+    return [(r, test(r)) for r in rels]
 
 
 def record_feature(record):
@@ -458,13 +540,12 @@ def identity(root, record=None, rev="HEAD"):
         dirty = [] if now == at_head else ["lane\0%s\n" % now]
         own_paths = mine + ["CHANGELOG.md"]  # skill text outside the mounts
         tree += tree_entries(phys, own_paths, skip, counted, leave, rev)
-        mine_only = own_file(phys, record_feature(record)) if record_feature(record) else lambda rel: True
-        dirty += git_dirty(phys, own_paths, skip, counted, lambda rel: leave(rel) or not mine_only(rel)) if rev == "HEAD" else []
+        dirty += git_dirty(phys, own_paths, skip, counted, leave) if rev == "HEAD" else []
         for m, repo in repos.items():
             if repo:
                 head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD:./"], capture_output=True, text=True)
                 tree.append("mount\0%s\0%s\n" % (m, head.stdout.strip() if head.returncode == 0 else "no-head"))
-                dirty += ["%s\0%s" % (m, e) for e in git_dirty(repo, ["."], skip, counted, lambda rel: not mine_only(os.path.normpath(os.path.join(m, rel))))] if rev == "HEAD" else []
+                dirty += ["%s\0%s" % (m, e) for e in git_dirty(repo, ["."], skip, counted)] if rev == "HEAD" else []
         return "tree %s dirty %s" % (digest(tree), digest(dirty)) if dirty else "tree " + digest(tree)
     entries, leave = [], feature_file(phys)
     for m in mounts:
@@ -1245,6 +1326,14 @@ def main(argv):
             reads = [r for r in o["reads"].split(",") if r]
             code, text = check(o["root"], o["record"], reads)
             print(text)
+            fid = record_feature(o["record"])
+            if text == "gate owed" and fid and git_sha(o["root"]):
+                try:
+                    left = left_out(o["root"], os.path.dirname(o["record"]), fid)
+                except Error:  # a remark never changes the answer
+                    left = None
+                if left:  # these files move the verdict too, and are not this session's to commit
+                    print("remark: " + left)
             if "feature-review" in reads and no_read(o["root"], load(o["record"])):
                 print("remark: feature-review: " + NO_DIFF)
             return code

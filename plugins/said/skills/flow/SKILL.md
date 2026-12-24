@@ -21,12 +21,10 @@ Drives one feature across every lane it touches, in a single session, with each 
 
 A gate record's **build FAIL rows** are its `feature-review:` FAIL rows, the `verdict` row aside. The **Inspect, then Debrief** row is the single source for the gate chain; Rule 7 runs it per lane, after the close of the lane's open fast-track run, if one is open (**Run close**, `../said/SKILL.md`). A FAIL of `review-qa` or `accept` takes **Gate FAIL** of `../said/SKILL.md`: a fix task in that lane, the other lanes go on, then this one, `goal: continue`.
 
-## Why this is a skill and not an agent
+## What runs where
 
 **The loop over the lanes runs in the main context; one phase of a lane, or one step below that starts no phase, can run in a subagent the main context starts itself.**
-What holds for a subagent: it has no operator, so every operator question returns to the main context as data, and `/said:scope-grill` cannot run there; it has no Workflow tool, so parallel `arm` builds stay in the main context and `/said:impl` runs serially (`said/skills/impl/SKILL.md`, the fan-out rule); nesting has a limit (three levels by default), and `/said:scope-refine` can use all three, so no agent stands between the main context and the phase agent.
-A subagent asked to "be the backend lane" for a whole cycle has none of this: send it one phase, by the real skill.
-Skills compose freely: a skill is instructions loaded into the agent that invokes it.
+In a subagent every operator question returns to the main context as data, `/said:scope-grill` cannot run, and `/said:impl` runs serially: parallel `arm` builds stay in the main context. No agent stands between the main context and the phase agent. Send a subagent one phase, by the real skill, never a whole lane cycle.
 **Run alone, this skill works every governed lane cycle in the main context, and starts subagents only for read-only work needing genuine context isolation.** A coordinator, itself a main session, may hand out each lane phase, `plan`, the crossings of rules 1 and 2, the shared root and the feature UAT to subagents, one step each; the agent given a step does what the steps below ask of the main context, returns when that step is done, and never forks or rotates.
 
 ## Invocation
@@ -57,6 +55,8 @@ goal: done | continue | stop — <reason>   # /goal reads this line: done|stop e
 ```
 
 **`feature closed: yes` is permissible only when every lane's phase reads `Closed` AND `feature e2e/UAT` is not `pending`.** A lane is `Closed` only when its task log carries a `## Debrief close` footer **and** no crossing addressed to it is still open. A lane closed with an open `accept` mark is `Closed`, and its merge is held: print `feature closed: yes, merge held: <lane: the manual items>`, and merge only after the operator's marks. **`feature e2e/UAT`** is the integrated, cross-lane run that only becomes possible once every lane is `Closed` — per-lane `accept` verified each lane in isolation and cannot cover it: `passed` when the feature's UAT result artifact carries a pass verdict, `skipped(recorded)` when an operator-confirmed skip is written into that artifact, `n/a(no UI)` for a feature with no user-visible surface, `pending` otherwise — and a `pending` UAT holds the feature open exactly as an unclosed lane does. Anything short of all of this is `no`.
+
+A task built ahead of an answer holds the merge of its lane's branch, of whichever feature it is: for each lane run `python3 ${CLAUDE_SKILL_DIR}/../review-qa/built_ahead.py list --root <lane-root>` and add every task its last line names to `merge held:`; exit 1 or 2 -> no merge.
 
 **An operator question holds only the task and the lane that need the answer.** Announce it once and go on with the next ready task of that lane, then with the other lanes, at most three features open at a time; `stop` is printed only when no lane has ready work. No lane or phase boundary waits for a "go".
 
@@ -255,4 +255,4 @@ Stop only on: rule 8 (external crossing), a no-progress halt, an operator questi
 - **Peer-session forking is environment-gated.** Where unavailable the skill is correct but serial. Say which mode you are in.
 - **The classification test is judgment** with no mechanical check. When unsure prefer MECHANICAL and let the audit catch it — an audit finding is cheap, a manufactured crossing is not.
 - **Lane conventions are project-specific.** Handover filenames, task-ID shapes and directory layout come from the project's `CLAUDE.md` files. Read them at Step 1; do not assume the shapes in this document.
-- **Don't glob-guess lanes — a missing `## Lane` block HALTS (Step 1).** A task-log glob (`docs/features/*.tasks.md` + `docs/working/<id>/`) returns *nothing*, silently, for a lane that keeps its logs elsewhere. Observed in the wild: a lane whose task logs live at `docs/wip/<feature>/*.tasks.md` stayed invisible to this skill for a whole feature, so its work was absorbed into a neighbouring lane's task by default rather than by decision. The `## Lane` block's `SAID.<axis>:` keys are what make a differently-shaped lane visible — require them, don't guess.
+- **Don't glob-guess lanes — a missing `## Lane` block HALTS (Step 1).** A task-log glob returns nothing, silently, for a lane that keeps its logs elsewhere.

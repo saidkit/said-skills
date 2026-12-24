@@ -27,6 +27,11 @@ record id, a non-empty quote and the date rule above; on an open task it HOLDs, 
 before the close. A record of neither form HOLDs, naming both;
 an actor in the deny-list (grant, standing-autonomy, default, assistant, subagent, arm) is exactly
 the blanket-grant self-default this gate exists to catch.
+A task built before the answer carries in its body `Built ahead (YYYY-MM-DD) on <id>: <option id>`, with
+`, undone (YYYY-MM-DD)` at its end once the build is reverted. While that line stands, a lift passes only when its
+words begin with the id of an option, name no other, ask nothing, and that option is the one built; an option is a body line
+`- <id>-<name>: <text>` of a task that waits on the question, and ids are compared character for character. A
+yes that names no option, two options or another option HOLDs.
 Otherwise HOLD.
 
 THE GRAMMAR -- read by a line parser, never a regular expression. Each line is
@@ -512,6 +517,76 @@ def judge_marker(task_name, task_status, qid, records, root, closed=None):
     return Verdict("PASS", task_name, qid, f"operator-attributed ({form}, {r['date']})")
 
 
+AHEAD = "Built ahead"
+
+
+def ahead_line(line):
+    """{day, qid, option, undone} of a `Built ahead (YYYY-MM-DD) on <id>: <option id>[, undone (YYYY-MM-DD)]` line (a list
+    dash or a closing full stop allowed), False for a line that starts so and reads otherwise, None for any other line."""
+    c = Cursor(line.strip().lstrip("-*` ").rstrip(".` "))
+    if not c.s.casefold().startswith(tuple(AHEAD.casefold() + end for end in (" (", " on ", ":"))):
+        return None
+    if c.s[len(AHEAD):len(AHEAD) + 2] != " (":
+        return False
+    c.i = len(AHEAD) + 2
+    day, c.i = c.s[c.i:c.i + 10], c.i + 10
+    if not calendar_date(day) or not c.word(") on "):
+        return False
+    qid = c.token()
+    if not is_id(qid) or not c.word(": "):
+        return False
+    option = c.token()
+    if not option.startswith(qid + "-") or len(option) == len(qid) + 1:
+        return False
+    undone = c.word(", undone (")
+    if undone:
+        if not calendar_date(c.s[c.i:c.i + 10]) or c.s[c.i + 10:] != ")":
+            return False
+    elif c.rest():
+        return False
+    return {"day": day, "qid": qid, "option": option, "undone": undone}
+
+
+def options_of(tasks, qid):
+    """The option ids of a question: each `- <id>-<name>: ` body line of a task that waits on it."""
+    out = set()
+    for _name, lines in tasks:
+        if qid not in markers_of(lines)[0]:
+            continue
+        for line in lines:
+            c = Cursor(line.strip())
+            if c.word("-") and c.spaces(1):
+                tok = c.token()
+                if tok.startswith(qid + "-") and len(tok) > len(qid) + 1 and c.word(":"):
+                    out.add(tok)
+    return out
+
+
+def ids_in(text):
+    """The runs of id characters in a text."""
+    return set("".join(ch if ch in ID_CHARS else " " for ch in text).split())
+
+
+def judge_built(task_name, qid, built, tasks, records):
+    """The answer against the build of a task built ahead: None when the lift's words name one option and it is the
+    built one, else the HOLD."""
+    options = options_of(tasks, qid)
+    words = [r for r in records if r["id"] == qid][-1]["quote"]
+    named = sorted(options & ids_in(words))
+    if built not in options:
+        why = "built ahead on `%s`, no option line `- %s: ...` of the question" % (shown(built, 40), shown(built, 40))
+    elif named and ("?" in words or not any(words.startswith(n) and words[len(n):len(n) + 1] not in ID_CHARS for n in named)):
+        why = "the quoted answer does not begin with an option's id: ask again; stop for the coordinator"
+    elif len(named) != 1:
+        why = "the answer names %s of the question's options (%s): ask which one, by its id; stop for the coordinator" % (
+            "more than one" if named else "none", shown(", ".join(sorted(options)), 120))
+    elif named[0] != built:
+        why = "the answer is `%s`, the build is `%s`: undo the build first (built_ahead.py undo)" % (named[0], built)
+    else:
+        return None
+    return Verdict("HOLD", task_name, qid, why)
+
+
 def markers_of(lines):
     """[(rest)] for every marker line in a task's lines, plus the task's status date."""
     found, date = [], None
@@ -551,13 +626,24 @@ def judge_file(path, root):
         verdicts.append(Verdict("HOLD", f"{path}:{n}", None, f"`{shown(line.strip(), 50)}`: {why}"))
     for name, lines in tasks:
         found, _date = markers_of(lines)
-        tstat = task_status_of(lines)
+        tstat, lifted = task_status_of(lines), set()
         for rest in found:  # every marker on the task is judged -- a second one is never shadowed
             if not is_id(rest):
                 verdicts.append(Verdict("HOLD", f"{path}:{name}", rest or "(empty)",
                                         "malformed `Blocked-on question` marker -- expected a bare `<id>`"))
                 continue
             verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, root, closed))
+            lifted |= {rest} if verdicts[-1].state == "PASS" else set()
+        for built in [a for a in map(ahead_line, lines) if a is not None]:
+            if not built:
+                verdicts.append(Verdict("HOLD", f"{path}:{name}", None, "malformed `Built ahead` line -- expected "
+                                        "`Built ahead (YYYY-MM-DD) on <id>: <option id>[, undone (YYYY-MM-DD)]`"))
+            elif built["undone"]:
+                continue
+            elif built["qid"] not in found:
+                verdicts.append(Verdict("HOLD", f"{path}:{name}", built["qid"], "built ahead with no `Blocked-on question` marker for it"))
+            elif built["qid"] in lifted:
+                verdicts.extend(filter(None, [judge_built(f"{path}:{name}", built["qid"], built["option"], tasks, records)]))
     if not verdicts:
         verdicts.append(Verdict("PASS", path, None, "no `Blocked-on question` marker -- unguarded"))
     return verdicts

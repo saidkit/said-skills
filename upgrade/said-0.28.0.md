@@ -83,7 +83,6 @@ lines with it; any other use is a leftover.
 - `skills/debrief/SKILL.md`: 1
 - `skills/flow/SKILL.md`: 9
 - `skills/impl/SKILL.md`: 2
-- `skills/impl/references/phase-a.md`: 1
 - `skills/review-qa/SKILL.md`: 1
 - `skills/said/SKILL.md`: 7
 - `skills/scope-grill/SKILL.md`: 11

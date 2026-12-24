@@ -11,7 +11,8 @@ base or an ancestor of it, so the review read the whole change. No record yet: e
 `skill-doctor owed: <file> (<why>)`: no row, an open P1, a row with no base, or a row whose base is after
 it. A row belongs to its file: it holds while the file at HEAD has the bytes the row's `file=<sha1>` names, whatever
 else moved; a row that names none holds at the record's own store only. An uncommitted change of the feature's own
-files adds `gate owed: ... commit the change`: the diff reads commits only. A foreign uncommitted file adds nothing. The last line is `skill-doctor: current, <n> file(s) covered` or `skill-doctor: <k> of <n> file(s) owed`.
+files adds `gate owed: ... commit the change`: the diff reads commits only. An uncommitted file that is not the feature's
+alone (gate_record.whose()) is named on a `WARN: left out:` line and owes nothing. The last line is `skill-doctor: current, <n> file(s) covered` or `skill-doctor: <k> of <n> file(s) owed`.
 --reviewer names the plugin that brings the review. When Claude Code's list of installed plugins can be read and does
 not hold it, a review nobody could make is a remark: such a file prints `WARN: skill text not reviewed: <file> (<why>)`
 and owes nothing, and the last line is `skill-doctor: not reviewed, <k> of <n> file(s)`. An open P1 on record and an
@@ -49,18 +50,22 @@ def resolve(root, rev):
     return out
 
 
+def in_mounts(root, f):
+    """True for a lane-relative path under the lane's `SAID.mounts:`, the lane root when `none` or absent."""
+    mounts = [m.strip("`'\"").strip("/") for m in gate_record.mount_list(gate_record.lane_key(root, "mounts"))] or [""]
+    return any(m in ("", ".") or f.startswith(m + "/") for m in mounts)
+
+
 def owed_files(root, base, tip):
     """The skill-text files the diff base..tip adds or changes, lane-relative, sorted."""
     rc, out = git(root, "diff", "--name-only", "--diff-filter=d", "-M", base, tip)
     if rc != 0:
         raise Error("git diff %s..%s failed" % (base[:12], tip[:12]))
-    mounts = [m.strip("`'\"").strip("/") for m in gate_record.mount_list(gate_record.lane_key(root, "mounts"))] or [""]
     owed = []
     for f in out.split("\n"):
         if not f:
             continue
-        under = any(m in ("", ".") or f.startswith(m + "/") for m in mounts)
-        if f == "CHANGELOG.md" or (under and f.lower().endswith(TEXT)):
+        if f == "CHANGELOG.md" or (in_mounts(root, f) and f.lower().endswith(TEXT)):
             owed.append(f)
     return sorted(set(owed))
 
@@ -138,7 +143,12 @@ def owed(root, record, base, reviewer=None):
             continue
         out.append("skill-doctor owed: %s (%s)" % (f, why))
     n = len(out)
+    fid, left = gate_record.record_feature(record), None
     dirty = " dirty " in lane or any(gate_record.file_digest(os.path.join(root, f)) != digest_at(root, tip, f) for f in files)
+    if fid and dirty:
+        work = os.path.dirname(os.path.abspath(record))
+        dirty = any(f in files or in_mounts(root, f) for f in gate_record.own_dirty(root, work, fid, files, (task_base,)))
+        left = gate_record.left_out(root, work, fid, files, (task_base,))
     if dirty:
         out.append("gate owed: the feature's own files have an uncommitted change: commit the change")
     held = not n and not dirty
@@ -147,7 +157,7 @@ def owed(root, record, base, reviewer=None):
     else:
         out.append("skill-doctor: current, %d file(s) covered" % len(files) if held
                    else "skill-doctor: %d of %d file(s) owed" % (n, len(files)))
-    return remarks + out, 0 if held else max(n, 1)
+    return (["WARN: " + left] if left else []) + remarks + out, 0 if held else max(n, 1)
 
 
 def main(argv):

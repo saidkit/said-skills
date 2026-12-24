@@ -36,8 +36,8 @@ The user invokes:
 - `/said:impl <task-id>` — single-task run; feature-id auto-derived (see Step 0).
 - `/said:impl <task-id-1> <task-id-2> ...` — explicit batch; all task-ids must share one feature.
 - `/said:impl <feature-id>` — whole-feature mode: drives every `Status: Todo` task in file order, one after another; a task held by an operator question, and one that depends on it, is passed over, built ahead or not. Idempotent — re-running picks up at the next `Status: Todo` after closures.
-- `/said:impl <task-id> ahead` — builds one held task on its recommended option and leaves it held: no close (`references/phase-a.md` step 9).
-- `/said:impl <task-id> arm` — **fan-out arm** (SKILL-level, issued only by `said:said`): Step 0 + Phase A + Phase B under forced autonomy — no operator, no log write, no commit — returning a close block (owed items included). See **Fan-out forms**.
+- `/said:impl <task-id> ahead` — builds one held task on its recommended option and leaves it held (`references/phase-a.md` step 9).
+- `/said:impl <task-id> arm` — **fan-out arm** (SKILL-level, issued only by `said:said`): Step 0 + Phase A + Phase B, no log write, no commit, returning a close block. See **Fan-out forms**.
 - `/said:impl <task-id> close` — **fan-out close** (main): apply an arm's returned close block, then run Phase C. See **Fan-out forms**.
 
 If a task ID doesn't resolve, batch task-ids don't share a feature, or a task is already `Status: Done` — BLOCK + redirect (`/said:add-task <feature-id>` for follow-ups, never amend closed tasks; `/said:architect` for new features).
@@ -55,7 +55,7 @@ Resolve inputs and ground in calibration sources before Phase A starts:
    - Args matching the canonical new-task regex `^([A-Z]+)(\d+)-.+$` -> feature-id = `${1}-${2}` (dash collapsed inside the feature segment is re-inserted to produce the feature-id); **single-task or explicit batch mode**.
    - Legacy fallback (projects pre-migration): args matching `^([A-Z]+-\d+)-.+$` -> feature-id is the leading captured segment. Post-migration projects won't trigger this path — their task IDs already match the canonical regex above.
    - **Trailing `ahead` word**, after one task-id: the form of `references/phase-a.md` step 9; on a task with no unlifted `Blocked-on question` marker, its own or one it depends on, it is ignored and reported.
-   - **Trailing `arm` / `close` word** (fan-out forms, issued only by `said:said`): a single task-id followed by `arm` or `close` selects the fan-out form (see **Fan-out forms**) — `arm` builds under forced autonomy and returns a close block; `close` applies a returned block in main. A bare task-id (no trailing word) is the interactive single-task run above.
+   - **Trailing `arm` / `close` word** (fan-out forms, issued only by `said:said`): a single task-id followed by `arm` or `close` selects the fan-out form (see **Fan-out forms**).
    - Resolve tasks file path from `SAID.task-log:` on the `## Lane` block; no key -> HALT (operator declares it), never glob-guess. If the declared file is absent, scan its dir for a slug-suffixed `<feature-id>*.tasks.md` match (slug-suffixed convention, e.g., `TEST-01-tests.tasks.md` for feature `TEST-01`); if exactly one match, use it; if multiple matches, ASK the operator which to use. Symmetric with the companion-spec fallback in step 2.
    - Verify every task arg has a `## <task-id>:` heading in the resolved tasks file. All args in a batch must share one feature.
    - BLOCK + redirect on failure: missing tasks file (no glob match) -> `/said:architect`; missing task heading -> `/said:add-task`.

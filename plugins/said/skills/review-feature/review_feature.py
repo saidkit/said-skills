@@ -179,10 +179,10 @@ def docs_read(root, fid, given, start=None):
     cite = (gate_record.lane_key(root, "docs-root") or "docs/").strip().strip("`'\"").rstrip("/") + "/"
     names = lambda *args: [cite + p for p in (git(docs, *gate_record.DOCS_DIFF, "--relative", "-z", "--name-only", *args,
                                                   "--", *spec) or "").split("\0") if p]
-    mine = gate_record.own_file(root, fid, names(span))
-    dirty = [p for p in names("HEAD") if mine(p)]
+    why_not = gate_record.whose(root, fid, names(span), (base,))
+    dirty = [p for p in names("HEAD") if why_not(p) is None]
     if dirty:
-        return None, "no read: %d uncommitted file(s) of the feature in the docs repo %s; commit them first" % (len(dirty), docs)
+        return None, "no read: %d uncommitted file(s) of the feature in the docs repo %s; commit each one its tasks changed" % (len(dirty), docs)
     return {"path": docs, "base": base, "head": tip, "cite": cite, "pathspec": spec,
             "diff": git(docs, *gate_record.DOCS_DIFF, span, "--relative", "--", *spec) or "",
             "files": [p for p in (git(docs, *gate_record.DOCS_DIFF, span, "--relative", "-z", "--name-only", "--", *spec) or "").split("\0") if p]}, None
@@ -355,11 +355,11 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, docs_base=None
     if not head or not base_sha:
         return {"state": "owed", "why": "no read: the lane has no HEAD or --base %s is no commit" % base}
     changed = [p for p in (git(root, "diff", "--relative", "-z", "--no-renames", "--name-only", base_sha, "HEAD") or "").split("\0") if p]
-    dirty = gate_record.own_dirty(root, working, fid, changed)
+    dirty = gate_record.own_dirty(root, working, fid, changed, (base_sha,))
     if dirty:
-        return {"state": "owed", "why": "no read: %d uncommitted file(s) of the feature (%s); commit them first, "
-                                        "the read sees commits only" % (len(dirty), ", ".join(dirty[:5]))}
-    foreign = gate_record.own_dirty(root, working, fid, changed, foreign=True)
+        return {"state": "owed", "why": "no read: %d uncommitted file(s) of the feature (%s); commit each one its "
+                                        "tasks changed, the read sees commits only" % (len(dirty), ", ".join(dirty[:5]))}
+    foreign = gate_record.left_out(root, working, fid, changed, (base_sha,))
     docs, why = docs_read(root, fid, docs_base)
     if why:
         return {"state": "owed", "why": why}
@@ -488,7 +488,7 @@ def file_reply(fid, root, reply, spec_ledgers, docs_base=None):
     lines += ["writer stderr: %s" % e[:200] for e in err]
     head = ("filed %s" % os.path.relpath(out, root) if rc == 0 else
             "not filed (the writer refused the reply)" if rc == 1 else "not filed (the writer failed)")
-    left = gate_record.left_out(gate_record.own_dirty(root, working, fid, foreign=True)) if rc == 0 else None
+    left = gate_record.left_out(root, working, fid) if rc == 0 else None
     note = ["remark: text before the header left out: %s" % before] if rc == 0 and before else []
     return rc, [head] + lines + note + ([left] if left else [])
 
@@ -546,7 +546,7 @@ def main(argv):
             print("estimate: at least %d input tokens (%d characters read once, divided by 4)" % (p["tokens"], p["chars"]))
             print(read_set_line(p["read_set"]))
             if p["foreign"]:
-                print(gate_record.left_out(p["foreign"]))
+                print(p["foreign"])
             print("--- brief\n%s--- end" % p["brief"])
             return 0
         with open(opts["reply"], encoding="utf-8", errors="replace") as fh:

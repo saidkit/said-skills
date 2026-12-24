@@ -44,7 +44,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <
 - `review-feature: owed (no read: <why>)` -> end with `review-feature: owed: no read: <why>`.
 - `review-feature: not read (<why>)` -> the lane is outside git: there is no diff, so no reader is started; end with `review-feature: not read: <why>`.
 - `error: <why>` (exit 2) -> end with `review-feature: error: <why>`.
-- `review-feature: ready` -> its `mode:` line reads `full` or `recheck`; report its `estimate:`, `read set:` and `left out:` lines to the caller, then Step 2. A `left out:` line names uncommitted files the feature does not name: they refuse nothing; one that is the feature's own is committed first, then Step 1 again.
+- `review-feature: ready` -> its `mode:` line reads `full` or `recheck`; report its `estimate:`, `read set:` and `left out:` lines to the caller, then Step 2. A `left out:` line names uncommitted files that are not the feature's own, some of them shared or only mentioned: leave them as they are; one a task of this feature did change is committed first, then Step 1 again.
 
 ## Step 2 - Spawn the reader
 
@@ -57,7 +57,7 @@ File first, then fix: from `prepare` to `file` change nothing in the lane outsid
 Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lane-root> --reply <that file> [--ledger <file>]... [--docs-base <rev>]` with the `--ledger` files and the `--docs-base` of Step 1. It runs `gate_record_row.py --kind feature-review` over the reply, which validates the verdict and writes only the rows it produced (it settles what it can itself: the `verdict:` line follows the rows, a bad cite is named in its row), and files the reply only when the writer accepts it, at the `out:` path `prepare` printed, `<SAID.working:>/review-feature-<id>.md`, on a `doc` lane `<SAID.working:>/review-doc-editorial-<id>.md` (the name the reviewer gate reads), never both. It refuses only a reply in which something was not read or could be lost: a missing group, rule or decision, a row it cannot read, another target commit. A refused reply is not filed: it stays in the scratchpad file.
 
 - **Exit 0:** the rows are written; its verdict line reads `feature-review: verdict | <PASS or FAIL> | not-read=<N>`. End with `review-feature: PASS, not-read=<N>` or `review-feature: FAIL, not-read=<N>`.
-- **A `left out:` line** names uncommitted files the feature's task log does not name: report it, it refuses nothing.
+- **A `left out:` line:** report it; it refuses nothing.
 - **Exit 0 with `remark:` lines:** each is a finding that does not block. Fix it at once or leave it: never a task, never a question, never a reason to read again.
 - **Exit 1:** nothing written; the writer printed its `feature review owed: <why>` line, or the reply had no verdict line; re-spawn the reviewer once with the same brief plus one last line, `Your last reply was refused by the row writer: <that line>. Keep the Output rules exactly.`, then this step; a second exit 1 ends with `review-feature: owed: <that line>`.
 - **Exit 2:** an `error:` line; end with `review-feature: error: <that line>`.
