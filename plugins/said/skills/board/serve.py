@@ -254,7 +254,6 @@ def write_config(update):
 # fan-in (page + roster + kanban) onto one run.
 _cache = {}                       # (board, stale_days) -> (monotonic_ts, data)
 _cache_lock = threading.Lock()
-_write_lock = threading.Lock()    # the board writes, one at a time
 _flight = {}                      # (board, stale_days) -> Lock (one derive per key in flight)
 
 
@@ -606,12 +605,11 @@ class Handler(BaseHTTPRequestHandler):
         if board == "features" and lane is not None and not isinstance(lane, str):
             return self._json({"ok": False, "error": "lane must be text"}, code=400)
         try:
-            with _write_lock:            # one write at a time: a read-modify-replace never races another
-                ok, msg, written = self._apply_write(board, kind, payload, lane)
-                key = ("features", None) if board == "features" else (board,)
-                with _cache_lock:
-                    _gen[key] = _gen.get(key, 0) + 1
-                    _cache.pop(key, None)  # the board re-reads on its next load
+            ok, msg, written = self._apply_write(board, kind, payload, lane)  # each writer takes the engine's lock
+            key = ("features", None) if board == "features" else (board,)
+            with _cache_lock:
+                _gen[key] = _gen.get(key, 0) + 1
+                _cache.pop(key, None)  # the board re-reads on its next load
         except Exception as exc:  # the writers refuse rather than raise; this is the last fence
             ok, msg, written = False, "refused: %s" % type(exc).__name__, None
         msg = said_backlog.clean(str(msg), 300)
@@ -632,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
         lr, f = hits[0]
         if not f["paths"]["spec"]:
             return False, "refused: %s has no spec" % fid
-        return said_backlog.set_feature_priority(f["paths"]["spec"], lr["root"], letter)
+        return said_backlog.set_feature_priority(CFG["root"], f["paths"]["spec"], lr["root"], letter)
 
     def _apply_write(self, board, kind, payload, lane):
         if board == "features":
@@ -647,7 +645,7 @@ class Handler(BaseHTTPRequestHandler):
                                           text=payload.get("text"), author=au)
         if kind == "edit":
             return said_backlog.edit(CFG["root"], payload.get("op"), payload.get("line"), payload.get("expected"),
-                                     text=payload.get("text"), depth=payload.get("depth"), author=au)
+                                     text=payload.get("text"), depth=payload.get("depth"), author=au, today=CFG.get("today"))
         if kind == "add":
             return said_backlog.add(CFG["root"], payload.get("section"), payload.get("topic"), payload.get("subtopic"),
                                     payload.get("text"), CFG.get("today") or date.today().isoformat(), author=au)
