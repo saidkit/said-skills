@@ -26,7 +26,7 @@ The fields of each operation in the file of the `write` call, one JSON list. A f
 
 ## The words of a line
 
-One line of plain words: no line break, middle dot, link, date stamp, priority token, id or author in it; the engine writes those.
+One line of plain words: no line break, middle dot, link, date stamp, priority token, id or author in it; the engine writes those. A `#word` in the text is a tag of the entry.
 
 ## What a yes must have shown
 
