@@ -3171,8 +3171,12 @@ JOINT_WORDS = ("and", "or", "then", "\u0438", "\u0430", "\u0438\u043b\u0438")
 ENTRY_WORDS = frozenset("both it them they entry entries \u043e\u0431\u0430 \u043e\u0431\u0435 \u0438\u0445 \u0435\u0433\u043e \u0435\u0451 \u0435\u0435 \u0437\u0430\u043f\u0438\u0441\u044c \u0437\u0430\u043f\u0438\u0441\u0438".split())  # words for the entries shown
 THIS_WORDS = frozenset("this these \u044d\u0442\u043e \u044d\u0442\u0438 \u044d\u0442\u0443 \u044d\u0442\u043e\u0442".split())  # the same, when no noun follows
 ALONE_WORDS = frozenset("one two is are was can should would be as now out off up for \u0434\u0432\u0435 \u043c\u043e\u0436\u043d\u043e \u0443\u0436\u0435".split())
-PLAIN_WORDS = frozenset("i we you all becomes ll d would will can may could should shall want let ok to be so then yes no now and as down the state status mark marking propose suggest go ahead out off s ready two duplicate superseded obsolete "
+PLAIN_WORDS = frozenset("i we you all becomes ll d would will can may could should shall want let ok to be so then yes no now and as down the state status mark marking propose suggest go ahead out off s ready two duplicate superseded obsolete of my draft \u043f\u0443\u043d\u043a\u0442 \u043f\u0443\u043d\u043a\u0442\u0430 \u043f\u0443\u043d\u043a\u0442\u044b \u0437\u0430\u043f\u0438\u0441\u0435\u0439 "
                         "\u0432\u0441\u0435 \u043e\u0442\u043c\u0435\u0447\u0430\u0435\u043c \u0441\u0442\u0430\u0432\u043b\u044e \u044f \u0434\u0430 \u043d\u0435\u0442 \u043b\u0438 \u043c\u043e\u0436\u043d\u043e \u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u044e \u0432 \u043a\u0430\u043a \u0441\u0442\u0430\u0442\u0443\u0441 \u043e\u0442\u043c\u0435\u0442\u043a\u0443 \u043e\u0442\u043c\u0435\u0447\u0430\u044e \u043e\u0442\u043c\u0435\u0447\u0443 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c".split())
+KNOWN_WORDS = frozenset("do does did you me my your please happy still also already today tomorrow safely right away here there below above following good in on at with for fully completely both same been being has have had got get gets proposal recommendation would like just simply okay think am m are fine any objections time us let consider marked set \u0441\u0435\u0439\u0447\u0430\u0441 \u0441\u0435\u0433\u043e\u0434\u043d\u044f \u0443\u0436\u0435 \u0442\u0435\u043f\u0435\u0440\u044c \u043a \u043d\u0430 \u0438\u0437 \u0441 \u0442\u043e\u0436\u0435 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e \u0433\u043e\u0442\u043e\u0432\u0430 \u0433\u043e\u0442\u043e\u0432\u043e \u0433\u043e\u0442\u043e\u0432 \u0433\u043e\u0442\u043e\u0432\u044b \u0431\u044b\u043b \u0431\u044b\u043b\u0430 \u0431\u044b\u043b\u043e \u0431\u044b\u0442\u044c \u0431\u044b \u043a\u0430\u043a \u043c\u043d\u0435 \u043c\u044b \u043c\u043e\u0436\u0435\u043c \u043c\u043e\u0433\u0443 \u043d\u0443\u0436\u043d\u043e \u043d\u0430\u0434\u043e \u0441\u0442\u043e\u0438\u0442 \u0434\u0430\u0432\u0430\u0439 \u0434\u0430\u0432\u0430\u0439\u0442\u0435 \u043f\u043e\u0440\u0430 \u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u0435\u043c \u0445\u043e\u0447\u0443".split())  # say how, when or where of a close, or name an entry
+PLACE_WORDS = frozenset("idea ideas item items line lines row rows backlog list \u0431\u044d\u043a\u043b\u043e\u0433\u0435 \u0431\u044d\u043a\u043b\u043e\u0433\u0430 \u0431\u0435\u043a\u043b\u043e\u0433\u0435 \u0431\u0435\u043a\u043b\u043e\u0433\u0430 \u0441\u043f\u0438\u0441\u043a\u0435 \u0441\u0442\u0440\u043e\u043a\u0443 \u0441\u0442\u0440\u043e\u043a\u0430 \u0438\u0434\u0435\u044e \u0438\u0434\u0435\u044f \u043f\u0443\u043d\u043a\u0442".split())  # an entry or its place, only as `this item`, `in the backlog`
+REASON_WORDS = frozenset("so because since after when once if while until before unless although though but \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u043f\u043e\u0442\u043e\u043c\u0443 \u0442\u0430\u043a \u0435\u0441\u043b\u0438 \u043a\u043e\u0433\u0434\u0430 \u0440\u0430\u0437 \u043f\u043e\u0441\u043b\u0435 \u043f\u043e\u043a\u0430 \u043f\u043e\u0441\u043a\u043e\u043b\u044c\u043a\u0443 \u0432\u0435\u0434\u044c \u043d\u043e".split())  # what follows, or leads up to, one is a reason
+PRONOUNS = frozenset("it them \u0435\u0433\u043e \u0435\u0451 \u0435\u0435".split())
 LABEL_WORDS = frozenset("new \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 state status change changes becomes action proposed proposal draft \u0441\u0442\u0430\u0442\u0443\u0441 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0441\u0442\u0430\u043d\u0435\u0442".split())
 ACT_WORDS = frozenset("close closing tick ticking cancel canceling cancelling complete finish mark marking \u043e\u0442\u043c\u0435\u0447\u0430\u044e \u043e\u0442\u043c\u0435\u0447\u0443 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c".split())  # who says them offers to do it
 ACT_STEMS = ("\u0437\u0430\u043a\u0440\u044b\u0432\u0430", "\u0437\u0430\u043a\u0440\u044b\u0442\u044c", "\u0437\u0430\u043a\u0440\u043e\u044e", "\u043e\u0442\u043c\u0435\u043d\u044f", "\u043e\u0442\u043c\u0435\u043d\u044e", "\u043e\u0442\u043c\u0435\u043d\u0438\u0442\u044c")
@@ -3397,19 +3401,34 @@ def _tied(shown, names, others, wanted, other):
 
 
 def _speaks(clause, before, bare):
-    """Whether a clause that says of a close, and names no entry, speaks of the entry shown: by a word for it, or by having no
-    other subject, nor the words of its sentence `before` it. A bare `Done.` does only after a label (`State: done`, `Both -> done`), or when
-    the text shows the entry with nothing proposed of it (`bare`)."""
+    """Whether a clause that says of a close, and names no entry, speaks of the entry shown. Every word of it must be a known
+    one (`KNOWN_WORDS`): an unknown word may be another subject or object, so it refuses. A reason (`REASON_WORDS`) and what
+    follows a pronoun the closing word acts on are not read. Then a word for the entry is enough, else the words of its
+    sentence `before` it must be plain too, and a bare `Done.` does only after a label (`State: done`, `Both -> done`), or
+    when the text shows the entry with nothing proposed of it (`bare`)."""
     a = [x.lower() for x in clause]
-    plain = lambda x, more=frozenset(): not x[0].isalnum() or x in PLAIN_WORDS | more or _closes([x]) is not None
-    for i, x in enumerate(a):
-        if x in ENTRY_WORDS and (x not in ("entry", "entries", "\u0437\u0430\u043f\u0438\u0441\u044c", "\u0437\u0430\u043f\u0438\u0441\u0438") or not i or plain(a[i - 1], THIS_WORDS | ENTRY_WORDS | ALONE_WORDS)):
-            return True
-        if x in THIS_WORDS and (a[i + 1:i + 2] == [] or a[i + 1] in ALONE_WORDS or i + 2 == len(a) and _closes(a[i + 1:])):
-            return True
+    closes = [i for i, x in enumerate(a) if _closes([x]) is not None]
+    start = max([i + 1 for i, x in enumerate(a[:closes[0]]) if x in REASON_WORDS], default=0)
+    first = closes[0] - start
+    a = a[start:]
+    a = a[:next((i for i in range(first + 1, len(a)) if a[i] in REASON_WORDS), len(a))]
+    to = next((i for i in range(first + 1, len(a)) if a[i] in THIS_WORDS | ENTRY_WORDS), None)  # what the closing word acts on
+    if to and a[to] in PRONOUNS:
+        a = a[:to + 1]
+    for i in range(len(a) - 1, -1, -1):  # `this item`, `in the backlog` say no other thing; `the list` does
+        if a[i] in PLACE_WORDS and next((x for x in a[:i][::-1] if x not in ("the", "my", "our")), "") in THIS_WORDS | {"both", "in", "on", "from", "\u0432", "\u0438\u0437"}:
+            del a[i]
+            first -= i < first
+    plain = lambda x, more=frozenset(): not x[0].isalnum() or x in PLAIN_WORDS | KNOWN_WORDS | more or _closes([x]) is not None
+    if not all(plain(x, THIS_WORDS | ENTRY_WORDS | ALONE_WORDS) for x in a) or a[first] == "closes" and not to:
+        return False
+    if to and a[first][-2:] == "ed" and any(x in THIS_WORDS | ENTRY_WORDS for x in a[:first]):
+        return False
+    if any(x in ENTRY_WORDS or x in THIS_WORDS and (a[i + 1:i + 2] == [] or a[i + 1] in ALONE_WORDS or i + 2 == len(a) and _closes(a[i + 1:])) for i, x in enumerate(a)):
+        return True
     act = any(x in ACT_WORDS or x.startswith(ACT_STEMS) for x in a)
     label = before[-1:] and not before[-1][0].isalnum() and before[-2:-1] and before[-2].lower() in LABEL_WORDS | ENTRY_WORDS
-    return all(plain(x) for x in a) and all(plain(x.lower(), LABEL_WORDS | ENTRY_WORDS) for x in before) and bool(act or label or bare)
+    return all(plain(x, THIS_WORDS) for x in a) and all(plain(x.lower(), LABEL_WORDS | ENTRY_WORDS) for x in before) and bool(act or label or bare and all((x in PLAIN_WORDS or x not in KNOWN_WORDS or _closes([x]) is not None) for x in a))
 
 
 def _shown_closed(shown, names, others):
@@ -3476,6 +3495,7 @@ def _shown_closed(shown, names, others):
                 if any(mine for _, _, mine in runs):
                     seen, bare = True, sign != ["?"] and all(w in ("\0", "\1") or not w[0].isalnum() or w.isdigit() or w.lower() in ENTRY_WORDS for w in part)
                 continue
+            bare = bare and not (item and _closes(part) is None and part and part[0].lower() not in ("added", "by", "created", "updated"))
             if at is not None and indent > at:
                 own = _closes(part) if own is None else own
                 continue
