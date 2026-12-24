@@ -2,7 +2,40 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-24
+
+**Breaking changes**
+
+- **Records no longer written or read.** A task has no `Rules applied:` line, no note of a first failing run and no `Priority`; a tasks log has no summary table; a new spec has five parts (surface when it differs, purpose, non-goals, sources, requirements with acceptance lines). A script of yours that reads one of these finds nothing. Specs and logs in the older form still read.
+- **A record never refuses a close.** `/said:review-qa` and `/said:accept` refuse when the product, a test or a build is wrong, or when a check never ran. A wrong count, table, citation or wording is a printed remark.
+- **A close goes on with your own look open.** A manual item you have not marked no longer holds the close of a feature or of a fast-track run: the close line names it and only the merge waits. A mark of "fail" opens a fix task.
+- **The debrief is short.** `/said:debrief` checks the gates once, makes the spec true, carries the decisions into it, writes at most three lessons and one close line, and ends with at most three proposals, waiting for no answer. It writes no `debrief.md`, no account block and no trace rows; `debrief/debrief-rows.py` is removed.
+- **The `completeness` script is the lane's own.** The plugin ships none. A lane that lists `completeness` and brings no command gets a row `SKIPPED` and a remark, not a check.
+- **`said:cli-gate-reviewer` is removed.** Upgrade: on a `cli` lane set `SAID.reviewers: []`; `/said:review-qa` runs the lane's `SAID.commands:` line and its tests. `/said:setup` names a lane that still lists `cli-gate`.
+- **`/said:review-ux <feature-id>` is removed.** It runs the `web-ux` Checker at a task and at a run's close; the `doc-editorial` rows are read once a feature, by `/said:review-feature`.
+- **A gate row carries its file's digest.** A `skill-doctor:` row ends with `file=<sha1>`; a row without it holds only at its own commit.
+
+**Flow**
+
+- **Changed:** a question to you holds only its own task and what depends on it. The session asks once and goes on with the next ready task, at most three features open. No step waits for "go", "next" or "proceed".
+- **Changed:** a small change to a closed feature, under a requirement its spec states, becomes a task in a run the session opens itself; only that task is reviewed and accepted, and all tests run once. Anything else is a new feature. The question "reopen or new" is gone.
+- **Changed:** two tasks that share no file are built side by side by default; a third builder starts only when the directive asks to try one.
+- **Changed:** `/said:architect` writes the spec and the tasks in one pass, with no question on form and no stop for review; `/said:add-task` writes a task from your words, with no form. `short`, `auto` and `priority=` are accepted and do nothing.
+- **Changed:** `/said:scope-settle` shows you only real choices; the defaults stand in a file.
+- **Added:** a feature with something to run gets one task that runs it on real data, right after its first working part. `/said:accept` runs a feature with a screen from start to end with the lane's one command, on trial; a lane with no such command gets a remark.
+
+**Checks**
+
+- **Changed:** `/said:impl` runs the full check once a task, after the last review; a small finding is the session's to fix or leave. A new test may be written before or after the code, and must be able to fail.
+- **Changed:** the review of changed skill text runs once a feature, at the start of `/said:review-feature`, no longer at each task's close. A checklist command may name `<feature-base>`: its row is due once a feature.
+- **Changed:** a reviewer that finds a defect lists every variant of its class in the same read. A second failure on one class ends form-by-form fixing: the check is rebuilt to accept only what is known to be good.
+- **Changed:** a gate row falls only when its own file changes. An uncommitted file the feature does not name refuses nothing and is named on a `left out:` line.
+- **Added:** `review-qa/old_red.py`: a test that was already red before the feature passes as `EXPECTED`; a new red refuses.
+- **Added:** the close line counts what three checks on trial caught: `caught: inventory <n>, leak scan <n>, matrix <n>`.
+- **Changed:** a Canceled task of a fast-track run is set aside at its close; a late task sends a feature back to `/said:accept` for that task alone.
+- **Changed:** gate reports keep the verdict, the counts and the rows that did not pass; the full table is printed in the session.
+
+**Scope and backlog**
 
 - **Fixed:** the Scope step writes each open question of a scope as a list line and puts no heading inside the open questions section, so `/said:scope-settle` finds every item.
 - **Changed:** `/said:backlog` works on your plain ask in chat, in any language, and answers questions about the backlog. It writes at once what you ask for and shows the entry as it stands in the file, with its id and place. An agent's proposal or an ask from another session is shown as a draft and waits for your yes. Before a new entry it looks for the subject in the entries and the open features, and asks whether to add to what it found. The typed command still works, and you are never asked to type one.
