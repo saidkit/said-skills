@@ -6,7 +6,7 @@ marker (a peer of `**Status:**` / `**Priority:**`, authored write-once). While t
 question is open the task is held. The hold is lifted by an append-only record in the
 task log's `## Lifted holds` section that cites the principal's answer, the held id being the question:
 
-  - <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [supersedes: <prior>]
+  - <id> lifted-by: session <session id> -- "<the principal's words>" -- <date> [record: <path>:<line>] [supersedes: <prior>]
 
 This gate verifies the STRUCTURAL attribution predicate as DATA -- never a
 free-form prose judgement. For each marker it returns PASS iff:
@@ -14,13 +14,17 @@ free-form prose judgement. For each marker it returns PASS iff:
      a later record supersedes an earlier one);
   2. its words, one line of any length, stand as whole words in a turn that came in from outside the
      agent in the named session, found by its id in any project folder of the transcript store
-     (the gate record's check of the principal's words);
+     (the gate record's check of the principal's words); on a task not Done that turn also answers this question:
+     it names <id>, by the id, an option's id, the number of the shown item that asks it or a quote from it, or
+     it names no question and the text shown just before it names <id> and no other open one;
      a Done task closed on or before the log's latest `## Debrief close (<date>)` footer, whose
      session is no longer in the store, has its lift read on its form, a round having read it;
   3. the lift date is a real calendar date and, on a Done task (state word in any letter case),
      not after the close (the task's own first `**Status:**` date, which must be a calendar
      date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier
      lift of the session form.
+With `[record: <path>:<line>]` the words were said before the question was asked: the operator typed them himself in that
+session, and on a task not Done that line, its path from the lane root, quotes them. It never lifts a task built ahead.
 A record written before this form, `- <id> lifted-by: user@WR-<seconds> -- "<quote>" -- <date>`,
 is read as a recorded lift on its form on a Done task only: the fixed role word `user`, an old
 record id, a non-empty quote and the date rule above; on an open task it HOLDs, the gate running
@@ -44,7 +48,7 @@ classified on its own (a trailing CR is dropped):
   - the status date: a `**Status:**` line whose first `(` opens `YYYY-MM-DD)`;
   - a record: `- `, the id, ` lifted-by: `, then `session` and a session id, or an actor with
     optionally `@` and an old record id (`WR-<10 ASCII digits>`), ` -- `, a double-quoted quote with no `"` inside, ` -- `, a
-    `YYYY-MM-DD` date, optionally ` [supersedes: <prior>]`. Runs of spaces between parts are allowed.
+    `YYYY-MM-DD` date, optionally ` [record: <path>:<line>]` (the session form), optionally ` [supersedes: <prior>]`. Runs of spaces between parts are allowed.
 
 Exit 0 = every markered task PASS (an unmarkered task is unguarded, PASS). Exit 1 =
 >=1 HOLD. Exit 2 = config error (nothing to check, a vacuous root).
@@ -291,7 +295,7 @@ def old_spellings(text):
 
 
 def parse_record(line):
-    """One record line -> dict(id, actor, turn, session, quote, date, sup), else None."""
+    """One record line -> dict(id, actor, turn, session, quote, date, record, sup), else None."""
     c = Cursor(line)
     if not c.word("-") or not c.spaces(1):
         return None
@@ -322,7 +326,14 @@ def parse_record(line):
     if not is_date(date):
         return None
     c.i += 10
-    sup = None
+    sup = cite = None
+    at = c.i
+    if session and c.spaces(1) and c.word("[record:"):
+        cite = (c.upto("]") or "").strip()
+        if not cite:
+            return None
+    else:
+        c.i = at
     if c.spaces(1) and c.word("[supersedes:"):
         c.spaces()
         sup = c.upto("]")
@@ -332,7 +343,7 @@ def parse_record(line):
         c.spaces()
     if c.rest():
         return None
-    return {"id": rid, "actor": actor, "turn": turn, "session": session, "quote": quote, "date": date, "sup": sup}
+    return {"id": rid, "actor": actor, "turn": turn, "session": session, "quote": quote, "date": date, "record": cite, "sup": sup}
 
 
 def parse_log(text):
@@ -428,11 +439,6 @@ def _gate_record():
     return mod
 
 
-def _words_check():
-    """The gate record's check of the operator's words."""
-    return _gate_record().operator_words
-
-
 def _session_gone(root, session):
     """True when the transcript store exists and no path of the session is in it (a link or a folder counts as present)."""
     base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
@@ -469,8 +475,22 @@ def debrief_closed(text):
     return last
 
 
-def judge_marker(task_name, task_status, qid, records, root, closed=None):
-    """PASS/HOLD for one marker -- the structural predicate only. `closed`: the date of the log's latest debrief close."""
+def other_questions(tasks, qid, records, day):
+    """What the check of an answer needs of the log's other questions: `closed`, the ids whose every task was Done before `day`,
+    and `lifts`, {id: the words of its last lift, or "" for one with none}."""
+    states = {}
+    for _name, lines in tasks:
+        state, done = task_status_of(lines)
+        for other in markers_of(lines)[0]:
+            states.setdefault(other, []).append((state or "").casefold() == "done" and calendar_date(done or "") and done < day)
+    return {"closed": [q for q, past in states.items() if q != qid and all(past)],
+            "lifts": {q: next((r["quote"] for r in reversed(records) if r["id"] == q and r["session"] and not r["record"]), "")
+                      for q in states if q != qid and is_id(q)}}
+
+
+def judge_marker(task_name, task_status, qid, records, root, closed=None, tasks=()):
+    """PASS/HOLD for one marker -- the structural predicate only. `closed`: the date of the log's latest debrief close;
+    `tasks`: the log's tasks, for the other questions an answer may name."""
     recs = [r for r in records if r["id"] == qid]
     if not recs:
         return Verdict("HOLD", task_name, qid, "no well-formed `## Lifted holds` record for it -- " + FORMS)
@@ -504,7 +524,9 @@ def judge_marker(task_name, task_status, qid, records, root, closed=None):
                        "back to Todo, keep the lift, and close it again with a new date")
     if r["session"]:
         try:
-            bad = _words_check()(root, r["quote"], r["session"])
+            how = {"typed": True} if r["record"] else {} if done else dict(other_questions(tasks, qid, records, r["date"]), about=qid)
+            bad = _gate_record().operator_words(root, r["quote"], r["session"], **how)
+            why = _gate_record().record_quotes(root, r["record"], r["quote"]) if r["record"] and not (bad or done) else None
             gone = bool(bad and done and closed and status_day <= closed and bad[1].startswith("not words from outside")
                         and _session_gone(root, r["session"]))
         except Exception as e:  # a check that cannot run is a configuration error, never a verdict
@@ -514,6 +536,8 @@ def judge_marker(task_name, task_status, qid, records, root, closed=None):
                            f"{r['date']}; the session has left the transcript store)")
         if bad:
             return Verdict("HOLD", task_name, qid, "the lift's words: " + bad[1])
+        if why:
+            return Verdict("HOLD", task_name, qid, "the record %s: %s; ask the question" % (shown(r["record"]), why))
     return Verdict("PASS", task_name, qid, f"operator-attributed ({form}, {r['date']})")
 
 
@@ -571,9 +595,12 @@ def judge_built(task_name, qid, built, tasks, records):
     """The answer against the build of a task built ahead: None when the lift's words name one option and it is the
     built one, else the HOLD."""
     options = options_of(tasks, qid)
-    words = [r for r in records if r["id"] == qid][-1]["quote"]
+    last = [r for r in records if r["id"] == qid][-1]
+    words = last["quote"]
     named = sorted(options & ids_in(words))
-    if built not in options:
+    if last["record"]:
+        why = "a record never lifts a task built ahead: ask which option, by its id"
+    elif built not in options:
         why = "built ahead on `%s`, no option line `- %s: ...` of the question" % (shown(built, 40), shown(built, 40))
     elif named and ("?" in words or not any(words.startswith(n) and words[len(n):len(n) + 1] not in ID_CHARS for n in named)):
         why = "the quoted answer does not begin with an option's id: ask again; stop for the coordinator"
@@ -632,7 +659,7 @@ def judge_file(path, root):
                 verdicts.append(Verdict("HOLD", f"{path}:{name}", rest or "(empty)",
                                         "malformed `Blocked-on question` marker -- expected a bare `<id>`"))
                 continue
-            verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, root, closed))
+            verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, root, closed, tasks))
             lifted |= {rest} if verdicts[-1].state == "PASS" else set()
         for built in [a for a in map(ahead_line, lines) if a is not None]:
             if not built:

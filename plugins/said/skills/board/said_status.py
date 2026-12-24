@@ -677,7 +677,7 @@ def waiting_on_question(tasks_paths, root=None):
                     done = (status[0] or "").casefold() == "done"
                     return "question " + qid + (" (closed without a lift)" if done else "")
                 try:  # one unreadable store shows that lift unverified; it never takes the board down
-                    verdict = gate.judge_marker(name, status, rest, records, root or os.getcwd(), closed)
+                    verdict = gate.judge_marker(name, status, rest, records, root or os.getcwd(), closed, tasks)
                 except Exception as err:
                     return "question %s (lift unverified: %s)" % (qid, type(err).__name__)
                 if verdict.state != "PASS":

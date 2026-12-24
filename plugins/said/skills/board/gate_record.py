@@ -766,9 +766,9 @@ def _operator_text(rec):
     return text
 
 
-def _citation_comments(rest):
-    """(the operator's comments, the text after the block) for the text after an opening citation tag: the block is
-    one JSON list of {citation: {text, comment}} then the closing tag; anything else ends the turn there (fails closed)."""
+def _citation_comments(rest, key="comment"):
+    """(the operator's comments, the text after the block) for the text after an opening citation tag; with `key` "text",
+    the words commented on in place of the comments. The block is one JSON list of {citation: {text, comment}} then the closing tag; anything else ends the turn there (fails closed)."""
     import json
     at = rest.find("\n[")  # the list starts a line; a preface line before it is not the operator's
     body = rest.lstrip() if rest.lstrip().startswith("[") else (rest[at + 1:] if at >= 0 else "")
@@ -782,8 +782,8 @@ def _citation_comments(rest):
     out = []
     for it in items:
         c = it.get("citation") if isinstance(it, dict) else None
-        if isinstance(c, dict) and isinstance(c.get("comment"), str):
-            out.append(c["comment"])
+        if isinstance(c, dict) and isinstance(c.get(key), str):
+            out.append(c[key])
     return out, after[len(CLOSE_CITE):]
 
 
@@ -831,36 +831,157 @@ def _session_files(root, session):
     return [f for f in out if not (f in seen or seen.add(f))]
 
 
-def _typed_in(root, words, session):
+def _from_peer(rec):
+    """True for a record of a message another session sent."""
+    origin = (rec.get("attachment") if rec.get("type") == "attachment" else rec).get("origin")
+    return isinstance(origin, dict) and origin.get("kind") == "peer"
+
+
+def _told(rec, peer):
+    """What the agent wrote in one transcript record to who answers: its text to the operator, or, with `peer`, its
+    message to another session; empty for any other record."""
+    if not isinstance(rec, dict) or rec.get("type") != "assistant" or rec.get("isSidechain"):
+        return ""
+    parts = [b for b in (rec.get("message") or {}).get("content") or [] if isinstance(b, dict)]
+    if peer:
+        return "\n".join(str((b.get("input") or {}).get("message") or "") for b in parts if b.get("name") == "SendMessage")
+    return "\n".join(str(b.get("text") or "") for b in parts if b.get("type") == "text")
+
+
+def _cited(rec):
+    """The assistant words the operator marked in a turn to answer them, one a line."""
+    c = (rec.get("attachment") or {}).get("prompt") if rec.get("type") == "attachment" else (rec.get("message") or {}).get("content")
+    if isinstance(c, list):
+        c = "\n".join(str(b.get("text", "")) for b in c if isinstance(b, dict) and b.get("type") == "text")
+    return "\n".join(t for part in str(c or "").split(OPEN_CITE)[1:] for t in _citation_comments(part, "text")[0])
+
+
+ITEM = re.compile(r"[\s>|#*-]*(\d{1,2})(?:[.):]|\s*\||\*\*)(?!\d)")  # `1.`, `**1.**`, `### 1)`, `| 1 |` at a line's start
+NUMBERS = re.compile(r"(?:^[\s*-]*|[,;.&/]\s*|\band\s+|(?<=\s)(?=\d{1,2}\W{0,2}(?:[a-z]|yes|no|ok)\b))#?(\d{1,2})(?!\d|\.\d)"
+                     r"(?=(\W*)([^\W\d]*))", re.I)  # an item's number in an answer, what parts it from the next word, that word
+ANSWER_WORD = re.compile(r"[^\W\d]?|yes|no|ok|okay|and", re.I)
+OPTION = re.compile(r"^\W*((?=[\w-]*\d)[A-Za-z0-9][\w-]*)-[A-Z]\W{0,3}:", re.M)  # `- <id>-A: ...` as shown; `Option-A:` is no id
+
+
+def _plain(text):
+    import said_backlog
+    return said_backlog._fold(re.sub(r"[*`]", "", text))
+
+
+def _answers(text, cited, shown, about, closed=(), others=()):
+    """True when an outside turn answers the question `about`: the turn names it, by its id, an option's id, the number of the
+    shown item that asks it, or words quoted from that item; or the turn names none and the shown text names it alone.
+    `others`: the ids of the log's other questions; a `Q-<n>`, and an id shown with its options, is one too. `closed`: ids
+    of questions that no longer wait, whose mention asks nothing."""
+    known = sorted({about, *others, *OPTION.findall(shown)}, key=len, reverse=True)
+    ids = re.compile(r"(?<![\w-])(%s|q-\d+)(?!\w|-\d)" % "|".join(map(re.escape, known)), re.I)
+    about, closed = about.lower(), {c.lower() for c in closed}
+
+    def named(t):
+        return [i for i in (m.lower() for m in ids.findall(t)) if i == about or i not in closed]
+    blocks = []  # [item number, the question the block names itself, its question or the one before it, its text, its indent]
+    for line in shown.split("\n"):
+        item, got = ITEM.match(line), named(line)
+        last, indent = blocks[-1] if blocks else None, len(line) - len(line.lstrip())
+        if last is None or item or got and got[0] != last[1] and (last[1] or last[0] is not None and indent <= last[4]):
+            last = [int(item.group(1)) if item else None, None, last and last[2], "", indent]
+            blocks.append(last)
+        if got and not last[1]:
+            last[1] = last[2] = got[0]
+        last[3] += " " + line
+    turn = set(named(text + "\n" + cited))
+    lines = text.split("\n")
+    for line in lines:
+        if re.match(r"[\s*-]*#?\d", line):
+            for n, gap, word in NUMBERS.findall(line):
+                for b in [b for b in blocks if b[0] == int(n) and b[1]][-1:]:  # the last list shown is the one he counts by
+                    if gap.strip() or ANSWER_WORD.fullmatch(word) or word.lower() in re.findall(r"\w+", _plain(b[3])):
+                        turn.add(b[1])  # `2 ok`, `2: ...`, `2 blue`, never `2 days`
+    quotes = [ln.lstrip()[1:] for ln in lines if ln.lstrip().startswith(">")] + cited.split("\n")
+    quotes += [q for pair in re.findall(r'"([^"\n]+)"|\u201c([^\u201d\n]+)\u201d', text) for q in pair]
+    for quote in {_plain(q) for q in quotes}:
+        at = {b[2] for b in blocks if len(quote) > 5 and quote in _plain(b[3])}
+        turn |= at - {None} if len(at) == 1 else set()
+    return about in turn if turn else set(named(shown)) == {about}
+
+
+def _typed_in(root, words, session, about=None, closed=(), lifts=None, typed=False):
     """True when `words`, whitespace folded, stand as whole words in a turn that came in from outside the agent in the session's
-    transcript file, found by its id in the root's store folders or any project folder of the store."""
+    transcript file, found by its id in the root's store folders or any project folder of the store. With `about`, a question's
+    id, that turn answers it (`_answers`), `lifts` holding, for each other question of the log, the words that lifted it or "": once
+    a turn gave them, that question no longer waits. With `typed`, a message of another session does not count."""
     import json
     import said_backlog  # the backlog engine's store and folding; lazy
-    want = re.compile(r"(?<!\w)%s(?!\w)" % re.escape(said_backlog._fold(words)))  # whole words: `ok` is not in `token`
+
+    def whole(w):  # whole words: `ok` is not in `token`
+        return re.compile(r"(?<!\w)%s(?!\w)" % re.escape(said_backlog._fold(w)))
+    want, lifts = whole(words), {q: w and whole(w) for q, w in (lifts or {}).items()}
     for path in _session_files(root, session):
+        shown, answered, settled = {False: "", True: ""}, {False: False, True: False}, set(closed)
         try:
             with open(path, encoding="utf-8", errors="replace") as h:
                 for line in h:
                     try:
-                        text = _outside_text(json.loads(line))
+                        rec = json.loads(line)
+                        text = _outside_text(rec)
+                        for peer in (False, True) if about and text is None else ():
+                            new = _told(rec, peer)
+                            if new.strip():  # the text just before an answer: all since the answer before it
+                                shown[peer] = new if answered[peer] else shown[peer] + "\n" + new
+                                answered[peer] = False
+                        if text is None:
+                            continue
+                        peer, folded = _from_peer(rec), said_backlog._fold(text)
+                        cited = _cited(rec) if about else ""
                     except (ValueError, RecursionError, AttributeError, TypeError):  # a record of another shape does not count
                         continue
-                    if text is not None and want.search(said_backlog._fold(text)):
+                    if want.search(folded) and not (typed and peer) and (
+                            not about or _answers(text, cited, shown[peer], about, settled, lifts)):
                         return True
+                    settled |= {q for q, w in lifts.items() if w and w.search(folded)
+                                and _answers(text, cited, shown[peer], q, settled, [about, *lifts])}
+                    answered[peer] = True
         except OSError:
             continue
     return False
 
 
-def operator_words(root, words, session):
+def operator_words(root, words, session, about=None, closed=(), lifts=None, typed=False):
     """None when `words` (one line, of any length) stand as whole words in a turn that came in from outside the agent
-    in `session` of the transcript store, else (the option it fails on, the reason)."""
+    in `session` of the transcript store, else (the option it fails on, the reason). The other arguments: `_typed_in`."""
     if not (words or "").strip() or "\n" in words or "\r" in words:
         return "--words", "the principal's words, one line, are needed"
     if not session or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", session, re.ASCII):
         return "--session", "the session id of the principal's words (letters, digits, dashes) is needed"
-    if not _typed_in(os.path.realpath(os.path.abspath(root)), words, session):
+    root = os.path.realpath(os.path.abspath(root))
+    if not _typed_in(root, words, session):
         return "--words", "not words from outside the agent in session %s" % session
+    if typed and not _typed_in(root, words, session, typed=True):
+        return "--words", "sent by another session, not typed by the operator in session %s" % session
+    if about and not _typed_in(root, words, session, about, closed, lifts):
+        return "--words", "neither their message nor the text shown before it names %s alone: ask again with the id" % about
+    return None
+
+
+def record_quotes(root, cite, words):
+    """None when line `<path>:<line>`, the path from the lane root, quotes `words`: in quote marks or on a `>` line; else why
+    not. Words shorter than 12 characters decide nothing away from their question."""
+    path, _, n = cite.rpartition(":")
+    try:
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as h:
+            line = h.read().split("\n")[int(n) - 1] if int(n) > 0 else ""
+    except (OSError, ValueError, IndexError):
+        line = ""
+    if not line.strip():
+        return "no such line"
+    if "lifted-by:" in line:
+        return "a lift line is no record"
+    if len(_plain(words)) < 12:
+        return "words this short decide nothing away from their question"
+    spans = [line] if line.lstrip().startswith(">") else [
+        s for found in re.findall(r'"([^"]+)"|\u201c([^\u201d]+)\u201d|\u00ab([^\u00bb]+)\u00bb', line) for s in found]
+    if not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(_plain(words)), _plain(s)) for s in spans):
+        return "it does not quote these words"
     return None
 
 
