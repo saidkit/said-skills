@@ -38,8 +38,8 @@ List what was found per source, with citations. Then:
 
 A skill or a gate that is about to hold on a question, or to ask one, runs this search first, once for each question, never once a phase:
 
-- **A record decides this very question** (a decision with the operator's words, a decision record, an earned rule; never an agent's own proposal or default): the caller applies it, writes no hold, goes on, and reports `<question> -> <answer> (<path>:<line>)`.
-- **No record does,** or two records disagree: the question is asked or held as usual, the records that come near named in it, its text ending `No record answers it (<date>).` A question that carries this sentence is not searched for again.
+- **A record decides this very question** (a decision with the operator's words, a decision record, an earned rule; never an agent's own proposal or default): the caller applies it, writes no hold, goes on, reports `<question> -> <answer> (<path>:<line>)` and files that line in the `### Decisions` of the task it is about; a read-only gate, or a caller with no task, files it in the report, scope or spec it writes.
+- **No record does,** two disagree, or the one found is superseded or contradicted by a later text or by the spec: the question is asked or held as usual, the records that come near named in it, its text ending `No record answers it (<date>).` A question that carries this sentence is not searched for again.
 - **His whatever a record says, so never searched for:** a manual mark, a sign-off or an `[N/A]`; his yes to a guarded text; a push, a merge, a release, a deploy, a send, a deletion, a spend; the skip of a mandatory stage; a cause that failed a gate three times. A hold already written is lifted by his words only: a record found later is shown to him with the question.
 
 ## Retrieval status — the loop-ready stop signal

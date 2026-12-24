@@ -26,7 +26,7 @@ description: >
 
 1. **Append-only, one writer.** Append a task entry, a fast-track block or its `closed:` line to an existing tasks log. Don't modify or reorder existing tasks, and never fill a gap in the numbers; the exceptions are a status change with its `### Fix`, which the close owns, and the `closed:` line below. Run in the main context only; a task found in a subagent or an arm returns as an owed item.
 2. **The template is the form.** Only the fields and sections of `docs/features/template-tasks.md`; what has nothing to say is left out. A template still in an older form (`Files`, `Priority`, `Refs`, `### Problem`, `### Approach`) -> write the form of Step 2. Never write what the builder finds by reading the code: a list of files to change or to read, a way of building, a step, a signature.
-3. **No form.** Write the task from the request, the code and the spec. Ask only when neither says what is wrong or what should be true instead, and only that. A wish or a FAIL mark on a closed feature (one whose log has a `## Debrief close`) is its own answer: nothing is shown, asked or waited for.
+3. **No form.** Write the task from the request, the code and the spec. Ask only when neither says what is wrong or what should be true instead, and only that. A wish or a FAIL mark on a closed feature (one whose log has a `## Debrief close`) is its own answer: nothing is shown, asked or waited for, save that the third FAIL of one cause is held all the same.
 4. **The spec stays true.** A requirement the spec misses is added to the spec in the same edit; a task that contradicts the spec goes to the operator and nothing is written, unless the request is his own word (Step 1).
 5. **Never implement.** The run ends at the append: no code edit, no coding agent; `/said:impl` is a separate call.
 
@@ -64,7 +64,7 @@ Run this ONLY when about to reason over a surface-shape rule — the shape vocab
 - **Covered:** a requirement states it -> the task covers that `R<n>`. A bug is covered as a rule: the spec was right, the code is not.
 - **On a closed feature** a FAIL mark, and a wish a requirement covers in part, are covered.
 - **Missing:** no requirement states it. On a closed feature write nothing and return `no requirement states it: a new feature` to the caller. Else add the requirement to the spec with the next number (`- **R<n> - <end state>.**` and one to three `- [ ]` acceptance lines; in an older spec, a line in the form its requirements have) and cover it.
-- **Contradicts:** the task would make a stated requirement false -> write nothing, show both lines and ask the operator which stands. The operator's own words asking for the change are the answer: edit the requirement's line in place and go on. On a closed feature the wish is that word: append the task, and the run's close corrects the spec line.
+- **Contradicts:** the task would make a stated requirement false -> write nothing, show both lines and, when no record answers it (`/said:precedent`, **Before an operator question**), ask the operator which stands. The operator's own words asking for the change are the answer: edit the requirement's line in place and go on. On a closed feature the wish is that word: append the task, and the run's close corrects the spec line.
 
 A choice only the operator can make that the task depends on does not stop the append: write the field `**Blocked-on question:** <id>`.
 
@@ -100,17 +100,17 @@ Append after a `---` separator:
 
 ## A task that fixes a gate FAIL
 
-One task a cause. Its `### Why` carries the line `Gate FAIL: <gate> <row>`, in the same words each time: the gate (`review-feature`, `review-qa`, `review-ux`, `accept`, `debrief`), then the id of what failed: the feature-read row, the acceptance line (`R2.1`, `<task-id>.2`), the halt; a rule or a checklist row, which can fail in many places, with its place (`UX-04 /app/users`, `R-QA-02 src/api.ts`); for a red command the test, file or lint rule with its file it names, and the command itself only when it names none. Never a reading of why it failed. Count the line before the append:
+One task for each failing row of a gate run, with all its defects; rows that fail for one defect share one task. The cause is named by its rows, never by a reading of why they failed: `### Why` carries one line `Gate FAIL: <gate> <row>` for each of them, in the same words each time. That is the gate (`review-feature`, `review-qa`, `review-ux`, `accept`, `debrief`, a run's `code-review`, `uat`), then the id of what failed: the feature-read row, the acceptance line (`R2.1`, `<task-id>.2`), the halt, the `uat` step; a `code-review` finding by its file and function; a rule or a checklist row, which can fail in many places, with its place (`UX-04 /app/users`, `R-QA-02 src/api.ts`); for a red command the test, file or lint rule with its file it names, and the command itself only when it names none. Count before the append:
 
 ```
 awk '{sub(/[ \t]+$/,"")} /^## /{t=$2;c=0} /^## Debrief close/{split("",n)} /^\*\*Status:\*\* Canceled/{c=1} /^Gate FAIL: /&&!c{print ++n[$0],t,$0}' <tasks log>
 ```
 
-It prints every FAIL with its task and its running count since the debrief close above it, a Canceled task aside: go by the last line of that cause below the last close.
+It prints every FAIL with its task and its running count since the debrief close above it, a Canceled task aside. Below the last close take the last line of each row of this task, and go by the highest count. On a closed feature take off that count each FAIL whose run has a filled `closed:` line when its own gate has passed that row since; a row still waiting for the operator's mark has not passed. After the append run it again: each new line must print.
 
 - **Not there:** a plain fix task.
 - **There once (the second FAIL):** the check or the fix is redesigned, never repeated. `### Decisions` says what was tried and which of the two is rebuilt: a check that accepts only the known-good forms, with a test over generated variants, or a fix that goes another way.
-- **There twice or more (the third FAIL):** the task is written held on a `**Blocked-on question:**`, whose text names the three attempts (the first build and both fixes: the task, what it tried, what failed) and the options, such as another way, a change of the requirement or rule that fails, or taking that part out with its requirement; never a FAIL left standing, which every later gate would find again. No record answers it; other ready work goes on.
+- **There twice or more (the third FAIL):** the task is written held on a `**Blocked-on question:**` with an id the log does not hold yet (an old lift would free an old id), whose text names the three attempts (the first build and both fixes: the task, what it tried, what failed) and the options, such as another way, a change of the requirement or rule that fails, or taking that part out with its requirement; never a FAIL left standing, which every later gate would find again. No record answers it; other ready work goes on.
 
 ## Fast-track runs
 
