@@ -19,6 +19,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 - **Changed:** a question to you holds only its own task and what depends on it. The session asks once and goes on with the next ready task, at most three features open. No step waits for "go", "next" or "proceed".
 - **Changed:** a small change to a closed feature, under a requirement its spec states, becomes a task in a run the session opens itself; only that task is reviewed and accepted, and all tests run once. Anything else is a new feature. The question "reopen or new" is gone.
+- **Changed:** a FAIL of `/said:review-qa`, `/said:accept` or a run's close that the session can fix itself becomes a fix task and the work goes on (`goal: continue`), as after a FAIL of the feature read. It stops only when the fix needs your decision or your action.
 - **Changed:** two tasks that share no file are built side by side by default; a third builder starts only when the directive asks to try one.
 - **Changed:** `/said:architect` writes the spec and the tasks in one pass, with no question on form and no stop for review; `/said:add-task` writes a task from your words, with no form. `short`, `auto` and `priority=` are accepted and do nothing.
 - **Changed:** `/said:scope-settle` shows you only real choices; the defaults stand in a file.
@@ -27,7 +28,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 **Checks**
 
 - **Changed:** `/said:impl` runs the full check once a task, after the last review; a small finding is the session's to fix or leave. A new test may be written before or after the code, and must be able to fail.
-- **Changed:** the review of changed skill text runs once a feature, at the start of `/said:review-feature`, no longer at each task's close. A checklist command may name `<feature-base>`: its row is due once a feature.
+- **Changed:** the review of changed skill text runs once a feature, at the start of `/said:review-feature`, no longer at each task's close. A checklist command may name `<feature-base>`: its row is due once a feature. `board/doctor_owed.py --reviewer <plugin>` makes a missing review a remark where that plugin is not installed; a recorded open P1 still refuses.
 - **Changed:** a reviewer that finds a defect lists every variant of its class in the same read. A second failure on one class ends form-by-form fixing: the check is rebuilt to accept only what is known to be good.
 - **Changed:** a gate row falls only when its own file changes. An uncommitted file the feature does not name refuses nothing and is named on a `left out:` line.
 - **Added:** `review-qa/old_red.py`: a test that was already red before the feature passes as `EXPECTED`; a new red refuses.

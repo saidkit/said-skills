@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The skill-doctor rows a feature owes, derived from its diff, never from a hand list.
 
-  doctor_owed.py --root <lane-root> --record <record> --base <base>
+  doctor_owed.py --root <lane-root> --record <record> --base <base> [--reviewer <plugin>]
 
 The owed files are the files the diff `<base>..<the record's store>` adds or changes (a deleted file owes
 nothing) that are skill text: under the lane's `SAID.mounts:` (the lane root when `none` or absent) with a text
@@ -12,9 +12,14 @@ base or an ancestor of it, so the review read the whole change. No record yet: e
 it. A row belongs to its file: it holds while the file at HEAD has the bytes the row's `file=<sha1>` names, whatever
 else moved; a row that names none holds at the record's own store only. An uncommitted change of the feature's own
 files adds `gate owed: ... commit the change`: the diff reads commits only. A foreign uncommitted file adds nothing. The last line is `skill-doctor: current, <n> file(s) covered` or `skill-doctor: <k> of <n> file(s) owed`.
+--reviewer names the plugin that brings the review. When Claude Code's list of installed plugins can be read and does
+not hold it, a review nobody could make is a remark: such a file prints `WARN: skill text not reviewed: <file> (<why>)`
+and owes nothing, and the last line is `skill-doctor: not reviewed, <k> of <n> file(s)`. An open P1 on record and an
+uncommitted change still owe. A list that is absent or cannot be read changes nothing.
 Exit 0 nothing owed, 1 something owed, 2 a usage, record, lane or git error (`error: <why>`).
 """
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -86,8 +91,19 @@ def rows_by_file(rows):
     return out
 
 
-def owed(root, record, base):
-    """(lines, owed count): the owed lines, the gate-owed line and the last line."""
+def not_installed(plugin):
+    """True only when the list of installed plugins reads well and names no such plugin."""
+    home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    try:
+        with open(os.path.join(home, "plugins", "installed_plugins.json"), encoding="utf-8") as fh:
+            have = json.load(fh)["plugins"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return isinstance(have, dict) and not any(k.split("@")[0] == plugin for k in have)
+
+
+def owed(root, record, base, reviewer=None):
+    """(lines, owed count): the remarks, the owed lines, the gate-owed line and the last line."""
     root = os.path.realpath(os.path.abspath(root))
     rec = gate_record.load(record)
     if rec is None:  # the first read of a feature comes before any gate run
@@ -100,7 +116,8 @@ def owed(root, record, base):
     files = owed_files(root, task_base, tip)
     have = rows_by_file(rows)
     lane = gate_record.identity(root, record)
-    out = []
+    no_reader = bool(reviewer) and not_installed(reviewer)
+    out, remarks = [], []
     for f in files:
         if f not in have:
             why = "no row"
@@ -116,31 +133,40 @@ def owed(root, record, base):
             why = "the file changed after its review"
         else:
             continue
+        if no_reader and not (f in have and have[f][0]):
+            remarks.append("WARN: skill text not reviewed: %s (%s)" % (f, why))
+            continue
         out.append("skill-doctor owed: %s (%s)" % (f, why))
     n = len(out)
     dirty = " dirty " in lane or any(gate_record.file_digest(os.path.join(root, f)) != digest_at(root, tip, f) for f in files)
     if dirty:
         out.append("gate owed: the feature's own files have an uncommitted change: commit the change")
     held = not n and not dirty
-    out.append("skill-doctor: current, %d file(s) covered" % len(files) if held
-               else "skill-doctor: %d of %d file(s) owed" % (n, len(files)))
-    return out, 0 if held else max(n, 1)
+    if held and remarks:
+        out.append("skill-doctor: not reviewed, %d of %d file(s)" % (len(remarks), len(files)))
+    else:
+        out.append("skill-doctor: current, %d file(s) covered" % len(files) if held
+                   else "skill-doctor: %d of %d file(s) owed" % (n, len(files)))
+    return remarks + out, 0 if held else max(n, 1)
 
 
 def main(argv):
     args = {}
     it = iter(argv)
     for a in it:
-        if a not in ("--root", "--record", "--base"):
+        if a not in ("--root", "--record", "--base", "--reviewer"):
             print("error: unknown argument %s" % a)
             return 2
         args[a] = next(it, None)
+        if not args[a]:
+            print("error: %s takes a value" % a)
+            return 2
     for k in ("--root", "--record", "--base"):
         if not args.get(k):
             print("error: %s is required" % k)
             return 2
     try:
-        lines, n = owed(args["--root"], args["--record"], args["--base"])
+        lines, n = owed(args["--root"], args["--record"], args["--base"], args.get("--reviewer"))
     except (Error, gate_record.Error, OSError) as e:
         print("error: %s" % e)
         return 2

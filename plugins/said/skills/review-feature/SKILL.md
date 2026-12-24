@@ -32,8 +32,9 @@ description: >
 ## Step 1 - Prepare
 
 **First, the skill-text rows,** only on a lane whose earned rules require a skill-text review row in the gate record: they are read once a feature, here, never at a task's close.
-- Run `python3 ${CLAUDE_SKILL_DIR}/../board/doctor_owed.py --root <lane-root> --record <SAID.working:>/gate-<id>.md --base <rev>`.
+- Run `python3 ${CLAUDE_SKILL_DIR}/../board/doctor_owed.py --root <lane-root> --record <SAID.working:>/gate-<id>.md --base <rev>`, with `--reviewer <plugin>` where the lane's rule names the plugin that brings the review.
 - Its last line reads `skill-doctor: current, ...` -> go on. A `gate owed: ...` line -> the change is not committed: the same stop as an `owed (no read: ...)` line below. A `skill-doctor owed: <file>` line -> the review the lane's rule names, by a reviewer who is not the builder, over the files so named; that reviewer writes the rows.
+- `skill-doctor: not reviewed, ...` (that plugin is not installed) -> go on, and repeat its `WARN:` lines to the caller: a remark, it refuses nothing.
 - A P1 is fixed and committed, and its file read again, before the brief is built; any other finding is this session's to fix now or to leave.
 
 Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py prepare <feature-id> --root <lane-root> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--ledger <file>]...`. Route on its first line:
