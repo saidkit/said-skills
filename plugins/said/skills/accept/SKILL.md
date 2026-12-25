@@ -102,12 +102,12 @@ Above the gate-reader threshold, steps 1 and 2 start from the gate reader's prop
    - **Recorded-probe** — verified against a recorded probe artifact under `docs/working/<feature-id>/` (a Playwright snapshot for a `web` surface; a wire-capture JSON for `api`/`mcp`/`cli`; an editorial verdict `review-doc-editorial-*.md` for a `doc` surface). Evidence read, NOT re-executed (default; see Anti-patterns).
    - **Manual** — operator must eyeball; no mechanical assertion + no recorded probe. Subjective operator eyeball — e.g. a visual surface's side-by-side "looks-identical" check, "operator confirms theme matches mock", production-build visual checks.
 
-   **Evidence-source must resolve (no self-grading; downgrade-only).** A `mechanical` or `recorded-probe` label counts ONLY if its **evidence-source resolves** to a real assertion/artifact -- a `mechanical` row's command/grep main composed from the AC item actually runs, a `recorded-probe` row's artifact actually exists under `docs/working/<feature-id>/`. If it does not resolve, the row is forced to **`manual` -> `MANUAL-PENDING`** (which holds the merge): the builder **cannot self-grade** its own work to a passing mechanical verdict. **Downgrade-only** -- a row may be reclassified toward MORE review (`mechanical` / `recorded-probe` -> `manual`), never upgraded to self-gradable without a resolving evidence-source. A row whose evidence-source DOES resolve stays as classified (**not over-blocked** -- the negative control). The `[N/A]` special case below is **exempt** from this resolution requirement -- it is operator-attributed and auto-PASS at task close, not a self-graded mechanical claim. Autonomy never lifts this: a self-grade attempt still forces `manual` and holds the merge.
+   **Evidence-source must resolve (no self-grading; downgrade-only).** A `mechanical` or `recorded-probe` label counts ONLY if its **evidence-source resolves** to a real assertion/artifact -- a `mechanical` row's command/grep main composed from the AC item actually runs, a `recorded-probe` row's artifact actually exists under `docs/working/<feature-id>/`. If it does not resolve, the row is forced to **`manual` -> `MANUAL-PENDING`** (which holds the merge): the builder **cannot self-grade** its own work to a passing mechanical verdict. **Downgrade-only** -- a row may be reclassified toward MORE review (`mechanical` / `recorded-probe` -> `manual`), never upgraded to self-gradable without a resolving evidence-source. A row whose evidence-source DOES resolve stays as classified (**not over-blocked** -- the negative control). An `[N/A]` is judged by step 4. Autonomy never lifts this: a self-grade attempt still forces `manual` and holds the merge.
 
 3. **The end-to-end run (feature-mode, a feature with a screen, on trial).** One more mechanical item: run the product from start to end with the one command the lane has for it, then read that run's log for errors. A behaviour that breaks is FAIL; a lane with no such command gets the remark `end-to-end run: no command`, which refuses nothing. The trial ends, and this step goes, when ten features with a screen show no defect by it.
 
 4. **Special cases:**
-   - `[N/A — <reason>]` -> classify as mechanical, auto-PASS with reason recorded verbatim. No re-litigation (task closure already approved the N/A).
+   - `[N/A — <reason>]` -> PASS with the reason verbatim only when the operator's recorded words drop the item, or it needs a surface the feature does not have (`SAID.surface:`, the spec's `**Surface:**` line). Any other reason is the builder's claim, as `[x]` is: classify and check the item as if it were open.
    - `[x]` items -> DO NOT auto-trust the check; still classify + verify the assertion. The `[x]` is a task-claim, not the verdict.
 
 5. **Skip when empty.** No AC item (mechanical, recorded-probe or manual) and no not-read row: nothing runs; write the Phase C report with `Verdict: PASS (nothing to accept)`, its `- Tasks:` line filled as always: a task left off it is owed again at every close.
@@ -132,13 +132,13 @@ In classification order (mechanical -> recorded-probe -> manual):
    - An editorial verdict (a `doc` surface) -> read `review-doc-editorial-<feature-id>.md`; for a task of a run on a closed feature, its `fast-track F<NN> code review:` line.
    - **NEVER re-execute a recorded UI / wire probe** -- a screenshot, a Playwright snapshot, a wire-JSON capture: the probe is evidence from the task close, and a re-run fails for reasons that are no AC drift.
 
-3. **Manual.** Emit checklist line with AC text verbatim + linked artifact path (if any). Verdict = `MANUAL-PENDING` until the operator marks it `PASS` or `FAIL`; the mark comes after the report (Phase C, **Gate effect**), and the run does not wait for it.
+3. **Manual.** Emit checklist line with AC text verbatim + linked artifact path (if any). Verdict = `MANUAL-PENDING` until the operator marks it `PASS`, `FAIL` or out of scope (a PASS, recorded as `[N/A — <his words>]`); the mark comes after the report (Phase C, **Gate effect**), and the run does not wait for it.
 
 4. **Verdict of an item:**
    - **PASS** — the assertion holds.
    - **FAIL** — the product is or behaves otherwise than the item says, or a test or a build it names fails (a red older than the feature aside).
    - **REMARK** — the behaviour holds and only a wording or a number of the item, the spec, a log or a report differs: name the line and what it should read. It never refuses; the line is corrected after the run, or left.
-   - A check that never ran is no verdict: run it, or the item reads FAIL `owed: <why it did not run>`. Only a manual item reads MANUAL-PENDING.
+   - A check that is there and never ran is no verdict: run it, or the item reads FAIL `owed: <why it did not run>`. One whose command or artifact is not there is a manual item (Phase A step 2) and reads MANUAL-PENDING, as only a manual item does.
 
 5. **Evidence format** (one-line summary + embedded command for re-run):
 
@@ -155,7 +155,7 @@ In classification order (mechanical -> recorded-probe -> manual):
 
 ## Phase C — Report
 
-Write `docs/working/<feature-id>/accept-<id>.md` (run-mode: `accept-<feature-id>-F<NN>.md`): the rows of Phase B that are not PASS (the full table is printed in the session), then
+Write `docs/working/<feature-id>/accept-<id>.md` (run-mode: `accept-<feature-id>-F<NN>.md`): one new section at the end of the file, its heading first, the lines below, then its rows: every item that is not PASS, the open ones first, and every item the operator marked, a PASS too, with his words (the full table is printed in the session).
 
 ```
 ## Accept verdict — <id> (YYYY-MM-DD)
@@ -175,7 +175,7 @@ Aggregate verdict rules:
 
 - **PASS** — every item PASS or REMARK (including operator-confirmed manuals).
 - **FAIL** — ≥1 item FAIL.
-- **MANUAL-PENDING** — no FAIL but ≥1 manual unresolved, listed at the top of the report.
+- **MANUAL-PENDING** — no FAIL but ≥1 manual unresolved.
 - **PASS (nothing to accept)** — no AC item and no not-read row; it is a PASS for debrief and for a run close.
 
 Gate effect for `/said:debrief`:
@@ -190,6 +190,5 @@ Gate effect for `/said:debrief`:
 
 - **Don't auto-promote MANUAL-PENDING -> PASS.** Operator marks inline. Auto-promotion defeats the gate.
 - **Don't synthesize probe scripts from AC text.** If an AC item could theoretically be automated (e.g., "kebab shows Disable / Enable / Remove") but no recorded probe exists, classify as manual. Auto-generating probe code (e.g. Playwright, for a `web` surface) from prose is error-prone and out of scope.
-- **Don't re-litigate `[N/A — <reason>]` items.** Auto-PASS with reason recorded. Operator can spot abuse in the report and revisit individual N/As; the gate is not the place.
 - **Don't extract task-IDs from prose.** Require explicit input. No `/said:accept "the recent stuff"` ambiguity.
 - **Don't interpret AC text creatively.** If a bullet's assertion is ambiguous, mark it manual and let the operator resolve. Don't synthesize "what the spec really meant."
