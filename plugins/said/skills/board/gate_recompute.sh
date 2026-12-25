@@ -17,13 +17,15 @@
 # in <docs-root>/evaluation/EXPECTED-FAIL -- one "<unit-path> <id> <reason> [until <version>]" per line,
 # exact token match, a line past its version counts as undeclared. Nothing is inferred from wording.
 # Prints one "gate-recompute: <unit-path> exit=<n> <PASS|EXPECTED|FAIL> [ids]" row per harness.
+# The lane command's row is `commands`; a failing one names the failed tests its output names (FAILED_TEST below).
 # Exit 0 iff the command line passes and no harness fails undeclared; 2 = a missing lane key, a Makefile PYTHON
 # not found, or the record could not be written (`error: <why>`); 3 = a nested run
 # of the same lane (a harness that recomputes another lane, e.g. a fixture, is allowed).
 # "until" compares with the lane's own plugin version (its validate target, else <lane>/.claude-plugin).
 # SAID_GATE_OUT=<file>: also write the run's record there through gate_record.py -- the store identity of the
 # physical lane root, then every row above, in print order; written at exit (a halt or a kill leaves no record);
-# unset, nothing is written and stdout is unchanged. The other rows of the current store (a reviewer's
+# unset, nothing is written and stdout is unchanged. The lane command's whole output is kept beside the record, as
+# <record without .md>.commands.log. The other rows of the current store (a reviewer's
 # `skill-doctor:` rows from gate_record_row.py, `feature-review:` rows) survive a rerun; at a moved store a
 # `skill-doctor:` row whose file changed is dropped; the round and matrix lines are always kept; the gate-recompute rows are replaced whole.
 # Env: SAID_ROOT (lane root), SAID_PLUGIN_ROOT (this plugin),
@@ -69,11 +71,23 @@ if [ -n "$lane_root" ] && [ -f "$lane_root/Makefile" ]; then
   fi
 fi
 exec "$py" - "${SAID_ROOT:-$PWD}" "${SAID_PLUGIN_ROOT:-$here/../..}" "${SAID_RECOMPUTE_TIMEOUT:-120}" <<'PY'
-import ast, json, os, re, signal, subprocess, sys
+import ast, json, os, re, signal, subprocess, sys, tempfile
 
 root, plugin_root, timeout = os.path.abspath(sys.argv[1]), sys.argv[2], int(sys.argv[3])  # relative SAID_ROOT
 ID = re.compile(r"^[A-Za-z][A-Za-z0-9._-]*$")
+# a line that names a failed test, as test runners print it: `FAIL: <test>`, `FAILED <test> - <why>`, `ERROR: <test>`,
+# `--- FAIL: <test> (0.01s)`, `test <test> ... FAILED`, a bullet (U+25CF) and the test; a bare summary (`FAILED (failures=1)`) names none
+FAILED_TEST = re.compile(r"^[ \t]*(?:(?:(?:--- )?(?:FAIL|FAILED|ERROR)\b:?|\u25cf)[ \t]+(?![(\s])(.+?)|test (\S+) \.\.\. FAILED)[ \t\r]*$", re.M)
 rows = []  # every row printed, for the record
+output = b""  # what the lane command printed, for the file beside the record
+
+
+def failed_tests(text):
+    """The failed tests the lane command's output names, each once and as one token, without its reason and its time."""
+    names = (a or b for a, b in FAILED_TEST.findall(text))
+    names = (n.rsplit(" - ", 1)[0] if "::" in n else n for n in names)
+    names = (re.sub(r"(?:[ \t]+\([\d.]+ ?m?s\)|\t[\d.]+s)$", "", n) for n in names)
+    return list(dict.fromkeys("".join(n.split()) for n in names))
 
 
 def row(text):
@@ -95,6 +109,9 @@ def write_record(path):
         return rows + [l for l in kept if not l.startswith("gate-recompute: ")], history
 
     try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(re.sub(r"\.md$", "", path) + ".commands.log", "wb") as f:
+            f.write(output)
         gate_record.update(path, os.path.realpath(root), mutate)
         fid = gate_record.record_feature(path)
         left = gate_record.left_out(root, os.path.dirname(os.path.abspath(path)), fid) if fid else None
@@ -156,8 +173,12 @@ fail = 0
 if commands.strip() == "none":
     row("gate-recompute: commands skip (SAID.commands: none)")
 else:
-    rc = subprocess.run(commands, shell=True, cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
-    row("gate-recompute: commands exit=%d %s" % (rc, "PASS" if rc == 0 else "FAIL"))
+    with tempfile.TemporaryFile() as f:  # a file, not a pipe: a process the command leaves behind never holds the run
+        rc = subprocess.run(commands, shell=True, cwd=root, stdout=f, stderr=subprocess.STDOUT).returncode
+        f.seek(0)
+        output = f.read()
+    names = failed_tests(output.decode("utf-8", "replace")) if rc else []
+    row(" ".join(["gate-recompute: commands exit=%d %s" % (rc, "FAIL" if rc else "PASS")] + names))
     fail |= rc != 0
 
 docs = os.path.join(root, docs_root.strip("/"))
@@ -320,7 +341,6 @@ save(None)
 
 test_rows = {}
 if run_units:
-    import tempfile
     fd, res = tempfile.mkstemp(prefix="gate-recompute-")
     os.close(fd)
     env = {k: v for k, v in os.environ.items() if k not in ("SAID_GATE_OUT", "SAID_GATE_UNITS", "HARNESS_ONLY", "UPDATE_GOLDENS")}

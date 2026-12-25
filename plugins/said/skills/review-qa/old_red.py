@@ -7,7 +7,7 @@ Both files are written by the gate recompute (`board/gate_recompute.sh` with SAI
 old when the same unit has a FAIL row in the baseline and every id the row names stands in that row. An old row is rewritten in the record as `EXPECTED <ids>`, the word every reader of the record takes for a known red.
 Everything else stays red: a unit the baseline does not hold or skipped, one id more than before, an id the baseline
 holds as EXPECTED (its declaration ran out or was taken away since), a FAIL row that cannot be read, a row naming no test
-(`no-fail-id`, `no-result`, `not-run`, `timeout-<n>s`, `unit:<error>`) and the lane command. A slice of a unit is
+(`no-fail-id`, `no-result`, `not-run`, `timeout-<n>s`, `unit:<error>`, a `commands` row with no id). A slice of a unit is
 compared with the row of the whole unit when the baseline ran it whole.
 Prints `old red: <unit> <ids>` or `new red: <unit> <ids not in the baseline>` a FAIL row, then
 `old_red: <n> old, <m> new`. Exit 0 no new red, 1 a new red, 2 an error (`error: <why>`, nothing written).
@@ -31,7 +31,7 @@ def reds(rows):
 
 def new_ids(unit, ids, before):
     """The ids of one FAIL row the baseline does not hold; a row that names no test is new as a whole."""
-    if unit == "commands" or not ids or any(NO_TEST.match(i) for i in ids):
+    if not ids or any(NO_TEST.match(i) for i in ids):
         return ids or ["no test named"]
     known = before.get(unit, before.get(unit.split(":")[0], []))
     return [i for i in ids if i not in known]

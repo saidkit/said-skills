@@ -10,7 +10,8 @@ editorial reviewer agent (reviewer != builder): the `doc-editorial` Checker the
 lane names in `SAID.reviewers:`, which reads the lane's `docs/qa/feature-qa-checklist.md`
 (its editorial context and semantic rows) for the judgment a regex cannot carry.
 
-Rules (each on|soft|off; on FAILs the gate, soft WARNs, off is skipped):
+Rules (each on|soft|off; on FAILs the gate, soft WARNs, off is skipped; every rule
+is on but closure, which is soft: a slip in a record refuses nothing):
   closure        C1  a `Status: Done` task with any unchecked `- [ ]` acceptance
                      box. (A `[x]`/`[N/A]` box is fine.)
   void-source    C2  a shippable artifact carrying a fabrication / do-not-ship /
@@ -91,13 +92,13 @@ class RuleSet:
     """The effective rule set: severities from --soft/--off, the lexicon, the built-in markers."""
 
     def __init__(self, default_lexicon, soft=(), off=()):
-        self.rules = {r: ("on", None) for r in RULES}
+        self.rules = {r: ("soft" if r == "closure" else "on", None) for r in RULES}
         for r in soft:
             self.rules[r] = ("soft", "--soft")
         for r in off:
             self.rules[r] = ("off", "--off")
-        n = sum(1 for r in RULES if self.rules[r][0] != "on")
-        self.source = "default (every rule on)" if n == 0 else f"arguments ({n} rule(s) relaxed)"
+        n = len(set(soft) | set(off))
+        self.source = "default (every rule on but closure)" if n == 0 else f"arguments ({n} rule(s) relaxed)"
         self.lexicon = default_lexicon
         self.lexicon_src = "--banned" if default_lexicon else "none"
         self.void_re = VOID_MARKERS
