@@ -15,7 +15,7 @@ description: >
 
 # Debrief: the short close of a feature
 
-`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log and, for a real defect, one todo line. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit. It keeps no working file, waits for no answer after step 1; what it wrote is committed as the lane's commit rule (`R-COMMIT-01`) says, by the operator where the lane has none.
+`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log and, for a real defect, one todo line. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit, also where a note in the log holds his order to write it at the debrief: his yes is his answer to the wording proposed. It keeps no working file, waits for no answer after step 1; what it wrote is committed as the lane's commit rule (`R-COMMIT-01`) says, by the operator where the lane has none.
 
 ## Step 1 - Check once
 
