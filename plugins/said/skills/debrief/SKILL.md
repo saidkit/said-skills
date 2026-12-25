@@ -8,8 +8,8 @@ description: >
   names yet goes to the spec update), writes at most three lessons and the
   `## Debrief close` line, and ends with at most three proposals, waiting for no
   answer.
-  Triggered ONLY by the explicit command "/said:debrief <feature-id>". NOT for per-task verification — that's
-  `/said:review-ux`, `/said:review-qa`, Act. NOT for spec authoring — that's `/said:architect`, Act's Architect step. NOT for adding tasks — that's
+  Triggered ONLY by the explicit command "/said:debrief <feature-id>". NOT for verification — that's
+  `/said:review-ux`, `/said:review-qa`, Inspect. NOT for spec authoring — that's `/said:architect`, Act's Architect step. NOT for adding tasks — that's
   `/said:add-task`; a debrief proposes backlog entries at its close and never writes the backlog.
 ---
 

@@ -474,7 +474,7 @@ def _fr_doc_lane(root):
     return gate_record.fr_doc_lane(root)
 
 
-def next_action(fid, phase, workdir, gates, sub, doc=False, fr_owed=False, recheck=False):
+def next_action(fid, phase, workdir, gates, sub, doc=False, fr_owed=False, recheck=False, ux_owed=False):
     workdir = os.path.normpath(workdir)
     if sub == "feature review FAIL" and recheck:  # the fixes are committed: recheck the open rows
         return "/said:review-feature %s --base <rev> --capture-ref <file|none>" % fid
@@ -489,8 +489,8 @@ def next_action(fid, phase, workdir, gates, sub, doc=False, fr_owed=False, reche
     if phase in ("Inspect", "Debrief"):  # a gate still unrecorded comes before the debrief
         if fr_owed and not gates.get("qa"):  # the read's place in a round: before review-qa
             return "/said:review-feature %s --base <rev> --capture-ref <file|none>" % fid
-        if not gates["qa"]:
-            return "/said:review-qa %s" % fid
+        if not gates["qa"]:  # the screens are looked at once, when the feature is built, before review-qa
+            return ("/said:review-ux %s" if ux_owed else "/said:review-qa %s") % fid
         if not gates["accept"]:
             return "/said:accept %s" % fid
         return "/said:debrief %s" % fid
@@ -828,6 +828,7 @@ def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, toda
                                 doc=sub == "feature review FAIL" and _fr_doc_lane(root),
                                 fr_owed=phase in ("Inspect", "Debrief") and not gates["qa"]
                                 and feature_review_owed(root, workdir, fid),
+                                ux_owed="web-ux" in reviewers and not gate_ticks(workdir, ("web-ux",), fid)["ux"],
                                 recheck=sub == "feature review FAIL" and feature_review_recheck(root, workdir, fid)),
             "integrity": t["integrity"],
             "fast_track_open": [r for r in parse_runs(tasks) if r["open"]],

@@ -9,8 +9,8 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 | Phase | Skills | Produces |
 |---|---|---|
 | **Scope** | `said:scope-grill` (thin idea), `said:scope-refine` (handoff / branch / external product specs), with `said:scope-rules` (the attack and the rule check it runs) and `said:scope-settle` (settles section D in rounds) | `scope.md` (purpose / target shape / constraints / open questions) |
-| **Act** | the Architect step: `said:uxtoc` (optional), `said:architect`, `said:add-task`; then `said:impl`, `said:review-ux` | feature spec (purpose, non-goals, sources, requirements) + append-only `*.tasks.md`; tasks driven Todo -> Done, per-task UX gate |
-| **Inspect** | `said:review-feature` (the sources read against the build once, then only the open findings), `said:review-qa`, `said:accept` (acceptance contract) | the feature-reviewer's verdict and its rows in the gate record; pass/fail reports |
+| **Act** | the Architect step: `said:uxtoc` (optional), `said:architect`, `said:add-task`; then `said:impl` | feature spec (purpose, non-goals, sources, requirements) + append-only `*.tasks.md`; tasks driven Todo -> Done |
+| **Inspect** | `said:review-feature` (the sources read against the build once, then only the open findings), `said:review-ux` (the screens, once a feature, on a lane with an agent-form Checker), `said:review-qa`, `said:accept` (acceptance contract) | the feature-reviewer's verdict and its rows in the gate record; pass/fail reports |
 | **Debrief** | `said:debrief` | the short close: false spec lines, decisions, lessons |
 | **Helper** | `said:triage` | read-only root-cause investigation |
 | **Observe** | `said:board` (web page by default, `--cli` terminal, `--json` data) | read-only board — where every feature sits in the phase chain, what's stalled or waiting, and the exact command that advances it |
@@ -26,7 +26,7 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 - `said:scope-rule-judge-task` — the judge: gives every rule unit and every decision a verdict row with the rule's own words, and writes the draft; its task is a file a script renders.
 - `said:scope-refiner` — adds beside the judge's draft what the rule check does not do: the code audit, the lane's probe procedure when one is passed, the precedent findings.
 - `said:scope-auditor` — the per-directory code audit the refiner runs inline or starts as agents.
-- `said:web-ux-reviewer` — Act per-task UX verification against your UX checklist.
+- `said:web-ux-reviewer` — UX verification of a built feature's screens against your UX checklist.
 - `said:gate-reader` - reads one step of `accept` above `SAID.gate-reader-threshold` and proposes rows with file:line evidence; the gate decides and writes.
 - `said:feature-reviewer` — reads a feature's sources (decision records, spec, each task's `Covers` ids, the lane's Earned rules) against its diff once, then only the findings left open, spawned by `said:review-feature` before `review-qa`, and reports one row per source item with file:line evidence.
 

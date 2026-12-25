@@ -23,7 +23,7 @@ Standing for the whole run — the head of this file is what a compaction re-att
 
 ## What this skill is
 
-This skill drives an architected task from `Status: Todo` to `Status: Done` through three phases: Phase A classifies + inventories the work against the task's Acceptance checklist; Phase B implements rule-by-rule, each new behaviour with its test; Phase C verifies via the parity check + the quality gate + `/said:review-ux` + the close-of-task 5-step review, each `per profile.<slot>`. The Architect step is the input boundary (this skill reads what `/said:architect` produced); the output boundary is Phase C step 7: it commits, or hands off, as the lane's `R-COMMIT-01` rule says; push and merge stay the operator's, never auto-driven.
+This skill drives an architected task from `Status: Todo` to `Status: Done` through three phases: Phase A classifies + inventories the work against the task's Acceptance checklist; Phase B implements rule-by-rule, each new behaviour with its test; Phase C verifies via the parity check + the quality gate + the close-of-task 5-step review, each `per profile.<slot>`. The Architect step is the input boundary (this skill reads what `/said:architect` produced); the output boundary is Phase C step 7: it commits, or hands off, as the lane's `R-COMMIT-01` rule says; push and merge stay the operator's, never auto-driven.
 
 The skill itself is the orchestrator — there is NO separate agent. You — the main agent — drive three sequential phases within ONE invocation. Each phase declares its stance up front so verification work and implementation don't blur. **No pause between phases, rules or tasks: report a line and go on.** Only an operator question waits, and it holds this task alone (`references/phase-b.md`, **Operator questions**).
 
@@ -88,7 +88,7 @@ Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-b.md` (Contract rule 1) an
 
 ## Phase C — Verify and close
 
-> **Stance: read the task body cold. Run the parity check `per profile.parity`. Invoke `/said:review-ux` for a lane with an agent-form Checker. Run the code-review `per profile.code-review`. After the last review run the quality gate `per profile.gate`, once. Run the close-of-task 5-step, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers review-ux and the code review to the run's close (`references/phase-c.md`, **Fast-track run**).
+> **Stance: read the task body cold. Run the parity check `per profile.parity`. Run the code-review `per profile.code-review`. After the last review run the quality gate `per profile.gate`, once. Run the close-of-task 5-step, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers the code review to the run's close (`references/phase-c.md`, **Fast-track run**).
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-c.md` (Contract rule 1) and follow it.
 
@@ -103,7 +103,7 @@ Report:
 - Task ID closed; `Status: Done (YYYY-MM-DD)`.
 - Phase A inventory: <N> bullets satisfied at start / <M> at close.
 - Phase B rules implemented: <list>.
-- Phase C: parity `per profile.parity` <PASS / N/A>; quality gate `per profile.gate` <PASS / unbound>; `/said:review-ux` <PASS / N/A>; code-review `per profile.code-review` <PASS / SKIPPED — reason>; soft findings <fixed n, left n>.
+- Phase C: parity `per profile.parity` <PASS / N/A>; quality gate `per profile.gate` <PASS / unbound>; code-review `per profile.code-review` <PASS / SKIPPED — reason>; soft findings <fixed n, left n>.
 - `### Fix`, and `### Notes` if any (one line each).
 - Commit: <sha per repo / not committed — why>.
 - ADR / UX-spec edits made? (yes — paths / no).
