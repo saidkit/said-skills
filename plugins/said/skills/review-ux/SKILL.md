@@ -21,6 +21,8 @@ The user invokes one of:
 
 **Which arm.** Read `SAID.reviewers:` WHOLE. `web-ux` -> the web arm (Steps 1, 1.5, 2). `doc-editorial` -> nothing runs here, at a task or at a run's close: print `review-ux: doc-editorial is read once a feature, by /said:review-feature; nothing to run` and stop, with no verdict file. No close waits on it.
 
+**No screen, no review.** For a task on the web arm look at what it changed. When no page, component, style, or text or data a screen shows is among it, print `review-ux: <task-id> changed no screen, nothing to run; the close goes on` and stop: no question, no agent, no verdict file.
+
 ## Run scope (fast-track)
 
 A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed:` line is empty; `/said:add-task` opens it and owns its grammar. Its listed set is the ids on its `tasks:` line plus every task carrying `**Fast-track:** F<NN>`. The run scope is the per-task review its listed tasks deferred, run once at the close.
@@ -28,24 +30,20 @@ A fast-track run is a `## Fast-track F<NN>` block in the tasks log whose `closed
 1. **Preconditions.** BLOCK when the log has no open `## Fast-track F<NN>` block (absent, or its `closed:` filled), and when a listed task is neither `Status: Done` nor Canceled (redirect to `/said:impl`); a Canceled one is set aside.
 2. **Which Checkers.** `web-ux` is the one Checker this skill runs; an oracle Checker is recomputed in `/said:review-qa` and never run here. When the lane does not declare `web-ux`, the run scope runs nothing and writes no verdict: print `review-ux: no agent-form Checker declared, nothing to run at the close` and stop.
 3. **Web arm: once per screen shape the listed tasks touch.** Gather Step 1's inputs per shape across the listed tasks (one entity and feature-url per shape, the task ids that touch it), pre-stage once (Step 1.5), and spawn the agent once per shape (Step 2).
-4. **The verdict.** One verdict per web-ux Checker, `docs/working/<feature-id>/review-<checker-id>-<feature-id>-F<NN>.md`; `verdict:` reads PASS only when every shape passes, and a missing file is a FAIL of this gate. The verdict is the run's, never a task's or the feature's; while it is the newest at HEAD, the reviewer gate reads it for that Checker, as intended.
+4. **The verdict.** One verdict per web-ux Checker, `docs/working/<feature-id>/review-<checker-id>-<feature-id>-F<NN>.md`; `verdict:` reads PASS only when every shape passes, and a missing file means that the check is owed. The verdict is the run's, never a task's or the feature's; while it is the newest at HEAD, the reviewer gate reads it for that Checker, as intended.
    - **Written by main,** after every shape's report is in: first the reports verbatim to `capture-web-ux-<feature-id>-F<NN>.md` in the same folder, then the verdict with a five-key header, each key on its own line between `---` lines: `checker-id: web-ux`, `target-sha: <HEAD at the run>`, `capture-evidence-ref: capture-web-ux-<feature-id>-F<NN>.md`, `verdict: PASS|FAIL`, `timestamp: <UTC ISO>`, then a body summarizing each shape.
-   - **Each shape's report maps:** READY-TO-CLOSE -> `verdict: PASS`, BLOCKED-ON-FIXES -> `verdict: FAIL`; NEEDS-OPERATOR-ANSWER writes no verdict and, when no record answers it (`/said:precedent`, **Before an operator question**), holds the run's close as an operator question; after the answer, his or a record's, re-run the run scope.
+   - **Each shape's report maps:** READY-TO-CLOSE -> `verdict: PASS`, BLOCKED-ON-FIXES -> `verdict: FAIL`; NOT-LOOKED-AT writes no verdict and asks nothing (Step 3); NEEDS-OPERATOR-ANSWER writes no verdict and, when no record answers it (`/said:precedent`, **Before an operator question**), holds the run's close as an operator question; after the answer, his or a record's, re-run the run scope.
 
 ## Step 1: Gather inputs
 
-Before spawning the agent, collect — by reading sources, NOT by asking the user — these five inputs:
+Before spawning the agent, collect — by reading sources, NOT by asking the user — these six inputs:
 
 1. **task-id** — from the slash-command argument or, if absent, the most recent task in `docs/features/{FEATURE}.tasks.md` whose status is `Todo`.
 2. **entity** — the feature directory NAME (e.g., `<entity>`). Resolve from the task's spec entry or extract from `git log --name-only <task-range>` — look for `*/src/features/<name>/` paths and take the leaf segment. The actual project-root prefix (`<feature-path>/`, `web/`, etc.) lives in the QA checklist's `verify:` actions; the agent doesn't need it here.
 3. **screen-shape** — the task's shape, drawn from the loaded checklist's shape vocabulary (the `applies-to` values at the top of the surface's `feature-ux-checklist.md`; do not enumerate shapes inline). Infer from the task's spec entry or ask user if unknown or vague. If the task has multiple shapes, run QA once per shape.
-4. **feature-url** — from the task's spec or, if missing, infer from the entity name (`/<entity>s`, `/app/<entity>`, etc.). Confirm by `curl -sI <url>` returning 200 from the running dev server. If the dev server is down, ask the user to start it before proceeding.
-5. **reference-url** — the named reference screen for visual parity. These are the <PROJECT> reference fixtures mounted under `/app/reference/*` in a repo:
-   - list-table -> `/app/reference/tasks`
-   - form (create) -> `/app/reference/projects/new`
-   - detail-with-tabs -> `/app/reference/projects/<id>`
-   - dashboard / cards -> `/app/reference/dashboard`
-  If the task spec names a different reference, use that instead.
+4. **feature-url** — from the task's spec or, if missing, infer from the entity name (`/<entity>s`, `/app/<entity>`, etc.). Confirm by `curl -sI <url>` returning 200 from the running dev server. If the dev server is down, start it with the project's own command and stop it after the review; ask only when it cannot be started here.
+5. **reference-url** — the reference screen for visual parity: the one the task's spec names, else the one the checklist names for this shape, else `n/a`.
+6. **outline** — the written outline of the screen: the file the spec or the task names, else the feature's `toc.md` from `/said:uxtoc`, else `none`.
 
 If any input cannot be resolved without guessing and no record gives it, ask the user **one focused question per missing input** (not five at once). Wait for the answer before spawning the agent.
 
@@ -95,7 +93,7 @@ If pre-staging fails for one artifact (e.g. JWT mint fails because the backend i
 
 ## Step 2: Spawn the QA agent
 
-Spawn `said:web-ux-reviewer` (which now runs on Sonnet by default — ~2× faster output than Opus) with the five resolved inputs PLUS pointers to the pre-staged artifacts. The agent reads the checklist, filters by screen-shape, runs every `verify:` action, and returns its structured report. Pass the inputs as a self-contained prompt — the agent has no memory of this conversation.
+Spawn `said:web-ux-reviewer` (which now runs on Sonnet by default — ~2× faster output than Opus) with the resolved inputs PLUS pointers to the pre-staged artifacts. The agent reads the checklist, filters by screen-shape, runs every `verify:` action, and returns its structured report. Pass the inputs as a self-contained prompt — the agent has no memory of this conversation.
 
 Example prompt to the agent:
 
@@ -107,6 +105,7 @@ Run feature QA against docs/ux/feature-ux-checklist.md for this task.
 - screen-shape: <screen-shape>
 - feature-url: <feature-url>
 - reference-url: <reference-url>
+- outline: <path, or none>
 
 Pre-staged artifacts (read, do not recompute):
 - /tmp/qa-jwt.txt — bearer token for /api/v1/* against the real backend
@@ -128,11 +127,13 @@ If the task has multiple screen shapes (e.g. ships both a browser list and a que
 
 Output the agent's structured report verbatim, followed by:
 
-- a one-paragraph operator summary distilling the verdict (READY-TO-CLOSE / BLOCKED-ON-FIXES / NEEDS-OPERATOR-ANSWER),
+- a one-paragraph operator summary distilling the verdict (READY-TO-CLOSE / BLOCKED-ON-FIXES / NOT-LOOKED-AT / NEEDS-OPERATOR-ANSWER), with what was not looked at,
 - a numbered FAIL list with file:line pointers (so the operator can click straight to each finding),
 - the recommended next step:
-  - all PASS -> "Task is ready to close. Update status in `docs/features/{FEATURE}.tasks.md` and add a `### Fix` line."
-  - any FAIL on a hard rule -> "Fix the FAIL list, then re-run /said:review-ux <task-id>."
+  - READY-TO-CLOSE -> "Task is ready to close. Update status in `docs/features/{FEATURE}.tasks.md` and add a `### Fix` line."
+  - any FAIL -> "Fix the FAIL list, then re-run /said:review-ux <task-id>."
+  - NOT-LOOKED-AT -> no FAIL, nothing to fix: start what was missing (the server, the page) and re-run. Still not seen: report the screen as not looked at and ask nothing; the check stays owed.
+  - NEEDS-OPERATOR-ANSWER -> ask the operator to connect the browser tool, then re-run.
   - SOFT-FLAGs only -> "Soft flags do not block close: the session fixes each now or leaves it."
 - At run scope: all PASS -> "Continue the run's close with `/said:accept <feature-id> fast-track F<NN>`, or `/said:accept <feature-id>` when the run was opened on a closed feature (its block stands below the last `## Debrief close`)." SOFT-FLAGs only at run scope -> the verdict is PASS and the flags are listed in its body; continue the close the same way. Any FAIL -> "The run stays open: add a fix task under it (`/said:add-task`), build it, then re-run the run's close."
 
