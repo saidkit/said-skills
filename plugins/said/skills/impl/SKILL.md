@@ -88,7 +88,7 @@ Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-b.md` (Contract rule 1) an
 
 ## Phase C — Verify and close
 
-> **Stance: read the task body cold. Run the parity check `per profile.parity`. Run the code-review `per profile.code-review`. After the last review run the quality gate `per profile.gate`, once. Run the close-of-task 5-step, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers the code review to the run's close (`references/phase-c.md`, **Fast-track run**).
+> **Stance: read the task body cold. Run the parity check `per profile.parity`. Run `/said:review-ux` only where the task says `UX review: owed`. Run the code-review `per profile.code-review`. After the last review run the quality gate `per profile.gate`, once. Run the close-of-task 5-step, then flip Status. Commit, or hand off, as the lane's `R-COMMIT-01` rule says.** A task listed in an open fast-track run defers both reviews to the run's close (`references/phase-c.md`, **Fast-track run**).
 
 Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-c.md` (Contract rule 1) and follow it.
 

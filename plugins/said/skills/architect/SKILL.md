@@ -87,6 +87,7 @@ Run this ONLY when about to reason over a surface-shape rule — the shape vocab
    - One lane: `<PREFIX><NN>-<NN>`, from `01`.
    - Two or more lanes: `<PREFIX><NN>-<LANE>-<NN>`, a counter from `01` for each lane, one task for each lane a piece touches. The legal lanes are the `SAID.lanes:` registry, read WHOLE by `python3 ${CLAUDE_SKILL_DIR}/../board/said_status.py --registry --root <root>` (`<root>` = the directory whose `CLAUDE.md` declares it); echo its token and count. `refused:` -> HALT with that reason and point at `/said:setup`; never read the lanes off the line, a glob or example ids. A lane the feature needs and the registry lacks -> ASK.
 5. **A surface-governed task:** run Step 0.SC once, find the task's shape in the loaded registry, read in full each rule bundle the registry routes that shape to, and cite the rule ids that apply in the task's Acceptance. A shape two rows could fit -> ASK. A task with no surface shape skips this.
+6. **An early look at a heavy screen, only where it is needed.** Every screen is looked at once, when the feature is built. On a lane whose `SAID.reviewers:` names `web-ux`, a task that builds a UX-heavy screen (many states or steps, or a layout that later tasks build on) may also say `- UX review: owed` in its `### Decisions` (`/said:impl` Phase C runs it). Never by default, never on a plain screen; the report names the task.
 
 ## Step 3 — Write the tasks log
 

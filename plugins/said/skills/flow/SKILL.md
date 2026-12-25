@@ -162,7 +162,7 @@ Entering a lane — by fork, rotation, or because it is already loaded — the p
 | Lane phase | Entry point |
 |---|---|
 | **Scope** | `/said:scope-refine <handoff-path>` — the handover plus audit findings are the handoff. `/said:scope-grill` only for a genuinely thin idea |
-| **Act** | no spec or no task log yet (the Architect step): `/said:architect <scope-path>`; then `/said:impl <feature-id>` — whole-feature mode |
+| **Act** | no spec or no task log yet (the Architect step): `/said:architect <scope-path>`; then `/said:impl <feature-id>` — whole-feature mode (it runs `/said:review-ux <task-id>` for a task that says `UX review: owed`) |
 | **Inspect, then Debrief** | `/said:review-feature <feature-id> --root <that lane's root> --base <rev> [--mount-base <mount>=<rev>]... --capture-ref <file\|none> [--ledger <file>]...` -> (FAIL -> its build FAIL rows to `/said:add-task <feature-id>`, the other lanes go on, then this one, `goal: continue`; `not read` -> go on; owed or error -> `goal: stop -- <its last line>`) -> `/said:review-ux <feature-id>` (`SAID.reviewers:` names an agent-form Checker; owed again when a task changed a screen after its verdict) -> `/said:review-qa <feature-id>` -> `/said:accept <feature-id>`, each FAIL -> **Gate FAIL** -> `/said:debrief <feature-id>`; the `## Debrief close` footer is the Debrief->Closed transition. **The gate chain** |
 | **Closed** | nothing — do not re-enter |
 

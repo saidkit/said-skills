@@ -107,7 +107,7 @@ On the first substantive turn, resolve the ordered stage sequence **from the SAI
 SAID cycle for <id> — resolved from the map:
   [ ] Scope      -> /said:scope-refine (handoff) | /said:scope-grill (thin idea)
   [ ] Act        -> the Architect step: /said:architect (optional outline early, re-read late: /said:uxtoc)
-                 -> /said:impl
+                 -> /said:impl (it runs /said:review-ux <task-id> for a task that says `UX review: owed`)
   [ ] Inspect    -> /said:review-feature -> /said:review-ux (a lane with an agent-form Checker) -> /said:review-qa -> /said:accept
   [ ] Debrief    -> /said:debrief
 ```
