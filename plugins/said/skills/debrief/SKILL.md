@@ -32,12 +32,12 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
    - The `review-qa` report ran on other code: `python3 ${CLAUDE_SKILL_DIR}/../board/gate_record.py stands --root <lane-root> --record <SAID.working:>/gate-<id>.md --report <that report>` prints a `gate owed:` line -> halt: `gate owed: run /said:review-qa <id>`; `current` passes.
    - A report is missing -> halt and name its command; only the operator's word skips it, and the close line then says so.
    - A Checker of `SAID.reviewers:` that `/said:review-ux` runs has no verdict file `review-<checker-id>-*.md` -> halt: a check that never ran is not passed. The operator's recorded `[N/A]` passes, and so does a lane that ships nothing (`SAID.mounts: none`).
-   - One of these verdicts is FAIL -> BLOCK with redirect: "Resolve `/said:review-qa` / `/said:accept` failures before debrief."
+   - One of these verdicts is FAIL -> BLOCK with redirect: "Resolve `/said:review-qa` / `/said:accept` failures before debrief." Only the operator's word that waives that failure passes it (a plain order to close waives nothing): close with no further check or question, name the failed check and his waiver on the close line, and leave the report's verdict as it is.
    - **One of the `accept` verdicts is MANUAL-PENDING**, none FAIL -> go on. Name the open items on the close line and in the closing message, with `the merge waits for your marks`. Never promote it yourself and never merge over it.
 
 ## Step 2 - Make the spec true
 
-1. **False lines.** Read `### Notes` and `### Decisions` of the tasks in scope and their `## Lifted holds` lines (an older task: `### Deviations` and `### Gotchas`). Correct each spec line that the build or an answer made false; tick no box, sync no table, rewrite nothing else. Where the task does not settle which of the two is wrong, the spec or the product, that is a product or scope call, and a product or scope call stays an operator question when no record answers it (`/said:precedent`, **Before an operator question**): leave that line and name it in the closing message.
+1. **False lines.** Read `### Notes` and `### Decisions` of the tasks in scope and their `## Lifted holds` lines (an older task: `### Deviations` and `### Gotchas`). Correct each spec line that the build or an answer made false; tick no box, sync no table, rewrite nothing else. Where the task does not settle which of the two is wrong, the spec or the product, that is a product or scope call, and a product or scope call stays an operator question when no record answers it (`/said:precedent`, **Before an operator question**): leave that line and name it in the closing message and on the close line; the merge waits for the answer.
 2. **Decisions.** Run `python3 ${CLAUDE_SKILL_DIR}/rulings-read.py uncarried <SAID.working:>/rulings.md <spec>`. For the `uncarried` lines invoke `/said:architect` once, in its propagate path and on the spec alone, with each id, its line of the list read whole, and its evidence; it writes each decision under the clause it governs, the line ending `ruling: <id>`. The rulings list is read only.
    - Run the reader again: an id it still prints goes into the closing message with the prompt `/said:architect` propagate `<id>`.
    - `warn: no rulings list` means there is nothing to carry. An `error:` line (the list cannot be read) -> halt with it: decisions would be lost. A `malformed line` is named in the closing message; it holds nothing.
@@ -49,7 +49,7 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
 
    ```
    ## Debrief close (YYYY-MM-DD)
-   - Close <n>: <first close, <count> tasks | reopen of <the task ids closed below the last close>>[; gate skipped on the operator's word: <which, why>][; open mark: <the manual items>, the merge waits]; caught: inventory <n>, leak scan <n>, matrix <n>
+   - Close <n>: <first close, <count> tasks | reopen of <the task ids closed below the last close>>[; gate skipped or waived on the operator's word: <which, why>][; open question: <the spec line, what each side says>, the merge waits][; open mark: <the manual items>, the merge waits]; caught: inventory <n>, leak scan <n>, matrix <n>
    ```
 
    `caught:` counts three checks on trial, so the operator can decide each after ten features: the sums of the `Caught:` figures in the scope's `### Fix` lines, and the ids the matrix of `<SAID.working:>/covers-<feature-id>.txt` did not read `live` that were then put right. Zero is written as zero.
@@ -58,6 +58,6 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
 
 First run `python3 ${CLAUDE_SKILL_DIR}/../review-qa/built_ahead.py list --root <lane-root>`: it names every task on the branch built ahead of an answer, of this feature and of any other. Exit 1: repeat its lines in the message, with `the merge waits for these answers`. Exit 2: say the merge waits until the command runs clean.
 
-One message: what closed, the `caught:` counts, the spec lines corrected, the decisions carried, whatever step 2 left open, and at most three proposals, one line each. A proposal is a real defect (the product works wrongly, or a shipped text states something untrue), or a rule with two cases on record, with its target document. Do not wait for an answer and file no proposal anywhere; it is applied only on the operator's yes.
+One message: what closed, the `caught:` counts, the spec lines corrected, the decisions carried, whatever step 2 left open, and at most three proposals, one line each. A proposal is a real defect (the product works wrongly, or a shipped text states something untrue), or a rule with two cases on record, with its target document and its worth: the tasks that went wrong without it, or what goes wrong if it stays. Do not wait for an answer and file no proposal anywhere; it is applied only on the operator's yes.
 
 - **A real defect** also gets one plain line, every one of them and not only the three listed, at the end of the first section of the lane's `todo.md`, where that file exists: `- [ ] [<YYYY-MM-DD>] <statement> (from the <feature-id> debrief) ~@agent @<id>`. The words are one line of at most 285 characters less the author word (277 with ` ~@agent`), with no middle dot; the id is the Unix time in ms (13 digits), raised by one until the file does not hold it.
