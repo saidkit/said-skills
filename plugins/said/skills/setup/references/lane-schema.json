@@ -38,7 +38,8 @@
     {"key": "SAID.code-mount", "severity": "STALE", "superseded_by": "SAID.mounts", "remediation": "rename the key to SAID.mounts: and write its value as a bracketed list; a lane that ships nothing keeps the bare word none"}
   ],
   "withdrawn_reviewers": [
-    {"id": "cli-gate", "remediation": "the cli-gate Checker left the plugin at 1.0.0: remove the id from SAID.reviewers: ([] on a cli lane); /said:review-qa runs the lane's SAID.commands: line and its tests"}
+    {"id": "cli-gate", "remediation": "the cli-gate Checker left the plugin at 1.0.0: remove the id from SAID.reviewers: ([] on a cli lane); /said:review-qa runs the lane's SAID.commands: line and its tests"},
+    {"id": "completeness", "remediation": "the completeness Checker is withdrawn at 1.0.0 and its script left the plugin at 0.35.0: remove the id from SAID.reviewers: (a surface other than cli still names a Checker, such as web-ux); /said:review-feature reads the screen files a feature cites"}
   ],
   "withdrawn_words": [
     {"word": "implement", "severity": "STALE", "replacement": "Act"},
