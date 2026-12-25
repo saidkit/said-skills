@@ -80,7 +80,7 @@ Never read a state file. Derive everything, every time.
 | Lane phase | no `scope.md` and no spec -> **Scope**, scope or a spec, no tasks log -> **Act** (the Architect step), spec+tasks, `Status: Todo` > 0 -> **Act**, spec+tasks, Todo == 0, no `## Debrief close` footer in the tasks log, no `accept` report in the working dir, or a Done task below the last footer that no `accept` verdict covers -> **Inspect**, the same with every such task covered -> **Debrief**, footer present, every task below it, a Canceled or Backlog one aside, Done in a closed fast-track run, **and no open inbound crossing addressed to the lane** -> **Closed** |
 | Work remaining | count `Status: Todo` in that lane's `*.tasks.md` |
 | Crossings | `BE-handover-*.md` (or lane equivalent) — **open** iff no sibling `*-reply.md` and no `## Reply` section appended (match the heading **case-insensitively** — canonical form is `## Reply`) |
-| Blocked tasks | task entries whose Why or Decisions (an older task: Approach, Out of scope) names an open crossing |
+| Blocked tasks | task entries whose Why or Decisions (an older task: Approach, Out of scope) names an open crossing, or a `replied` one that promises what is not built yet |
 | Shared root | does scope name an upstream both lanes clone (e.g. an engine étalon)? is it complete? |
 | **Feature e2e/UAT** | the integrated cross-lane run (only meaningful once **all** lanes `Closed`). **Declaration first:** honor a feature-UAT artifact location declared in the repo-root `CLAUDE.md`. **Fallback:** glob the feature working dir(s) for a UAT result artifact (`*QA-UAT*.md` / `*uat*.md`) carrying a filled result matrix. `passed` = pass verdict present, `skipped(recorded)` = an operator skip recorded in it, `n/a` = scope declares no UI behavior (Developer-Story), else `pending` |
 
@@ -135,21 +135,21 @@ Rules 1–3 are **non-blocking** — act, then keep evaluating in the same turn.
 
 | # | Condition | Action | Blocking? |
 |---|---|---|---|
-| 1 | A crossing has a reply not yet consumed | **JOIN** — read reply, unblock its tasks, record any pushback in the receiving lane's log | no |
+| 1 | A crossing has a reply not yet consumed | **JOIN** — read reply, record any pushback in the receiving lane's log, and unblock each task whose need is there: a decision or a refusal the reply gives, or a thing that is built (the other lane's task is Done and the thing stands in its code). A promise unblocks nothing: the crossing stays `replied` | no |
 | 2 | NEGOTIATION items with **no handover sent**, arm ready | **SEND ONE BATCHED HANDOVER** + spawn the audit (§4.3) | no |
 | 3 | Another lane has work (phase Scope, or Act's Architect step, **or** unblocked `Todo` > 0), fork available, preconditions hold | **FORK now** — starts that arm's clock at zero cost | no |
 | 4 | Shared root incomplete | **DO IT** in main context — it blocks every arm | yes |
 | 5 | Loaded lane **has work** — phase Scope, or Act's Architect step, **or** unblocked `Todo` > 0 | enter at its §4.1 entry point (`scope-refine` / `architect` / `impl`) | yes |
 | 6 | Another lane has work, fork **unavailable** | **ROTATE** (§4.2) | yes |
 | 7 | **Every** lane's phase ∈ {Inspect, Debrief, Closed}, no open crossings | **CLOSE — two stages.** (i) **Lanes:** for each lane not yet `Closed`, from that lane's own docs root with its recorded feature-id, run its **Inspect entry (§4.1)** and FAIL route. (ii) **Feature:** once **every** lane reads `Closed`, if `feature e2e/UAT` is still `pending`, run the **feature-level e2e/UAT (§4.4)** — the integrated cross-lane gate per-lane `accept` cannot be. **Not discharged until every lane reads `Closed` AND `feature e2e/UAT` ∈ {`passed`, `skipped(recorded)`, `n/a`}** — one pass over one lane, or a `pending` UAT, does not satisfy this rule | yes |
-| 8 | Only externally-owned open crossings remain | **REPORT WAITING** — the one legitimate stop | yes |
+| 8 | Only externally-owned crossings remain, open or promised | **REPORT WAITING** — the one legitimate stop | yes |
 | 9 | Nothing matched | **HALT**, report the reconstruction that produced no action | yes |
 
 **Rule 3 sits above the work rules** because forking is non-blocking — it starts the other arm and returns. Evaluating it after local work means the second arm begins only once the first is exhausted, which is the serialization this skill exists to remove.
 
 **Rule 4 below rule 3 is safe** because §4.2's preconditions forbid forking an arm that shares an incomplete root — so rule 3 cannot fire for a root-dependent arm. Root-independent arms fork immediately; root-dependent ones fork on the next pass.
 
-**A crossing addressed to a lane that has otherwise reached `Inspect`, `Debrief` or `Closed` reopens that lane.** An open inbound crossing is an owed reply — real work, not an external wait. Such a lane is not `Closed` (per the Output-contract definition); treat it as a lane with work for Rules 3/5/6 (an owed reply is unblocked work) and route it to its §4.1 entry (or a JOIN/reply). An open *internal* crossing must never fall through to Rule 9 HALT.
+**A crossing addressed to a lane that has otherwise reached `Inspect`, `Debrief` or `Closed` reopens that lane.** An open inbound crossing is an owed reply — real work, not an external wait. Such a lane is not `Closed` (per the Output-contract definition); treat it as a lane with work for Rules 3/5/6 (an owed reply is unblocked work). **The asked lane's own run answers it:** it checks each item against its ADRs and code, takes the handover in through `/said:scope-refine` while it has no spec, else through `/said:add-task <its feature-id>`, and appends `## Reply` only when its spec or tasks hold the answer: per item, what comes, in which form and from which task, or the refusal and its rule. An item it has not settled is still owed. An open *internal* crossing must never fall through to Rule 9 HALT.
 
 ## Step 4 — Execute the selected action
 
@@ -204,7 +204,7 @@ Runs **once, after every lane reads `Closed`** — never before: the integrated 
 Drive it in main context where the environment provides the tooling (Playwright MCP where there is UI): exercise the feature end-to-end across all lanes and record **real** results — failures recorded as failures, never as "not run" — into the feature's UAT result artifact (the one Step 1 probes).
 
 - **Pass** -> the probe reads `passed`; the feature may close.
-- **Fail** -> record it; `/said:add-task` in the owning lane + `/said:impl`: the open run drops that lane out of `Closed`, that run's close brings it back.
+- **Fail** -> record it; in the owning lane `/said:add-task <its feature-id>`, which on a closed feature opens the fast-track run itself, then `/said:impl <task-id>`, then **Run close** (`../said/SKILL.md`), which brings the lane back to `Closed`. Then run this step again.
 - **No UI behavior** (scope declares a Developer-Story / no user-visible surface) -> `n/a`.
 - **Operator-confirmed skip** -> allowed only on explicit operator word, written into the UAT artifact as `skipped(recorded)`, never silent. Under an autonomy macro this skip is a **hard blocker** — the one wait autonomy cannot self-approve.
 - **Tooling unavailable** (environment-gated, like peer-session forking) -> do not fabricate a pass; REPORT the owed UAT (`feature e2e/UAT: pending` -> `feature closed: no`) and name the exact run to perform, as Rule 8 reports an external wait.
