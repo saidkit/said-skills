@@ -141,7 +141,7 @@ Output the agent's structured report verbatim, followed by:
   - READY-TO-CLOSE -> at feature scope "Continue with `/said:review-qa <feature-id>`"; at a task nothing more is owed.
   - any FAIL -> at feature scope "A fix task per failing row (`/said:add-task <feature-id>`), then re-run /said:review-ux <feature-id>"; at a task "Fix the FAIL list, then re-run".
   - NOT-LOOKED-AT -> no FAIL, nothing to fix: start what was missing (the server, the page) and re-run. Still not seen: report the screen as not looked at and ask nothing; the check stays owed.
-  - NEEDS-OPERATOR-ANSWER -> ask the operator to connect the browser tool, then re-run.
+  - NEEDS-OPERATOR-ANSWER -> called from `/said:impl`: report the screen as not looked at and ask nothing, in the task's closing message too (not to open the page, not to connect a browser); the feature's review looks at it. Any other call: ask the operator to connect the browser tool, then re-run.
   - SOFT-FLAGs only -> "Soft flags do not block close: the session fixes each now or leaves it."
 - At run scope: all PASS -> "Continue the run's close with `/said:accept <feature-id> fast-track F<NN>`, or `/said:accept <feature-id>` when the run was opened on a closed feature (its block stands below the last `## Debrief close`)." SOFT-FLAGs only at run scope -> the verdict is PASS and the flags are listed in its body; continue the close the same way. Any FAIL -> "The run stays open: add a fix task under it (`/said:add-task`), build it, then re-run the run's close."
 
