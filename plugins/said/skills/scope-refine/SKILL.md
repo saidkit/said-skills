@@ -21,13 +21,13 @@ description: >
 
 1. **Scope only.** This skill writes the scope draft (and, through `/said:scope-settle`, its settle record): no spec, task list or code (Step 6).
 2. **The steps run in order, each in its own fresh context.** The attack (Step 2) sees no rule document; the rule check (Step 2) sees the attack and the rules; the agent (Step 3) sees the attack and the judge's draft and no rule document. Never do a step's reading or writing in this context, never reorder them.
-3. **The judge's draft is not touched.** `said:scope-refiner` adds beside it; the join script (Step 4) proves every line of the draft stands in `scope.md`; after the join only `refine_steps.py settle` (Step 4b) changes the file. Never write, edit or repair a file an agent or a script writes.
+3. **The judge's draft is not touched.** `said:scope-refiner` adds beside it; the join script (Step 4) proves every line of the draft stands in `scope.md`; after the join only `refine_steps.py settle` (Steps 4a, 4b) changes the file. Never write, edit or repair a file an agent or a script writes.
 4. **Wait for every agent.** No agent runs in the background; its reply or its file comes before the next command.
-5. **Section D reaches the operator settled under a grant, else as written.** Under an autonomy grant, invoke `/said:scope-settle` on section D without a confirmation and report the run. Without a grant, offer `/said:scope-settle` in one line and do not invoke it. Only `refine_steps.py settle` moves settled items, and confirm items accepted under the grant, to section C; never resolve, default or empty an item yourself (Steps 4b, 5).
+5. **Section D reaches the operator settled under a grant, else as written.** Under an autonomy grant, invoke `/said:scope-settle` on section D without a confirmation and report the run. Without a grant, offer `/said:scope-settle` in one line and do not invoke it. Only `refine_steps.py settle` moves settled items, and confirm items accepted under the grant, to section C; never resolve, default or empty an item yourself (Steps 4a, 4b, 5).
 
 This skill drives the Scope Case 1 path - turning a substantive handoff into a refined `scope.md`. Case 2 (thin idea, no handoff) uses `/said:scope-grill` instead; THIS skill is for branch continuation, refactoring, or any work where a real handoff doc OR current git state already carries the substance.
 
-The skill is a driver: it resolves inputs, makes the work folder, invokes `/said:scope-rules` (the manifest, the attack and the rule check), starts `said:scope-refiner` on the result, joins the two files and carries section D visibly back to the operator. Every rule the draft cites was read by the judge of `/said:scope-rules`; this context reads no rule document, the cited line `/said:scope-settle` opens to check a settled item excepted (Step 4b).
+The skill is a driver: it resolves inputs, makes the work folder, invokes `/said:scope-rules` (the manifest, the attack and the rule check), starts `said:scope-refiner` on the result, joins the two files and carries section D visibly back to the operator. Every rule the draft cites was read by the judge of `/said:scope-rules`; this context reads no rule document, the cited line opened to check a settled item excepted (Steps 4a, 4b).
 
 **Surface note.** Works for every `SAID.surface:` medium. A live probe runs only from the probe procedure the lane passes for its surface (`probe-procedure=<path>`).
 
@@ -114,6 +114,15 @@ With a probe procedure add the line `- probe-procedure: <path>` after `scope-hin
 
 `$REFINE join $WORK/scope.md $WORK/additions.md <output-path>`, then on exit 0 `cp $WORK/attack.md $WORK/attack.stamp <folder of output-path>/` (the next run's attack check). Exit 0 -> `scope.md` is at the output path: the judge's draft whole under the headings `## §A — Purpose` to `## §D — Open questions`, the agent's items in §D under their own line before `### Handoff findings`, its audit and probe sections after. Exit 1 -> STOP with its lines (a heading missing from the judge's draft, `additions.md` missing or without its three sections, or a line of the draft lost); never repair either file.
 
+## Step 4a: Place what is already answered
+
+An item of section D that has its answer is never shown as open. Look in two places:
+
+- **The operator's earlier answers,** on every run: the `*.settle.md` files in the folder of output-path. The newest outcome he gave to the same question counts (not `carried`, `deferred`, a default, or one that names no answer), unless a decision it rests on reads otherwise in the new scope.
+- **The findings of Step 1b,** with no grant only (under one, `/said:scope-settle` searches itself): a record that decides the item. Open the cited line and check that it does.
+
+Write them to `$WORK/answered.json` as `{"items": [{"group": "settled", "label": "<the item's line without its `- `>", "answer": "<the answer>", "cite": "<path from the lane root>:<line>"}]}` and run `$REFINE settle <output-path> $WORK/answered.json`. None found -> skip. Exit 1 -> STOP with its line. In doubt the item stays open.
+
 ## Step 4b: Settle section D
 
 A grant is in force when `grant=<words>` was passed, or the operator's directive for this run grants autonomy (proceed without confirmations, by a macro or in words) or names a grant; its words are those words, or the directive's grant as written. No grant -> skip this step (Step 5 offers it). Grant words holding a backtick or `)` -> STOP naming them, before 4b.1.
@@ -127,10 +136,11 @@ A grant is in force when `grant=<words>` was passed, or the operator's directive
 - **scope.md path** - confirm where the file landed; the work folder's path beside it.
 - **Rule check** - the result lines `/said:scope-rules` printed, verbatim (the `scope-mounts:` and `added for this handoff` lines, the key, the pick count or the parts, the bundle's line count, the check's lines, card files to commit).
 - **Probes** - when no probe procedure was passed: one line saying that no live probe ran.
-- **§D - Open questions** - after a settle run (Step 4b): `scope-settle ran under the grant: <words>`, the `settled: <count>` line of Step 4b when it ran, then what `/said:scope-settle` printed, verbatim, ending with its `scope-settle:` line. Otherwise (no grant, or a settle that stopped): the section verbatim, then `Settle it in rounds: /said:scope-settle <output-path> section='§D — Open questions'`. Each entry names a conflict, a question, an applied default or a decision no rule bears on.
+- **§D - Open questions** - first each item Step 4a placed, one line with its answer and place. Then, after a settle run (Step 4b): `scope-settle ran under the grant: <words>`, the `settled: <count>` line of Step 4b when it ran, then what `/said:scope-settle` printed, verbatim, ending with its `scope-settle:` line. Otherwise (no grant, or a settle that stopped): the section verbatim, then, when it holds an item besides the findings, `Settle it in rounds: /said:scope-settle <output-path> section='§D — Open questions'`. Each entry names a conflict, a question, an applied default or a decision no rule bears on.
 - **Recommended next step** - depends on §D state:
-  - **§D empty** (no item but the `### Handoff findings` block) -> "Scope is done. Act's Architect step starts. Run `/said:architect` when ready, or build the spec interactively per `docs/features/template.md`."
-  - **§D non-empty** -> "Scope is BLOCKED on §D. Run or answer `/said:scope-settle <output-path> section='§D — Open questions'` (a reply as `reply=<line> message-id=<id>`) until it prints `scope-settle: done`, then move each settled item, default and answered choice of its record from §D to §C with its answer and its place in the record (rounds after the first are placed by hand), re-run `/said:scope-refine` to regenerate, or hand-edit `scope.md`, until §D is empty, before `/said:architect`."
+  - **A finding that stands disputes the work** (the problem statement or a decision is wrong, a decision rests on a false claim, or two decisions contradict each other; a decision with no source or a consequence not named does not) -> "Scope is BLOCKED on <A-n>: <what it disputes>. Before `/said:architect`, correct the handoff and re-run `/said:scope-refine`, or write your answer under the finding in `scope.md`." Items open in §D as well -> the §D line below too.
+  - **§D empty** (no item but the `### Handoff findings` block, and no such finding in it) -> "Scope is done. Act's Architect step starts. Run `/said:architect` when ready, or build the spec interactively per `docs/features/template.md`."
+  - **§D non-empty** -> "Scope is BLOCKED on §D. Run or answer the command above (after a settle run: `/said:scope-settle <output-path> section='§D — Open questions'`; a reply as `reply=<line> message-id=<id>`) until it prints `scope-settle: done`, then move each settled item, default and answered choice of its record from §D to §C with its answer and its place in the record (rounds after the first are placed by hand), re-run `/said:scope-refine` to regenerate, or hand-edit `scope.md`, until §D is empty, before `/said:architect`."
 
 DO NOT silently resolve §D items. The judge and the agent surface conflicts in §D deliberately; only `/said:scope-settle` sorts them, and this skill carries its bulk to the operator unchanged. When unattended (a subagent, or a run with no operator turn), an operator question (a §D choice item; a default is taken and recorded by `/said:scope-settle`, never asked) is never resolved, defaulted, or emptied: it routes into the announce-once-then-hold class -- the `goal: stop` line carries `OPERATOR-QUESTION-HELD` -- then holds, as `said` and `flow` do.
 
@@ -144,7 +154,7 @@ The skill stops after presenting §D. If the operator wants conflicts resolved o
 - **Don't auto-resolve §D.** Conflicts and open questions are operator questions by design; `/said:scope-settle` moves only the items a rule or a record settles and the defaults it takes. Carry the rest visibly to the operator; never pick the side yourself.
 - **Don't write `spec.md`.** This is Scope. `spec.md` is the Architect step's.
 - **Don't ask the operator the full input questionnaire** when most inputs resolve from path / branch / git state. Reach for an `ASK` only on the gap that genuinely can't be derived.
-- **Don't read a rule document in this context, and don't give one to the attacker or to `said:scope-refiner`.** The judge of `/said:scope-rules` is the one reader of the rules; the one exception is the cited line `/said:scope-settle` opens to check a settled item (Step 4b).
+- **Don't read a rule document in this context, and don't give one to the attacker or to `said:scope-refiner`.** The judge of `/said:scope-rules` is the one reader of the rules; the one exception is the cited line opened to check a settled item (Steps 4a, 4b).
 - **Don't pick the rule documents.** They are `CLAUDE.md` and the rule folders as the manifest lists them: the lane's `SAID.scope-mounts:` paths, or with the key absent the default folders; never add the rest of the docs root.
 - **Don't reuse a work folder** or go on from an earlier run: a rerun is a whole new run in a new folder; only the former attack and its stamp are copied in (Step 1c).
 - **Don't skip the existence check** on operator-given handoff paths.
