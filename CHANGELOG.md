@@ -94,7 +94,7 @@ What a lane does once, in this order. A lane built from a starter takes the star
 **Scope and backlog**
 
 - **Fixed:** the Scope step writes each open question of a scope as a list line and puts no heading inside the open questions section, so `/said:scope-settle` finds every item.
-- **Changed:** `/said:scope-grill` puts one decision in a message, with the options, its recommendation and the reason, and questions the idea itself before it plans it. It writes each answer at once into `scope.md`, marked `DRAFT` until no question is open.
+- **Changed:** `/said:scope-grill` puts one decision in a message, with the options, its recommendation and the reason, and questions the idea itself before it plans it. What a record settles it tells you and does not ask. A proposal your answer passes over stays an open question. It writes each answer at once into `scope.md`, marked `DRAFT` until no question is open.
 - **Changed:** the attack on a handoff reads a source the handoff cites also when it lies in the handoff's own folder, and `attack.md` names each cited file that was not read, with the reason.
 - **Changed:** `/said:scope-refine` takes your answers to an earlier scope of the feature into the new one and, without a grant, places what a decision record answers, each with its place. A scope whose problem or decision a standing finding disputes is reported as blocked, not as done.
 - **Changed:** when the system refuses a live probe, `said:scope-refiner` looks in the earlier captures for the way in used before, and reports the places it searched when there is none.
