@@ -3,8 +3,8 @@
 
   self_contained.py --root <repo> --patterns <file>
 
-Reads every file under `plugins/` (tracked and untracked, `git ls-files -oc --exclude-standard`) and the root
-`CHANGELOG.md` and `README.md` where they exist. The pattern file, the lane's own, holds one pattern a line:
+Reads every file under `plugins/` and `guides/` (tracked and untracked, `git ls-files -oc --exclude-standard`) and the
+root `CHANGELOG.md` and `README.md`, each where it exists. The pattern file, the lane's own, holds one pattern a line:
 `deny <regex>` (text a stranger cannot resolve: a private path, an internal id shape) or `allow <regex>` (a match of a
 deny pattern that the shipped text may name); blank lines and `#` lines are skipped. A file's path is scanned as its
 line 0. A file that is not UTF-8 is scanned too, by its bytes that are text; one that cannot be opened is a finding.
@@ -42,7 +42,7 @@ def patterns(path):
 
 
 def shipped(root):
-    r = subprocess.run(["git", "-C", root, "ls-files", "-oc", "--exclude-standard", "-z", "--", "plugins/"],
+    r = subprocess.run(["git", "-C", root, "ls-files", "-oc", "--exclude-standard", "-z", "--", "plugins/", "guides/"],
                        capture_output=True)
     if r.returncode != 0:
         raise ValueError("%s is not inside a git work tree" % root)
