@@ -13,7 +13,7 @@ Procedure (first read the tasks log for an open fast-track run listing this task
    - **If it describes one and the diff is non-empty** -> name which Acceptance bullet is unsatisfied -> RETURN TO PHASE B for that bullet. Don't paper over with "minor cosmetic".
    - **If it describes one and the diff is empty** -> flip the parity `[ ]` to `[x]`.
 
-2. **No UX review here, unless the task asks for one.** The screens are looked at once, when the feature is built: `/said:review-ux <feature-id>` at Inspect, or at a fast-track run's close. A task whose `### Decisions` says `UX review: owed` gets a look now as well: invoke `/said:review-ux <task-id>`, fix its FAILs, look again once, and go on.
+2. **No UX review here, unless the task asks for one.** The screens are looked at once, when the feature is built: `/said:review-ux <feature-id>` at Inspect, or at a fast-track run's close. A task whose `### Decisions` says `UX review: owed` gets a look now as well: invoke `/said:review-ux <task-id>`, fix every FAIL on the screen this task builds, look again once, and go on. Where a fix can go two ways, take the one nearest to the task's text and log it: that is no operator question. A fault outside that screen is reported, not fixed.
    - Log one line in `### Fix`: `UX review: <PASS | FAIL, fixed <n>, left <n>: <what> | not looked at, <why>>.`
    - It holds nothing and asks nothing: what is left, or was not looked at, waits for the feature's review.
 
