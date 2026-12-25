@@ -16,7 +16,7 @@ description: >
 
 1. **Initial authoring only.** Writes a feature spec and its tasks log from a `scope.md`, as two files, never one; adding a task to an existing feature is `/said:add-task`, propagating new info is a surgical edit (When this fires).
 2. **Scope must be settled.** Section D empty, or resolved with an operator-attributed record (Step 0.2, cite-and-verify); otherwise BLOCK.
-3. **One pass, no stop.** Write both files, check them, report once. Ask only for a choice of how the feature behaves that the scope leaves open; the form of the text is never a question.
+3. **One pass, no stop.** Write both files, check them, report once. Ask only for a choice of how the feature behaves that the scope leaves open. The form of the text is never a question, nor is a name the scope leaves open (a command, a label, a file): choose it after its neighbours and report it. A choice of behaviour that is cheap to undo holds nothing either: write the recommended option, and report it with the other options.
 4. **The spec says what is true once the feature is built; the tasks log cuts it into pieces that land on their own.** Neither says which files change or how to build: the builder reads that from the code. A way of building the operator decided is a task's `### Decisions`.
 5. **Never implement.** The run ends at spec + tasks: no code edit, no coding agent; `/said:impl` is a separate call.
 
@@ -34,7 +34,7 @@ description: >
 - Tasks: an uncommitted task is amended in place, its `### Decisions` and `### Acceptance`; for a committed one append a new task id.
 - The caller named the spec alone -> leave the log alone.
 
-Then run the self-test (Step 4) on the edited spec and report the diff. A change that turns a stated requirement around goes to the operator first, unless the source is the operator's own decision.
+Then run the self-test (Step 4) on the edited spec and report the diff. A fact from outside (a limit, a format, another team's reply) is written into the spec at once; only the choice it leaves open is asked, or chosen, by Contract 3. A change that turns a stated requirement around goes to the operator first, unless the source is the operator's own decision.
 
 ## Step 0 — Preflight
 
@@ -55,7 +55,7 @@ Fill `docs/features/template.md`, its sections in its order; a section the lane 
 - **`**Surface:**`** — only when the feature differs from the lane: `none` for a feature with no user-visible surface on a surface-bearing lane, or another medium. No line = the lane's medium.
 - **Purpose** — one short paragraph from §A: who is stuck, on what, what changes.
 - **Non-goals** — what the scope puts out, one line each.
-- **Sources** — at most five: the documents that rule the feature, each with why. Never a `docs/working/` path: that folder is transient. The lane's decision ledger and the specs of sibling features go here when they rule the feature: the feature reader opens every file named here.
+- **Sources** — at most five: the documents that rule the feature, each with why. The lane's decision ledger and the specs of sibling features go here when they rule the feature: the feature reader opens every file named here.
 - **Requirements** — `R1`, `R2`, ... One line each: the end state seen from outside, present tense, every surface where it shows (a screen, a command, an endpoint, a file format, a document), with the anchor of the rule that governs it (`<ux-spec>#<rule>`, never a paraphrase). Under it one to three `- [ ]` acceptance lines, each a thing to observe: what a user does and sees, what a caller sends and gets, a number with its limit. Every surface the requirement names is in one of them.
 
 The requirements cover each of these the scope touches:
@@ -65,7 +65,7 @@ The requirements cover each of these the scope touches:
 - every endpoint, file format or other contract with another lane or feature: its name and the document that holds its shape, never the shape itself;
 - a public surface another feature consumes and this one must keep.
 
-Leave out how it is built: file paths, signatures, order of work, folder trees, status.
+Leave out how it is built: file paths, signatures, order of work, folder trees, status. No section of the spec or of a task cites a `docs/working/` path or a line of a talk: that folder is transient. An operator's answer is cited `(operator, <date>)`, or by its decision id.
 
 **An outline exists (`uxtoc`).** When the feature bears a surface (not `**Surface:** none`) and `docs/working/<feature>/toc.md` exists, read it as input, as you read `scope.md`, and add one acceptance line per unit (each `## <unit> <ID> — ...` section) under the requirement it belongs to: the unit's designed elements are present or accounted for. The line cites the durable UX spec the unit cites, never the `toc.md` path. Into the front matter of each durable unit folded this way write `last-revised: <feature-id>`. No outline, or `none`: no such line.
 
@@ -96,7 +96,7 @@ Each task is `## <task-id>: <the outcome, in one line>` in the form of `docs/fea
 
 - **Status:** `Todo (YYYY-MM-DD)`.
 - **Covers:** the line right after the status: the requirements it builds, `R1, R3`, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. Nothing covered -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
-- **Blocked-on question (optional field):** emit `**Blocked-on question:** <id>` as a FIELD (a peer of Status, never a `###` section) when the task depends on an operator question the scope left open; the id is the §D item's, else the next `Q-<n>` free in every open feature of the lane. It follows that dependency, never a guess; `### Why` holds the question and its options, one line each, `- <id>-A: <option>`, one marked `(recommended)`; the task is held until the question is lifted.
+- **Blocked-on question (optional field):** emit `**Blocked-on question:** <id>` as a FIELD (a peer of Status, never a `###` section) when the task depends on an operator question the scope left open (a §D item he let stand, or a choice of behaviour where a wrong guess is costly to undo: data lost, money, other people see it; never a name, Contract 3); the id is the §D item's, else the next `Q-<n>` free in every open feature of the lane. It follows that dependency, never a guess; `### Why` holds the question and its options, one line each, `- <id>-A: <option>`, one marked `(recommended)`; the task is held until the question is lifted.
 - **Why:** what is wrong or missing today, and for whom; for a bug, its cause, if known.
 - **Decisions (optional section):** only what is already decided and the code does not show, each with its source: the operator's decisions of §D, a boundary that must not be crossed, what is left to another task, a source outside the repo the builder must read. A code sample only when the sample is itself the decision (a config literal, a folder layout). Nothing decided -> no section.
 - **Acceptance:** `- [ ]` lines, each a thing to observe that names the surface where it shows, one for every surface the task changes, citing anchors. The lines of the covered requirement are not repeated: `accept` reads them with these. They say it all -> one line, `- [ ] R2 as the spec states it.`; the task builds a part -> the line says which.
@@ -114,6 +114,6 @@ Run `ls` on every path the two files name: it exists, or the line says the task 
 
 ## Step 5 — Report
 
-Both files are written by now. Report once and end: the spec's path with its requirement count, the log's path with its tasks (`<id>: <title>`, covers), a task held on a question, a gap you filled from a source and which one.
+Both files are written by now. Report once and end: the spec's path with its requirement count, the log's path with its tasks (`<id>: <title>`, covers), a task held on a question, a gap you filled from a source and which one, a name or a behaviour you chose.
 
 Next step for the operator: "Run `/said:impl <feature-id>` to drive every `Status: Todo` task in order, or `/said:impl <task-id>` for one."
