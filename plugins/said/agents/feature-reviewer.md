@@ -46,7 +46,7 @@ full before you write a row:
 - On `mode: recheck`, read only `delta diff:`, the `open row` lines and the files those rows cite, at the target. Judge only whether each finding is fixed; look for nothing else. Reply in the **Recheck** form (Output).
 - The feature spec.
 - Each file a `screen spec:` line of the brief names: a part of the spec, never an upstream source. One group 3 row
-  per element or statement of it this feature owes and the build can be checked for.
+  per checkable element or statement of it the feature spec names, or takes with the whole screen, that no `Covers` line names; one REMARK row there for what the build lacks of the rest: another feature may owe it.
 - The decision records your brief names, each in full: each decision-ledger
   file the spec cites under `## Sources` or `## Context to load`, and the resolved open
   questions (section D) of the feature's `scope.md`, each citing the

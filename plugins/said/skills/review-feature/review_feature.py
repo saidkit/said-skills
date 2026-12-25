@@ -190,7 +190,8 @@ def docs_read(root, fid, given, start=None):
 
 def screens_home(root):
     """The folder of the lane's screen files, relative to the lane root: the `unit-home=dir:<path>` of the lane
-    surface's section in <docs-root>/ux/feature-ux-grammar.md, else <docs-root>/screens."""
+    surface's section in <docs-root>/ux/feature-ux-grammar.md when it is inside the lane root, else
+    <docs-root>/screens. Inside is read on the path as written: the docs root may itself be a link."""
     key = lambda name: (gate_record.lane_key(root, name) or "").strip().strip("`'\"")
     docs = key("docs-root") or "docs"
     try:
@@ -202,14 +203,17 @@ def screens_home(root):
         fields = dict(f.strip().split("=", 1) for f in h.split(",") if "=" in f)
         home = fields.get("unit-home", "")
         if fields.get("surface") == key("surface") and home.startswith("dir:") and home[4:].strip():
-            return os.path.normpath(home[4:].strip())
+            try:
+                return os.path.relpath(inside(root, os.path.join(root, home[4:].strip()), "unit-home"), root)
+            except Error:
+                break
     return os.path.normpath(os.path.join(docs, "screens"))
 
 
 def screen_specs(root, fid):
     """The files under the lane's screens home the feature's spec or task log cites by path, relative to the lane root.
     A cited path is read from the lane root, the docs root and the citing file's folder; one that leads elsewhere
-    (another lane's screens, a folder of the same name in the source) is not named."""
+    (another lane's screens, a folder of the same name in the source, a link out of the home) is not named."""
     home = screens_home(root)
     real = os.path.realpath(os.path.join(root, home))
     docs = os.path.join(root, (gate_record.lane_key(root, "docs-root") or "docs/").strip().strip("`'\""))
@@ -217,11 +221,10 @@ def screen_specs(root, fid):
     for key in ("feature-spec", "task-log"):
         path = lane_path(root, key, fid)
         with open(path, encoding="utf-8", errors="replace") as fh:
-            cited = set(re.findall(r"[^\s()\[\]<>{}`\"'*|,;#\u201c\u201d]+\.md(?!\w)", fh.read()))
+            cited = set(re.findall(r"(?!-)[^\s()\[\]<>{}`\"'*|,;#=\u2013\u2014\u201c\u201d]+\.md(?!\w)", fh.read()))
         for base in (root, docs, os.path.dirname(path)):
             for c in cited:
-                folder, name = os.path.split(os.path.join(base, c))
-                full = os.path.join(os.path.realpath(folder), name)
+                full = os.path.realpath(os.path.join(base, c))
                 if full.startswith(real + os.sep) and os.path.isfile(full):
                     named.add(os.path.join(home, os.path.relpath(full, real)))
     return sorted(named)
@@ -254,8 +257,7 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
     lines = ["feature id: %s" % fid, "lane root: %s" % root, "working dir: %s" % working, "base commit: %s" % base,
              "target commit: %s" % head, "capture reference: %s" % ref]
     lines += ["decision record: %s" % p for p in records]
-    lines += ["screen spec: %s (a source, read whole: an element of it the feature owes and the build lacks is a FAIL row"
-              " in Uncovered requirements)" % p for p in screen_specs(root, fid)]
+    lines += ["screen spec: %s (a part of the spec, never an upstream source; read whole, its rows as your Inputs say)" % p for p in screen_specs(root, fid)]
     rules, decs = demanded(root, records)  # the ids a reply must name
     if rules:
         lines.append("rule ids (one Earned rules row each): %s" % ", ".join(rules))
