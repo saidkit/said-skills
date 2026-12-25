@@ -5,9 +5,9 @@ description: >
   Drives focused Q&A from a thin user prompt into a complete `scope.md`
   with §A purpose / §B target shape / §C constraints / §D open questions.
   Trigger phrases: user says "Grill idea ...", "Let's ideate ...", or runs
-  the explicit command "/said:scope-grill <topic>". Stops when §D empties
-  -> writes `scope.md` to `docs/working/<feature>/` for the Architect step
-  to consume. Do NOT trigger on substantive handoffs (multi-paragraph
+  the explicit command "/said:scope-grill <topic>". Stops when §D empties;
+  `docs/working/<feature>/scope.md`, a draft until then, is ready for the
+  Architect step to consume. Do NOT trigger on substantive handoffs (multi-paragraph
   technical docs, paths to wip.md / context.md) — redirect the operator 
   to /said:scope-refine.
 ---
@@ -32,7 +32,7 @@ If the operator's input is substantive — a path to `wip.md`, prior `context.md
 
 ## Output shape — `scope.md`
 
-Write to `docs/working/<feature>/scope.md` once §D empties. The file has FOUR sections, matching the slot contract the Architect step consumes:
+Write `docs/working/<feature>/scope.md` at the operator's first answer, with the line `DRAFT: questions are open` under its title, and write each later answer into it before you ask the next question. §D holds every question still open, the ones not yet asked too. The file has FOUR sections, matching the slot contract the Architect step consumes:
 
 ```
 # <feature> — Scope
@@ -63,13 +63,13 @@ The §A/§B/§C/§D slot positions match the slots in `said:scope-refiner`'s out
 
 ## Q&A loop
 
-Drive focused questions. Pace: one or two questions at a time, never five at once — the operator's brain is the bottleneck. Pursue each section to a sane stopping point before moving on, but loop back when later answers reveal earlier gaps.
+Drive focused questions, one decision a message, then wait: the operator's brain is the bottleneck. Only what a record or his own earlier answer already settles may stand together, for one confirmation. A message that asks for a decision gives the options, the one you recommend and why; a question for a fact only he knows needs none. Pursue each section to a sane stopping point before moving on, but loop back when later answers reveal earlier gaps.
 
 **Before the first question — consult the decision record.** Run **`said:precedent`** on the topic: a read-only precedent sweep, so §A/§C and every §D default start from what the project already decided (prior ADRs, features, reversals) rather than the operator's memory alone. Seed the draft with precedent; surface precedent-vs-idea conflicts as §D items (never resolve silently). **Surface-agnostic** and **additive** — an empty decision record is a no-op ("no precedent — grilling from scratch"). **Compose** `said:precedent` (read-only, terminal); never re-implement the sweep here.
 
-Suggested order:
+Suggested order, one question at a time:
 
-1. **§A — Purpose** — "What pain does this solve? Who hits it? Why now? What's the user role(s) that interact with this?"
+1. **§A — Purpose** — "What pain does this solve? Who hits it? Why now? What's the user role(s) that interact with this?" Once the pain is clear, question the idea itself, in a message of its own: what speaks against it, whether the gain is worth the added complexity, what other way would serve the same purpose, and your own view. The operator decides whether to go on.
 2. **§B — Target shape** — "What does the user see / do? Which surfaces / routes? Which entities / data are touched? For a `web` surface - Any reference screens that name the shape (`/tasks`, `/projects/new`, etc.) or contract rules that apply (<RULE-LABEL>, <RULE-LABEL>, etc.)?"
 3. **§C — Constraints** — "What must this respect — performance, RBAC, existing conventions? Anything explicitly out-of-scope? Sequencing — does this block other work or wait on something? Any ADR / UX rule that pins a specific shape?"
 4. **§D — Open questions** — Surface as you go. Anything you'd otherwise have to GUESS at to write spec.md goes here, with phrasing + forcing function + your default-with-reasoning.
@@ -80,15 +80,17 @@ Whenever you find yourself about to silently resolve a question — STOP. That's
 
 ## Stop condition
 
-§D empties -> scope.md is complete -> write the file to `docs/working/<feature>/scope.md` and tell the operator Scope is done. Suggested next step: "Act's Architect step starts here. Run /said:architect when ready (or build the spec interactively per `docs/features/template.md`)."
+§D empties -> scope.md is complete -> take out its `DRAFT` line and tell the operator Scope is done. Suggested next step: "Act's Architect step starts here. Run /said:architect when ready (or build the spec interactively per `docs/features/template.md`)."
 
-If the operator wants to defer some §D items to the Architect step — that's allowed. Mark those items as "defer to the Architect step" with explicit reasoning, treat them as resolved for Scope purposes, and write scope.md. The Architect step will surface them again if they're real blockers.
+The operator leaves before that: the draft stays, and you say where it is and what is open. A draft found at the start: go on from its §D.
+
+If the operator wants to defer some §D items to the Architect step — that's allowed. Mark those items as "defer to the Architect step" with explicit reasoning, treat them as resolved for Scope purposes, and finish scope.md. The Architect step will surface them again if they're real blockers.
 
 ## Operator questions
 
 Resolve these EARLY in the loop, not at the end:
 
-- **Feature name** — derive from the prompt, then confirm with the operator. The name pins `docs/working/<feature>/scope.md` and the eventual `<feature>.md` spec filename. Use kebab-case (`notification-preferences`, `csv-import-projects`).
+- **Feature name** — derive from the prompt and tell the operator, who may change it; it is no question of its own. The name pins `docs/working/<feature>/scope.md` and the eventual `<feature>.md` spec filename. Use kebab-case (`notification-preferences`, `csv-import-projects`).
 - **In-scope / out-of-scope boundary** — pin this in §C before deep target-shape Q&A. Otherwise the grill bloats and §B becomes unfocused.
 
 ## Anti-patterns
@@ -96,8 +98,8 @@ Resolve these EARLY in the loop, not at the end:
 - **Don't write spec-shape.** No numbered requirements, no acceptance lines, no tasks. Those are the Architect step artifacts. Scope is idea-shape; spec is implementation-shape.
 - **Don't merge `scope.md` + `spec.md`.** Separate files, separate phases, different content shapes. Earned design decision.
 - **Don't auto-resolve §D.** Every operator question stays open until the operator answers it. Silent resolution defeats Scope's whole point.
-- **Don't ask five questions at once.** Focused, one-or-two-at-a-time. Compounding questions overwhelm and produce shallow answers.
-- **Don't write `scope.md` before §D is empty** (or all §D items explicitly deferred). Premature write = incomplete scope = the Architect step starts on bad input.
+- **Don't put two decisions in one message.** Compounding questions overwhelm and produce shallow answers.
+- **Don't present `scope.md` as finished before §D is empty** (or all §D items explicitly deferred); its `DRAFT` line stays until then. Incomplete scope = the Architect step starts on bad input.
 - **Don't silently invoke `/said:scope-refine`.** That's Case 1, different shape, different agent. If the operator HAS a handoff doc, redirect explicitly: "You have a handoff at `<path>` — run `/said:scope-refine <path>` instead."
 - **Don't assume the project's contract.** Before answering §B / §C technical questions - for a non-visual surface: read any cited ADRs / API specs, for a `web` surface - read any cited ADRs / `docs/ux/feature-ux-checklist.md` and UX specs. Your job is to elicit and structure, not to invent constraints.
 - **Don't load context the operator hasn't asked for.** If `<feature>` matches an existing dir under `docs/features/` or `src/features/`, ASK before deep-diving — they may want a fresh-eyes ideation, not a refine.
