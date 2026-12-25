@@ -22,7 +22,7 @@ description: >
 
 # UX TOC
 
-Read-only. Emits a structured outline of what a SAID spec artifact actually says - at element granularity, with each element expanded into its attributes per the loaded grammar's per-container schema (title, type, render, operator, variant, label, target, permission, ... - whatever the grammar names for that container).
+Emits a structured outline of what a SAID spec artifact actually says - at element granularity, with each element expanded into its attributes per the loaded grammar's per-container schema (title, type, render, operator, variant, label, target, permission, ... - whatever the grammar names for that container).
 
 Purpose: a tight feedback loop for spec authoring, at two positions in the chain. **Design-seed (early)** - run it on a thin `scope.md` or a unit stub; the outline mirrors what the stub states so far, so the containers / elements / attributes it does not yet mention are simply absent from the outline, and you fill them in against it. **Re-read (late)** - run it on an authored spec to read back exactly what it commits to. Same loop both ways: emit -> spot a missing attribute or wrong shape -> edit the spec -> re-run `/said:uxtoc`. No review-and-fix loop - the TOC carries no judgment, only what the spec says.
 
@@ -35,7 +35,7 @@ uxtoc supports your authoring loop by **mirroring** the spec; it does not **gene
 The operator invokes:
 
 - `/said:uxtoc <path>` - outline to chat.
-- `/said:uxtoc <path> output=<file-or-dir>` - write to that path. If a directory, the file is named `toc.md` inside it. If a file path, that exact file is written (prompt overwrite / suffix `-2` / abort if it exists).
+- `/said:uxtoc <path> output=<file-or-dir>` - write to that path. If a directory, the file is named `toc.md` inside it. If a file path, that exact file is written (one that exists: **Write-safety**, Pass 3).
 
 `<path>` resolves to one of (the `docs/...` roots below come from `SAID.docs-root:` / `SAID.working:` on the `## Lane` block; no key -> HALT):
 
@@ -50,7 +50,7 @@ The operator invokes:
 - No "should have X" recommendations.
 - No proposing missing elements.
 - No source-code reading - spec docs only.
-- No mutation of the input spec.
+- No mutation of the input spec, except to take in the operator's marks (Pass 3).
 
 ## Pass 1 - Resolve + classify
 
@@ -92,7 +92,7 @@ Do not invent. If the spec is silent on a sub-attribute (e.g., an element declar
 
 ## Pass 3 - Emit
 
-**The emit is grammar-driven.** The unit header word is the grammar's `unit`; where a body is emitted (an inline lane's outline, below), under each unit walk the grammar's `containers` in their declared emit order, and under each container emit one keyed element with its attributes per the grammar's per-container schema. Renaming a container (or the unit) in the grammar changes the emit with no skill edit. (On a `dir:` unit-home lane no body is emitted into the toc at all - see the medium switch below.) There is NO `toc-checksum:` line - the outline is not sealed (the operator hand-edits it freely). Machine-written front-matter lines are stamped: `grammar:` (the section token, cross-checked at accept - an absent stamp FAILs), `last-revised:` (the feature-id, provenance, non-gating), and - on a `dir:` unit-home lane - a sealed `units: <ID1>;<ID2>;... (count: N)` line naming EVERY unit emitted, in emit order (`count` = the number of ids, so the line is unbluffable, exactly like the grammar's `count=`). The accept-time durable-spec check reads the DECLARED unit set from this line rather than inferring it from prose, so it must list every unit you emit - including one whose containers are all explicitly emptied (`none - <reason>`).
+**The emit is grammar-driven.** The unit header word is the grammar's `unit`; where a body is emitted (an inline lane's outline, below), under each unit walk the grammar's `containers` in their declared emit order, and under each container emit one keyed element with its attributes per the grammar's per-container schema. Renaming a container (or the unit) in the grammar changes the emit with no skill edit. (On a `dir:` unit-home lane no body is emitted into the toc at all - see the medium switch below.) There is NO `toc-checksum:` line - the outline is not sealed (the operator hand-edits it freely). Machine-written front-matter lines are stamped: `grammar:` (the section token), `last-revised:` (the feature-id, provenance, non-gating), and - on a `dir:` unit-home lane - a sealed `units: <ID1>;<ID2>;... (count: N)` line naming EVERY unit emitted, in emit order (`count` = the number of ids, so the line is unbluffable, exactly like the grammar's `count=`). It must list every unit you emit - including one whose containers are all explicitly emptied (`none - <reason>`).
 
 **The unit-home decides the outline body (the only medium switch).** An `inline` (or absent) unit-home has no durable per-unit files, so the `toc.md` IS the design substrate: emit the FULL outline (walk each unit's containers + elements + attributes, below). A `dir:<path>` unit-home keeps the design in durable per-unit files `<unit-home>/<ID>.md`, and those durables are the source of truth - so the `toc.md` on a `dir:` lane is a THIN INDEX, never a second body copy: emit the machine-written front matter (`grammar:`, `last-revised:`, and the sealed `units:` line) plus ONE `## <unit> <ID> - <title> -> <unit-home>/<ID>.md` header-with-pointer line per emitted unit, and NO container bodies. The `## <unit> <ID>` header level is kept (those headers match the sealed `units:` line; the `-> <unit-home>/<ID>.md` pointer is navigation, appended after the title). A full body in the toc would duplicate the durable and drift + bloat - the durable is the one place the body lives. Resolve the unit-home from the grammar (`unit-home`), never a hardcoded medium.
 
@@ -145,8 +145,8 @@ units: <ID>;<ID>;<ID> (count: 3)
 One header-with-pointer line per emitted unit, in reference order; NO container bodies (they live in the durable `<unit-home>/<ID>.md`). An emptied unit is still emitted as its header line (so the sealed `units:` count matches).
 
 If `output=<path>`:
-- Directory -> write `<path>/toc.md`. **Write-safety:** if `<path>/toc.md` already exists AND differs from a fresh emit, do NOT overwrite silently - prompt (overwrite / abort), protecting the operator's hand-edited substrate.
-- File path -> write that path. If the file exists, ask: overwrite, suffix `-2`, or abort.
+- Directory -> write `<path>/toc.md`. File path -> write that path.
+- **Write-safety.** The file exists and differs from a fresh emit: look in it for the operator's additions and `TODO` marks. **Take them in** at once, with no question: write them into the source (the scope, or the unit file) in his words, with nothing invented (a `TODO` as the element it asks for; one that is unclear stays a `TODO` there), emit again, and report what went where. Ask (overwrite, abort, or suffix `-2` for a file path) only when the file differs and holds nothing of his that can be taken in.
 - **Stamps (machine-written front-matter).** Every written `toc.md` carries a `grammar: <token>` line (the grammar section's token) and a `last-revised: <feature-id>` line (provenance, non-gating). On a `dir:` unit-home lane it ALSO carries a sealed `units: <ID1>;<ID2>;... (count: N)` line naming every emitted unit, `count` their number. No `toc-checksum:` line - the outline is not sealed; the operator hand-edits it freely.
 - After write, print the resolved path to chat and a one-line summary (N units, M containers).
 
