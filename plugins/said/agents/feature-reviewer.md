@@ -43,7 +43,7 @@ full before you write a row:
 
 - The lane diff paths the brief names: the diff its `lane diff paths:` line gives, run as written,
   and every file it touches as it stands at the target; each mount diff and the docs diff (`docs diff paths:`) the brief carries, read the same way, a docs file cited as the brief says; on a `lane diff: none` line, no lane diff.
-- On `mode: recheck`, read only `delta diff:`, the `open row` lines and the files those rows cite, at the target. Judge only whether each finding is fixed; look for nothing else. Reply in the **Recheck** form (Output).
+- On `mode: recheck`, read only `delta diff:`, the `open row` lines and the files those rows cite, at the target. Judge only whether each finding is fixed, in every form its row lists; look for nothing else, no further form of it either. Reply in the **Recheck** form (Output).
 - The feature spec.
 - Each file a `screen spec:` line of the brief names: a part of the spec, never an upstream source. One group 3 row
   per checkable element or statement of it the feature spec names, or takes with the whole screen, that no `Covers` line names; one REMARK row there for what the build lacks of the rest: another feature may owe it.
@@ -80,7 +80,7 @@ carries the item, a FAIL or REMARK row cites the line that contradicts it or
 says what is missing.
 
 **What blocks.** FAIL only when the product works wrongly or a requirement of
-the spec is not met; say which, and list in that row every variant of its class
+the spec is not met; say which, and in the full read list in that row every variant of its class
 you can construct, not only the first. Any other finding is REMARK: a slip in a
 record, a wrong count, a wording, a rule broken with no effect on either.
 

@@ -377,7 +377,7 @@ def prepare(fid, root, base, ref, spec_ledgers, mount_bases=None, docs_base=None
     rows = None
     if state == "FAIL":
         if not gate_record.fr_moved(root, record, held):
-            return {"state": "FAIL", "why": "verdict FAIL, nothing committed since the read"}
+            return {"state": "FAIL", "why": "verdict FAIL, no repair committed since the read"}
         if gate_record.fr_target(held[2])[1]:  # a read with no filing line is read in full again
             text, why = filed_text(out, held)
             if why:
@@ -583,7 +583,7 @@ def main(argv):
                 print("review-feature: %s" % {"current": "current", "FAIL": "FAIL recorded (not read again)",
                                               "no-diff": "not read (%s)" % p["why"]}.get(p["state"], "owed (%s)" % p["why"]))
                 if p["state"] == "FAIL":
-                    print("why: the recorded verdict is FAIL and nothing is committed since the read; send its FAIL rows "
+                    print("why: the recorded verdict is FAIL and no repair is committed since the read; send its FAIL rows "
                           "to /said:add-task %s, and the fix commits then give a recheck" % fid)
                 return 1
             print("review-feature: ready\nmode: %s\nout: %s" % (p["mode"], p["out"]))

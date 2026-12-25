@@ -701,16 +701,30 @@ def fr_state(root, path, rec=None):
     return "FAIL" if mine[0].startswith("feature-review: verdict | FAIL | ") else "current"
 
 
+def fr_committed(repo, since, own):
+    """True when a commit of `repo` after `since` changed a file other than `own` (absolute paths), or git cannot say."""
+    if git_sha(repo) == since:
+        return False
+    top, names = (subprocess.run(["git", "-C", repo] + a, capture_output=True, text=True) for a in (
+        ["rev-parse", "--show-toplevel"], ["diff", "--name-only", "--no-renames", "-z", since, "HEAD"]))
+    if top.returncode or names.returncode:
+        return True
+    return any(os.path.realpath(os.path.join(top.stdout.strip(), p)) not in own for p in names.stdout.split("\0") if p)
+
+
 def fr_moved(root, path, rec=None):
-    """True when something is committed since the last filed read: the lane HEAD is not its target, the docs repo's
-    HEAD is not the one it recorded, or the lane declares a mount that is its own git repo."""
+    """True when something is committed since the last filed read, in the lane's repo or in the docs repo, beside the
+    read's own verdict file and gate record; or the lane declares a mount that is its own git repo."""
     rec = load(path) if rec is None else rec
     target, _ = fr_target(rec[2]) if rec else (None, None)
     phys = os.path.realpath(os.path.abspath(root))
-    if not target or (git_sha(phys) or "") != target:
+    fid = os.path.basename(path)[len("gate-"):-len(".md")]
+    own = {os.path.realpath(os.path.join(os.path.dirname(path), n)) for n in (
+        os.path.basename(path), "review-feature-%s.md" % fid, "review-doc-editorial-%s.md" % fid)}
+    if not target or fr_committed(phys, target, own):
         return True
     docs = docs_repo(phys)
-    if docs and subprocess.run(["git", "-C", docs, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() != (fr_docs(rec[2]) or ""):
+    if docs and (not fr_docs(rec[2]) or fr_committed(docs, fr_docs(rec[2]), own)):
         return True
     return any(mount_repo(phys, m.strip("`'\"")) for m in (mount_list(lane_key(phys, "mounts")) or []))
 

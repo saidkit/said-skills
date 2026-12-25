@@ -64,6 +64,8 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lan
 
 ## Outcome
 
+The answer states each remark as a fact ("the log counts 5 tasks, there are 6"), fixed or left. It asks the operator nothing about it: not to check, confirm or choose.
+
 The last line of every run is one of:
 
 - `review-feature: current` or `review-feature: PASS, not-read=<N>`: the caller goes on to `/said:review-qa <id>` and reports `not-read=<N>`.
@@ -78,5 +80,5 @@ The last line of every run is one of:
 - Typing a row, or editing the verdict file or the gate record.
 - Briefing the reader with anything beyond the printed brief and its refusal line, or forking it with this session's context.
 - A second full read of a feature, or a recheck before the fixes are committed.
-- A task, a question or a new read for a remark.
+- A task or a new read for a remark.
 - Spawning from `said` or `flow` directly: they invoke this skill.
