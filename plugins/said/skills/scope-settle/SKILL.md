@@ -5,8 +5,8 @@ description: >
   reads them: each item is settled by the decision record (with its path:line),
   a default taken and recorded, or an operator choice prepared with options, a
   recommendation and, within the caller's budget, an experiment. One
-  invocation is one round; it returns one bulk of the choices only, which the
-  operator answers in one line, and never waits. Triggered ONLY by the explicit command
+  invocation is one round; it returns one bulk, which asks the choices only and
+  which the operator answers in one line, and never waits. Triggered ONLY by the explicit command
   "/said:scope-settle <artifact> [section=<heading>] [budget=<usd>]
   [grant=<words>] [reply=<line> message-id=<id>]", or by a caller skill
   (`/said:scope-refine`) invoking it. NOT for a record search alone
@@ -18,7 +18,7 @@ description: >
 
 ## Contract
 
-1. **Silence never decides a choice item.** A choice is decided only by the operator's reply naming it, or by a bare `ok`; the script applies the reply and refuses any other path.
+1. **Silence never decides a choice item.** A choice is decided only by the operator's reply naming it, or by `ok` or `rest ok`; the script applies the reply and refuses any other path.
 2. **One invocation is one round: never wait for the operator and never ask the operator.** Return the bulk to the caller; the caller shows it as written and holds the operator question.
 3. **No paid experiment without an estimate and a budget the caller passed.** No budget: free experiments only; a paid one is offered with its estimate, or named `not estimated`.
 4. **Consult the record before any default.** Compose `/said:precedent` before grouping; an item the record settles is settled, never asked.
@@ -47,7 +47,7 @@ description: >
 
 1. Run `$SETTLE apply <record> --base <N> --items <scratchpad>/<name>.items.tsv --reply '<line>' --message-id '<id>' --spent <the transient file's spent, 0 when absent>`, `<scratchpad>` the folder of Step 1.2; write each `'` inside `<line>` or `<id>` as `'\''`.
 2. Exit 1: end with `scope-settle: refused: <its text after refused: >`; write nothing else. Exit 2: end with `scope-settle: stopped: <its first line>`.
-3. A `budget <usd>` token in the reply is the `budget=` of the next Step 3.
+3. A `budget: <usd>` line it prints is the `budget=` of the next Step 3. Each `remark:` and `not placed:` line it prints is shown back word for word: in the bulk, or before the lines of Step 5. Never place such words yourself.
 4. `open: 0` -> Step 5. Else run Step 1.1 again (the record now holds round N+1), take its N and `spent:`, then Step 3 on the items still open.
 
 ## Step 3 - Build the round
@@ -59,7 +59,7 @@ description: >
    - **choice**: the operator's; options and a recommendation. Decide nothing. An item whose answer decides what the feature is, or for whom, is a choice even when it has a default.
 3. For each choice item with no grounded recommendation and no evidence record Step 1.4 reused, invoke `/think:advise` with the item and the budget left (`budget=` minus the `spent:` of Step 1.1 and this round's spend so far; none passed -> free experiments only). Keep an advise evidence record in the work folder before citing it. A record written anywhere else is moved into the work folder first, and the item cites its path there. The round's spend is the sum of the costs `/think:advise` reports for this round. Its brief ends each call, not this skill: go on in the same turn.
 4. A paid experiment runs only within the budget left. Without a budget list it in the bulk as `paid: <experiment>, <low> to <high> USD`, or as `paid: <experiment>, not estimated`.
-5. Keep the round's spend in the transient file. Write it as `{"base": <N>, "spent": <usd>, "items": [...]}`, one object an item with the keys `n`, `group`, `label` (the item's text), `answer` (the answer, default or recommendation) and `cite` (for a settled item one `path:line`, else empty); and beside it `<name>.items.tsv`, one line an item: `<n><TAB><group><TAB><label>`. Run `$SETTLE labels <artifact> '<heading>' <that tsv>`; exit 1 -> copy each label it names from the section word for word and run it again; a second exit 1, or exit 2, -> end with `scope-settle: stopped: <its first line>`.
+5. Keep the round's spend in the transient file. Write it as `{"base": <N>, "spent": <usd>, "items": [...]}`, one object an item with the keys `n`, `group`, `label` (the item's text), `answer` (the answer, the default with its why, or the recommendation) and `cite` (for a settled item one `path:line`, else empty); and beside it `<name>.items.tsv`, one line an item: `<n><TAB><group><TAB><label><TAB><answer><TAB><cite>`. Run `$SETTLE labels <artifact> '<heading>' <that tsv>`; exit 1 -> copy each label it names from the section word for word and run it again; a second exit 1, or exit 2, -> end with `scope-settle: stopped: <its first line>`.
 6. Every item settled: run Step 2 with `reply=ok` and `message-id=settled by the record`.
 7. Record the settled and confirm items before the bulk. Write `<name>.grant.tsv` beside the items file with its `settled` and `confirm` lines only; when it holds a line, run Step 2.1 on it with `reply=ok`, `message-id=grant: <the grant words>` (no grant: `message-id=defaults, no reply`), the round's spend and `--no-choice`, then Step 2.2, its `open:` line ignored. No choice item -> Step 5. Else run Step 1.1 again; rewrite the transient file with that `base`, the items unchanged, `spent` 0 when that round was recorded, and the items file with its `choice` lines only.
 
@@ -69,17 +69,23 @@ Print the bulk, then end:
 
 ```
 scope-settle round <N+1> (base <N>) for <artifact>
+your last reply:
+  <item>: <outcome>, with your words: <remark>
+  not placed, say it again with the number of its item: <words>
 choice:
   <n>. <item>: (a) ... (b) ...; recommended <x> because <why> [evidence <path>]
 paid experiments:
   <experiment>, <low> to <high> USD | not estimated; run the paid ones, what budget?
-reply in one line: ok | <n> <answer>, ... [, budget <usd>] | skip round
+reply in one line, in your own words after a number: ok | <n> <answer>, ... [; rest ok] [, budget <usd>] | skip round
+answered without you:
+  - <item>: <answer> (<path:line>)
+  - <item>: <default>, because <why>
 settled <a>, defaults taken <b>: <record> round <N>, change one in plain words; choice <c>, experiments <e>, spent <usd> (budget <usd> | none)
 scope-settle: bulk round <N+1>, open <c>
 ```
 
-The bulk holds the choice items only: a settled item and a default stand in the record, never in the bulk.
+The bulk asks the choice items only. The items this call settled or took by default stand under `answered without you`, with no number; the record holds the same. Leave out a block that has no line.
 
 ## Step 5 - Done
 
-Print one line per choice item, `<n> choice: <outcome> (record <stem>.settle.md round <k>)`, and one line `settled <a>, defaults taken <b>: <record>, change one in plain words`; then end with `scope-settle: done, settled <a>, accepted <b>, answered <c>, deferred <d>`. The caller places the outcomes in its artifact; with no caller they stand in the record.
+Print one line per choice item, `<n> choice: <outcome> (record <stem>.settle.md round <k>)`, the block `answered without you` of Step 4, and one line `settled <a>, defaults taken <b>: <record>, change one in plain words`; then end with `scope-settle: done, settled <a>, accepted <b>, answered <c>, deferred <d>`. The caller places the outcomes in its artifact; with no caller they stand in the record.
