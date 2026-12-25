@@ -318,10 +318,8 @@ def unfenced(text):
     return out
 
 
-def late_tasks(paths, workdir):
-    """The Done tasks below the log's last close footer that no accept verdict covers, in log order. A verdict section
-    covers the ids of its `- Tasks:` line, done on or before its date; a section with no such line (an older report)
-    covers its own task when its heading names one, else every task done on or before its date. A run's report covers none."""
+def done_below_footer(paths):
+    """{task id: its Done date, '' with none} for the Done tasks below the log's last close footer, in log order."""
     done, cur = {}, None
     for path in sorted(paths):
         try:
@@ -340,6 +338,34 @@ def late_tasks(paths, workdir):
                     done[cur] = d.group(1) if d else ""
                 else:
                     done.pop(cur, None)
+    return done
+
+
+QA_VERDICT_RE = re.compile(r"^(?:##+\s.*\bverdict\b|\s*[-*]?\s*Verdict:)", re.I)
+
+
+def qa_outdated(paths, workdir):
+    """True when a task below the log's last close footer was Done after the newest dated review-qa verdict. A run's
+    report does not count; with no date in any report its age is not known and it still ticks."""
+    days = []
+    for rep in glob.glob(os.path.join(workdir, "review-qa*.md")):
+        if RUN_REPORT_RE.search(rep):
+            continue
+        try:
+            text = open(rep, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        for ln in unfenced(text):
+            if QA_VERDICT_RE.match(ln):
+                days += re.findall(r"\b\d{4}-\d{2}-\d{2}\b", ln)
+    return bool(days) and max(done_below_footer(paths).values(), default="") > max(days)
+
+
+def late_tasks(paths, workdir):
+    """The Done tasks below the log's last close footer that no accept verdict covers, in log order. A verdict section
+    covers the ids of its `- Tasks:` line, done on or before its date; a section with no such line (an older report)
+    covers its own task when its heading names one, else every task done on or before its date. A run's report covers none."""
+    done = done_below_footer(paths)
     if not done:
         return []
     covered = set()
@@ -760,6 +786,8 @@ def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, toda
         gates = gate_ticks(workdir, reviewers, fid) if os.path.isdir(workdir) else {"qa": False, "ux": False, "accept": False}
         late = late_tasks(tasks, workdir) if gates["accept"] and not t["footer"] else []
         gates["accept"] = gates["accept"] and not late  # a report that leaves a task out is no accept of the feature
+        if gates["qa"] and not t["footer"] and qa_outdated(tasks, workdir):
+            gates["qa"] = False  # the check is older than the last task: it is run again
         phase, sub = classify(bool(specs), bool(tasks), c["Todo"], t["footer"], scope, dir_content, gates["accept"])
         if phase == "Inspect" and late:
             sub = "accept owed: " + ", ".join(late)
@@ -943,7 +971,12 @@ def _row(f, idw, phw):
 
 def _lane_tail(next_from, legacy_prefixes, prefix, max_next):
     tail = []
-    nexts = [f["next"] for f in next_from if f["next"]][:max_next]
+    def wanted(f):  # by priority, else board order; with none the last touched first, so forgotten work does not lead
+        rank, idle = PRIO_RANK.get(f.get("priority"), 3), f.get("idle_days")
+        return rank, (float("inf") if idle is None else idle) if rank == 3 else 0
+    ranked = sorted(next_from, key=wanted)
+    nexts = [f["next"] + (" (waiting: %s)" % f["waiting"] if (f.get("waiting") or "").startswith("question ") else "")
+             for f in ranked if f["next"]][:max_next]
     if nexts:
         tail.append(prefix + "Next: " + ", ".join(nexts))
     if legacy_prefixes:

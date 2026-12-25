@@ -127,7 +127,7 @@ Per registry feature-id, glob `<id>*` so sub-phased specs (`<id>-<slug>.md`) and
 **Task rollup.** Count `**Status:** <X>` across the tasks log: Done / Todo / Canceled / Backlog.
 Denominator = `Done + Todo` (Canceled + Backlog shown but excluded from the bar). The log's `Status:` lines are the one source; a summary table in an older log is not read. Task sections and `Status:` lines that differ in number give a one-line **data-integrity** note.
 
-**Gate sub-ticks** (meaningful at Inspect, Debrief and Closed), from working-dir artifacts, a run's `-F<NN>.md` report excluded: `review-qa*.md`->qa; ->ux: `review-ux*.md`, or, when the lane's `## Lane` block declares Checkers in `SAID.reviewers:`, a `review-<checker-id>-<feature-id>*.md` for every one (the feature id right after the exact Checker id, so `web` never ticks from a `web-ux` file; one declared Checker's file alone does not tick; any verdict, PASS or FAIL: presence only; validation is the reviewer gate's), `accept*.md`->accept (not while it leaves a Done task out), `## Debrief close` footer->debrief-done; review-feature from the gate record's feature-review rows: `✓` pass, current, `FAIL`, `owed` (a filed read whose rows are gone), `○` none filed. Render `✓` present, `○` pending, `-` n/a (`ux -` for a no-UI feature — absence of a UX gate is not a failure).
+**Gate sub-ticks** (meaningful at Inspect, Debrief and Closed), from working-dir artifacts, a run's `-F<NN>.md` report excluded: `review-qa*.md`->qa (not when a Done task below the last footer is newer than its newest dated verdict); ->ux: `review-ux*.md`, or, when the lane's `## Lane` block declares Checkers in `SAID.reviewers:`, a `review-<checker-id>-<feature-id>*.md` for every one (the feature id right after the exact Checker id, so `web` never ticks from a `web-ux` file; one declared Checker's file alone does not tick; any verdict, PASS or FAIL: presence only; validation is the reviewer gate's), `accept*.md`->accept (not while it leaves a Done task out), `## Debrief close` footer->debrief-done; review-feature from the gate record's feature-review rows: `✓` pass, current, `FAIL`, `owed` (a filed read whose rows are gone), `○` none filed. Render `✓` present, `○` pending, `-` n/a (`ux -` for a no-UI feature — absence of a UX gate is not a failure).
 
 **Waiting on an operator question.** A separate axis from the gate ticks: a tick shows only that a file is present, never that it passed. A feature waits on one of two derived sources, the first that applies:
 1. The accept file: the newest `accept-*.md` in `<working>/<id>/` by modification time (a run's `-F<NN>` report excluded) whose last `Verdict:` line, bulleted (`- Verdict: ...`) or not, outside a code fence, reads exactly `MANUAL-PENDING` -> reason `accept MANUAL-PENDING`. The `accept` tick stays present; the wait says it has not passed.
@@ -144,7 +144,7 @@ Render the reason as `waiting: <reason>` in the feature's roster flags and as `W
 
 **Blockers** (cross-lane; usually empty single-lane). A task whose Why / Decisions (an older task: Approach, Out of scope) names an open crossing (`*-handover-*.md` with no reply / no `## Reply`) -> `⛔ blocked: <task> -> <crossing>`.
 
-**Next action — by phase.** Scope -> `/said:scope-refine <handoff>` (or `/said:scope-grill <id>` if the input is thin/empty), Act -> `/said:architect <working>/<id>/scope.md` in the architect step, else `/said:impl <id>`, Inspect and Debrief -> `/said:review-feature <id> --base <rev> --capture-ref <file|none>` while the gate record holds no feature-review read with every FAIL row fixed and no review-qa report is on disk, else the next un-run of `/said:review-qa <id>` -> `/said:accept <id>` -> `/said:debrief <id>`, Closed -> none.
+**Next action — by phase.** Scope -> `/said:scope-refine <handoff>` (or `/said:scope-grill <id>` if the input is thin/empty), Act -> `/said:architect <working>/<id>/scope.md` in the architect step, else `/said:impl <id>`, Inspect and Debrief -> `/said:review-feature <id> --base <rev> --capture-ref <file|none>` while the gate record holds no feature-review read with every FAIL row fixed and no review-qa report ticks, else the next un-run of `/said:review-qa <id>` -> `/said:accept <id>` -> `/said:debrief <id>`, Closed -> none.
 
 ## Output shapes (`--cli`)
 
@@ -157,7 +157,7 @@ SAID status, <PROJECT>, <n> lane(s), <today>
 
 <ID-7>  <Phase-9>  <bar-9>  <done>/<tot>  <n Todo>  <flags>
 ...
-Next: <cmd1>, <cmd2>, <cmd3>        <- top <=3 actionable, phase order
+Next: <cmd1>, <cmd2>, <cmd3>        <- top <=3 actionable, by priority, then row order; with no priority the last touched first; `(waiting: question <id>)` beside a command whose feature waits on one
 legacy: <prefixes> — <one-line why, where they live>
 !  <data-integrity notes, if any>
 ```
