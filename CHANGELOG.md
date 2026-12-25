@@ -73,6 +73,7 @@ What a lane does once, in this order. A lane built from a starter takes the star
 - **Changed:** `/said:accept` on a task or on a run also checks the acceptance lines of the requirements the task covers, since a task no longer repeats them.
 - **Changed:** `/said:accept` no longer passes an item the builder marked `[N/A]`: it passes only on your recorded words or when the feature has no such surface, else the item is checked. An item whose named command or recorded proof is not there waits for your mark; a check that is there and did not run is a FAIL. Each of your marks is a row with your words, a pass too, and "out of scope" is a mark; a new verdict never writes into an earlier section.
 - **Changed:** `/said:impl` finds the files itself from the surfaces a task names, and at the close runs the tests of every unit it changed.
+- **Changed:** `/said:impl` looks for the same fault elsewhere when a task repairs one: a copy within the task is repaired with it, any other becomes a task of its own.
 - **Changed:** a file belongs to a feature when its log or spec names it, or when a commit that carries the feature's id or one of its task ids changed it.
 - **Changed:** an open task stops `/said:review-qa <feature-id>` and `/said:accept <feature-id>` with its id and `/said:impl`; the question whether it is in scope is gone.
 - **Changed:** a bad header of the lane's rules file or QA checklist is a remark, not a stop; the file is read whole either way. A covers read or a round that cannot be written is a remark too.

@@ -22,6 +22,7 @@ Procedure:
    - Parity gaps — DEFERRED to the Phase C check `per profile.parity`; don't pre-tune.
 
 2. **Build each unit until its check passes.** New behaviour gets its test in the same unit; the order of the two is yours, and no test has to be seen failing first. Where tests live and what may be mocked are the lane's `## Earned rules`: apply the ids briefed for this unit (Contract rule 3), never a convention recalled from memory.
+   - **A repaired fault is looked for everywhere else** before the unit closes: search the code for the same fault. A copy that the Acceptance or a covered requirement reaches is repaired here; every other one becomes a task of its own (`/said:add-task <feature-id> bug`; an arm returns it as an owed item), never only a note or a line in the report.
 
 3. **Structural work (`per profile.carve-out`):** change the source, run `<typecheck>` + the tests of what changed to verify no regression (skip either where the profile leaves it unbound). A change that turns out to add behaviour gets its test.
 
