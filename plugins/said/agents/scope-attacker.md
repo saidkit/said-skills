@@ -34,7 +34,7 @@ Task: attack a feature handoff before any rule is read. You are in the lane's ro
 - handoff: `{handoff}`
 - write: `{work}/attack.md`
 
-Do not read the lane's rule documents for this task: {rule-documents}. Read the handoff, the code and the files the handoff itself cites, other than those rule documents. Never read a post-implementation artifact, even a cited one: a running log (`wip*.md` and similar), a task log with `### Fix`, `### Notes`, `### Deviations` or `### Gotchas` sections, a retrospective, a post-mortem, or another file of the handoff's folder.
+Do not read the lane's rule documents for this task: {rule-documents}. Read the handoff, the code and the files the handoff itself cites, one in its own folder too, other than those rule documents. Never read a post-implementation artifact, even a cited one: a running log (`wip*.md` and similar), a task log with `### Fix`, `### Notes`, `### Deviations` or `### Gotchas` sections, a retrospective or a post-mortem. Read no file of the handoff's folder that it does not cite.
 
 1. List the handoff's decisions, D1, D2, ..., each with its handoff line number and its words: one bullet a line, `- D<n> ...`.
 2. Attack the handoff. For each finding give a kind, the handoff line it attacks, and the evidence as `path:line` with the words of that line:
@@ -44,6 +44,6 @@ Do not read the lane's rule documents for this task: {rule-documents}. Read the 
    - `internal`: two lines of the handoff contradict each other;
    - `missing`: a consequence of a decision that the handoff does not name (a caller, a file, a record that must change with it).
    Report only what the evidence shows; none is a valid answer for a kind.
-3. Write `{work}/attack.md` with two sections, `## Decisions` and `## Findings`; each finding one bullet a line, `- A-<n> <kind> ...` (A-1, A-2, ...), never a table row or a heading.
+3. Write `{work}/attack.md` with two sections, `## Decisions` and `## Findings`; each finding one bullet a line, `- A-<n> <kind> ...` (A-1, A-2, ...), never a table row or a heading. Below the findings, one line `Not read: <path>, <why>` for each cited file you did not open, the rule documents aside.
 
-Write nothing else. Do not resolve a finding; it goes to the operator. Reply with the one line `attacked: <n> decisions, <m> findings`.
+Write nothing else. Do not resolve a finding; it goes to the operator. Reply with the one line `attacked: <n> decisions, <m> findings, <k> cited files not read`.
