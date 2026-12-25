@@ -134,8 +134,11 @@ def version_of(d):
 # "until" compares with the LANE's own plugin version: each plugin its SAID.commands validates, else the
 # lane root's own .claude-plugin/plugin.json; a unit nested under a plugin's name uses that plugin's version.
 lane_versions = {}
-for target in re.findall(r"claude plugin validate\s+(\S+)", commands):
-    v = version_of(os.path.join(root, target))
+for args in re.findall(r"claude plugin validate\s+([^;&|\n]+)", commands):
+    # the target is the path, whatever flags stand before or after it; --profile takes a value
+    args = re.sub(r"--profile\s+\S+", " ", args).split()
+    target = next((a.strip("'\"") for a in args if not a.startswith("-")), None)
+    v = target and version_of(os.path.join(root, target))
     if v:
         lane_versions[os.path.basename(os.path.normpath(target))] = v
 root_version = version_of(root)
