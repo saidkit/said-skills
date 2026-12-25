@@ -65,7 +65,7 @@ The requirements cover each of these the scope touches:
 - every endpoint, file format or other contract with another lane or feature: its name and the document that holds its shape, never the shape itself;
 - a public surface another feature consumes and this one must keep.
 
-Leave out how it is built: file paths, signatures, order of work, folder trees, status. No section of the spec or of a task cites a `docs/working/` path or a line of a talk: that folder is transient. An operator's answer is cited `(operator, <date>)`, or by its decision id.
+Leave out how it is built: file paths, signatures, order of work, folder trees, status. No section of the spec or of a task cites a `docs/working/` path or a line of a talk: that folder is transient. An operator's answer is cited `(operator, <date>)`, or by its decision id. A requirement carries no date and no source but a decision id and the anchor of its rule: a fact from outside stands there as a plain fact, and who gave it, and when, in the task's `### Decisions`.
 
 **An outline exists (`uxtoc`).** When the feature bears a surface (not `**Surface:** none`) and `docs/working/<feature>/toc.md` exists, read it as input, as you read `scope.md`, and add one acceptance line per unit (each `## <unit> <ID> — ...` section) under the requirement it belongs to: the unit's designed elements are present or accounted for. The line cites the durable UX spec the unit cites, never the `toc.md` path. Into the front matter of each durable unit folded this way write `last-revised: <feature-id>`. No outline, or `none`: no such line.
 
