@@ -130,7 +130,10 @@ Checklist version: docs/ux/feature-ux-checklist.md @ <git-short-sha-of-that-file
 ```
 
 ## Not looked at
-- <the page in a browser, or a state, width or rule: each with why; else "none">
+- page: <not opened in a browser, and why; else "opened">
+- states: <each by name, such as empty, loading, error, long text, focus; else "none">
+- widths: <each in px, a phone's and a desktop's at least; else "none">
+- rules: <each by id, and why; else "none">
 
 ## Outside this work
 - <an older fault, with its place; else "none">

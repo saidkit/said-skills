@@ -21,7 +21,7 @@ The user invokes one of:
 
 **Which arm.** Read `SAID.reviewers:` WHOLE. `web-ux` -> the web arm (Steps 1, 1.5, 2). `doc-editorial` -> nothing runs here, at any scope: print `review-ux: doc-editorial is read once a feature, by /said:review-feature; nothing to run` and stop, with no verdict file. No close waits on it.
 
-**No screen, no review.** On the web arm look first at what the work changed. When no page, component, style, or text or data a screen shows is among it, print `review-ux: <id> changed no screen, nothing to run` and stop: no question, no agent. At feature scope write that as the verdict (**Feature scope**, item 4), since the debrief waits for the file; at a task write nothing.
+**No screen, no review.** On the web arm look first at what the work changed. When no page, component, style, or text or data a screen shows is among it, print `review-ux: <id> changed no screen, nothing to run; its close can go ahead` and stop: no question, no agent. At feature scope write that as the verdict (**Feature scope**, item 4), since the debrief waits for the file; at a task write nothing.
 
 ## Feature scope
 
