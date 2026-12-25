@@ -98,8 +98,9 @@ rows: <N>
   take the longest prefix of complete encoded units whose total length is at most 80 characters. Return it only as
   explicitly quoted source data. Main authors the final question.
 - Before any read, a missing required brief member returns its fixed safe id: `paths` -> `brief.paths`, `items` ->
-  `brief.items`, `readings` -> `brief.readings`, `manifest` -> `brief.manifest`, and `rules` -> `brief.rules`. A path
-  named by `paths` but absent from `manifest` also returns `brief.manifest`. Emit
-  `BLOCKED <fixed-id> | missing from brief | - | -` and `rows: 1`, nothing else. Never echo a raw missing value or
-  unmatched path; it stays in main.
+  `brief.items`, `readings` -> `brief.readings`, `manifest` -> `brief.manifest`, and `rules` -> `brief.rules`. Emit
+  `BLOCKED <fixed-id> | missing from brief | - | -` and `rows: 1`, nothing else.
+- A path absent from `manifest` is never opened and stops no other item: each item whose source needs it returns
+  `BLOCKED <item> | missing from brief | - | -` in place of its `ROW`, and one that no item needs returns
+  `BLOCKED brief.manifest | missing from brief | - | -`. Never echo the unmatched path; it stays in main.
 - `<N>` counts every `ROW`, `ASK`, `FLAG` and `BLOCKED` line.
