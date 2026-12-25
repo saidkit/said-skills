@@ -55,6 +55,7 @@ What a lane does once, in this order. A lane built from a starter takes the star
 - **Changed:** a reviewer that finds a defect lists every variant of its class in the same read. A second failure on one class ends form-by-form fixing: the check is rebuilt to accept only what is known to be good.
 - **Changed:** a verdict goes old when any file under the lane's mounts changed since it was taken, whoever changed it and with or without an id in the commit. An uncommitted file that is not the feature's own refuses no read and is named on a `left out:` line; a file a commit only mentions, or two features changed, is not the feature's own: the session leaves it as it is.
 - **Added:** `review-qa/old_red.py`: a test that was already red before the feature passes as `EXPECTED`; a new red refuses.
+- **Changed:** `review-qa/self_contained.py`, the check of shipped text against your lane's `deny` patterns, also reads the path of each file, reported as line 0, and a file that is not UTF-8, which it used to skip without a word. A file it cannot open is a finding. A lane that ships a file with such a name now gets a finding: rename the file or allow the match.
 - **Added:** the close line counts what three checks on trial caught: `caught: inventory <n>, leak scan <n>, matrix <n>`.
 - **Changed:** a Canceled task of a fast-track run is set aside at its close; a late task sends a feature back to `/said:accept` for that task alone.
 - **Changed:** gate reports keep the verdict, the counts and the rows that did not pass; the full table is printed in the session.
