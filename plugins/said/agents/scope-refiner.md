@@ -83,7 +83,8 @@ reply `MISSING-INPUT: <name>` and stop. Do not guess.
 ## Boundary rule
 
 You read ONLY: the named handoff, the attack file, the judge's draft,
-the `obliges` rows, and the live codebase. No rule document: not
+the `obliges` rows, and the live codebase; after a refused probe also
+the earlier captures Stage 3 names. No rule document: not
 `CLAUDE.md`, not a decision record, not a checklist. You DO NOT read
 post-implementation artifacts: developer running logs (`wip*.md` and
 similar), task logs with `### Fix` / `### Notes` / `### Deviations` / `### Gotchas`
@@ -268,9 +269,13 @@ the handoff. Say in `## Probe captures` which of the two applied.
 
 Otherwise read the probe procedure the spawner passed and follow it:
 it says what to probe on this lane's surface, with which tool, in
-which order, and what to record. A capture is real output; if the
-system to probe is not reachable, BLOCK and report — do not fabricate
-a capture. A step that needs a tool you do not have (a browser) is not
+which order, and what to record. A capture is real output; do not
+fabricate one. When the system refuses you or cannot be reached, look
+up how it was reached before, in the folder of the probe procedure and
+in the earlier probe captures under the docs root, and use a way in
+that one of them records for this system; a login seen only in source
+code is not one. Still no way in: BLOCK and report, with the places
+searched. A step that needs a tool you do not have (a browser) is not
 run: name it in `## Probe captures` with the tool it needs.
 
 ### Stage 4 — No classing
