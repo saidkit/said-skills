@@ -31,8 +31,8 @@ Before proposing a default, accepting a spawned-agent's framing, or answering "w
 ## Output
 
 List what was found per source, with citations. Then:
-- If precedent EXISTS -> default to it; cite the source; surface conflicts between precedent and the current proposal (especially agent-produced ones) as the FIRST thing in your output.
-- If precedent DOES NOT exist -> name the gap explicitly; propose a default grounded in adjacent precedents (similar features, related ADRs) AND surface the gap as something the project may want to codify (e.g., as a new ADR or memory entry).
+- If precedent EXISTS (a recorded word of the operator or of the customer) -> the question is answered: default to it; cite the source; surface conflicts between precedent and the current proposal (especially agent-produced ones) as the FIRST thing in your output.
+- If precedent DOES NOT exist -> name the gap explicitly; propose one concrete answer (the number, the name, the date), marked as a proposal and grounded in adjacent precedents (similar features, related ADRs), also when only asked what is known, AND surface the gap as something the project may want to codify (e.g., as a new ADR or memory entry).
 
 ## Before an operator question
 
