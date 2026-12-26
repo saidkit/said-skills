@@ -2,6 +2,10 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [Unreleased]
+
+- **Fixed:** a closing quote mark right after your answer to held questions ("yes to all" and the like) no longer makes `review-qa/hold-gate.py` refuse it; an exception, a doubt or a question after the mark counts as it does without the mark.
+
 ## [1.0.0] - 2026-12-26
 
 **Breaking changes**

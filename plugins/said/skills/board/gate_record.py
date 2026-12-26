@@ -916,14 +916,15 @@ ORDINAL = {"first": 1, "перв": 1, "second": 2, "втор": 2, "third": 3, "�
 # after a number: a count or a doubt, no answer
 COUNT = re.compile(r"\W*(?:(?:a\s+)?(?:second|minute|hour|day|week|month|year|time)s?|maybe|perhaps|or|или|может|возможно|"
                    r"минут\w*|часа?|часов|дн\w+|день|недел\w*|раза?)\b|[hmkswxчм]\b|\s*\?", re.I)
+CLOSE = r"[\"'\u201d\u2019\u00bb]"  # a closing quote mark; after an answer it says nothing
 ALL = re.compile(r"^[ \t*-]*(?:(?:%s)\b[^\w\n]*){0,2}(?:%s\s+)?(both|all|everything|оба|обе|все|всё|всем)\b"
                  r"(?:\s+(?:of\s+them|\d|two|three|два|две|три|(?:the\s+)?questions|"
                  r"вопрос\w*|пункт\w*))*(?:\s+(?:as\s+(?:you\s+)?(?:recommend\w*|advised?)|recommended|(?:как|по)\s+\w*рекоменд\w*))?"
-                 r"(?:\s+(?:%s|[a-hа-е]))?\s*(?=[,.;:!()\n-]|$|\b(?:but|except|besides|кроме|но)\b)" % (YES, TO, YES), re.I | re.M)
+                 r"(?:\s+(?:%s|[a-hа-е]))?%s*\s*(?=[,.;:!()\n-]|$|\b(?:but|except|besides|кроме|но)\b)" % (YES, TO, YES, CLOSE), re.I | re.M)
 BETWEEN = re.compile(r"[\s,/&+(#]*(?:(?:and|и)\s+)?[(#]?", re.I)
 EXCEPT = re.compile(r"but\b|\W*(?:but\s+not|но\s+не)\b|.*?\b(?:except|besides|кроме)\b", re.I)
 # `a, b`, or one `yes` a line: one answer a question, in the order shown
-IN_ORDER = re.compile(r"\W*[a-hа-е](?:[\s,;/]+[a-hа-е])+\W*|\s*(?:%s|[a-hа-е])[.,;]?(?:\s*\n\s*(?:%s|[a-hа-е])[.,;]?)+\s*" % (YES, YES), re.I)
+IN_ORDER = re.compile(r"\W*[a-hа-е](?:[\s,;/]+[a-hа-е])+\W*|\s*(?:%s|[a-hа-е])[.,;]?(?:\s*\n\s*(?:%s|[a-hа-е])[.,;]?)+(?:%s+[.,;]?)?\s*" % (YES, YES, CLOSE), re.I)
 
 # the option an answer names (`_Shown.choice`): a yes, a word that decides nothing, a word that leaves the answer open
 SURE = re.compile(r"(?:yes|yep|yeah|ok|okay|sure|fine|agreed?|take|go\s+ahead|recommend(?:ed)?|да|ага|ок|окей|хорошо|беру|бер[её]м|согласен|согласна|"
@@ -935,7 +936,7 @@ LEAD_IN = re.compile(r"(?:(?:%s|%s)[\s,:]*)*" % (SURE.pattern, FILLER.pattern), 
 DOUBT = (r"\b(?:no|not|none|neither|never|dont|\w+n['\u2019]t|wait|if|unless|maybe|perhaps|or|нет|не|ни|если|или|может|стой|погоди|"
          r"подожди)\b")
 # what may follow the option's name: the end, a mark, a word of courtesy, or the number of the question it answers
-ENDS = re.compile(r"[\"'\u201d\u00bb]*(?:\s*[(\[]\s*(?:recommended|рекоменд\w*)\s*[)\]])?(?:\s*(?:$|[,;!)\n]|[.:](?:\s|$))|\s+[-\u2013\u2014]\s|\s+(?:is\s+)?(?:ok|yes|good|fine|please|instead|then|да|ок|пожалуйста)\W*(?:$|\n)|"
+ENDS = re.compile(CLOSE + r"*(?:\s*[(\[]\s*(?:recommended|рекоменд\w*)\s*[)\]])?(?:\s*(?:$|[,;!)\n]|[.:](?:\s|$))|\s+[-\u2013\u2014]\s|\s+(?:is\s+)?(?:ok|yes|good|fine|please|instead|then|да|ок|пожалуйста)\W*(?:$|\n)|"
                   r"\s+(?:to|for|on|на|по|для)\s*[(#]?\d{0,2}\W*$)", re.I)
 BACK = re.compile(r"\b(?:actually|scratch|cancel\w*|reject\w*|rather|nah|nope|only|except|until|forget|disregard|kidding|later|hmm+|хотя|забудь|подумал\w*|потом|позже|отмен\w*|передум\w*|наоборот|только|кроме)\b|"
                   r"(?:^|[.!\n])\W*(?:\w+\W+)?(?:no|wait|нет|стой|погоди|подожди)\b", re.I)  # words that take an answer back or bound it
@@ -1240,7 +1241,7 @@ class _Shown:
             if starts and not any(p.search(text[:starts[0]]) for p in ids.values()):
                 text = text[starts[0]:]
             while True:
-                at += len(re.match(r"[\s,.:;=!()#\"'\u201c\u201d\u00ab\u00bb\u2013\u2014-]*", text[at:])[0])
+                at += len(re.match(r"[\s,.:;=!()#\"'\u201c\u201d\u2019\u00ab\u00bb\u2013\u2014-]*", text[at:])[0])
                 if at >= len(text):
                     return None if sure else none
                 got = option(text, at)
@@ -1251,6 +1252,7 @@ class _Shown:
                      or re.compile(r'"[^"\n]+"|\u201c[^\u201d\n]+\u201d|\u00ab[^\u00bb\n]+\u00bb').match(text, at - 1 if at else 0))
                 if every and not m:
                     sure, at = True, at + every.end(1)
+                    at += len(re.match(CLOSE + "*", text[at:])[0])
                     if EXCEPT.match(text, at) or EXCEPT.match(text[at:].lstrip()):
                         return None
                     at += len(re.match(r"(?:\s+(?:of\s+them|two|three|два|две|три|the|questions|вопрос\w*|пункт\w*))*", text[at:], re.I)[0])
