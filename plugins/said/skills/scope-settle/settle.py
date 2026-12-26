@@ -10,8 +10,11 @@ usage: settle.py name <artifact>
            checks every label of items.tsv against the section under <heading> (its text, `#` marks optional): the
            `- ` lines that start a line, up to the next heading of any level; an indented line is no item. Exit 1
            naming each label that is not one such line exactly once, or the heading when it is not there once.
-       settle.py apply <record> --base <N> --items <items.tsv> --reply "<line>" --message-id <id> [--spent <usd>] [--no-choice]
-           applies the operator's one-line reply to the round built on round N and appends it to the record.
+       settle.py apply <record> --base <N> --items <items.tsv> --reply-file <file> --message-id-file <file> [--spent <usd>] [--no-choice]
+           applies the operator's one-line reply to the round built on round N and appends it to the record. The two
+           files hold the reply and the id of its message as they are, nothing escaped; line ends after the last word
+           are dropped, and an id of several lines is read as one, a space for each line break. A file that cannot be
+           read: exit 1. `--reply "<line>"` and `--message-id <id>` pass the words on the command line instead.
            items.tsv: one item a line, `<number><TAB><settled|confirm|choice><TAB><label><TAB><answer><TAB><cite>`; a
            settled item needs its answer and its cite, a confirm item its answer.
            Reply: `ok` alone accepts every item; else parts separated by commas or semicolons (not a comma between
@@ -162,6 +165,14 @@ def parse(reply, items):
     return answers, said.get('budget', [None])[0], said.get('rest', [None])[0], twice, loose
 
 
+def words(path, what):
+    try:
+        with open(path, encoding='utf-8') as fh:
+            return fh.read().rstrip('\n')
+    except (OSError, ValueError) as e:
+        refuse(f'{what} not read: {e}')
+
+
 def apply(rec, base, items_path, reply, mid, spent, no_choice=False):
     if not mid.strip():
         refuse('no message id: the reply cannot be attributed')
@@ -225,15 +236,18 @@ def main(argv):
                 opts['--no-choice'] = True
                 rest = rest[1:]
                 continue
-            if len(rest) < 2 or rest[0] not in ('--base', '--items', '--reply', '--message-id', '--spent'):
+            if len(rest) < 2 or rest[0] not in ('--base', '--items', '--reply', '--reply-file', '--message-id', '--message-id-file', '--spent'):
                 break
             opts[rest[0]] = rest[1]
             rest = rest[2:]
-        need = ('--base', '--items', '--reply', '--message-id')
-        if not rest and all(k in opts for k in need) and re.fullmatch(r'[0-9]+', opts['--base']) \
+        one = all((k in opts) != (k + '-file' in opts) for k in ('--reply', '--message-id'))
+        if not rest and one and '--base' in opts and '--items' in opts and re.fullmatch(r'[0-9]+', opts['--base']) \
                 and re.fullmatch(r'[0-9]+(\.[0-9]+)?', opts['--spent']):
-            return apply(argv[1], int(opts['--base']), opts['--items'], opts['--reply'], opts['--message-id'],
-                         opts['--spent'], opts.get('--no-choice', False))
+            reply = opts['--reply'] if '--reply' in opts else words(opts['--reply-file'], 'the reply')
+            mid = opts['--message-id'] if '--message-id' in opts else \
+                ' '.join(x.strip() for x in words(opts['--message-id-file'], 'the message id').split('\n'))
+            return apply(argv[1], int(opts['--base']), opts['--items'], reply, mid, opts['--spent'],
+                         opts.get('--no-choice', False))
     print(__doc__)
     sys.exit(2)
 

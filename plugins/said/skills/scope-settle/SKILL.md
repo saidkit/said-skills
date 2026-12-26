@@ -45,7 +45,7 @@ description: >
 
 ## Step 2 - Apply the reply
 
-1. Run `$SETTLE apply <record> --base <N> --items <scratchpad>/<name>.items.tsv --reply '<line>' --message-id '<id>' --spent <the transient file's spent, 0 when absent>`, `<scratchpad>` the folder of Step 1.2; write each `'` inside `<line>` or `<id>` as `'\''`.
+1. With the Write tool write the reply line to `<scratchpad>/<name>.reply.txt` and the message id to `<scratchpad>/<name>.message-id.txt`, `<scratchpad>` the folder of Step 1.2, each whole and as given: no character in them is escaped, or a reason to shorten them. Run `$SETTLE apply <record> --base <N> --items <scratchpad>/<name>.items.tsv --reply-file <scratchpad>/<name>.reply.txt --message-id-file <scratchpad>/<name>.message-id.txt --spent <the transient file's spent, 0 when absent>`.
 2. Exit 1: end with `scope-settle: refused: <its text after refused: >`; write nothing else. Exit 2: end with `scope-settle: stopped: <its first line>`.
 3. A `budget: <usd>` line it prints is the `budget=` of the next Step 3. Each `remark:` and `not placed:` line it prints is shown back word for word: in the bulk, or before the lines of Step 5. Never place such words yourself.
 4. `open: 0` -> Step 5. Else run Step 1.1 again (the record now holds round N+1), take its N and `spent:`, then Step 3 on the items still open.
