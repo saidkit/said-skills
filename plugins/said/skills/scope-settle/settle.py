@@ -6,10 +6,12 @@ usage: settle.py name <artifact>
        settle.py round <record>
            prints `round: <N>` (the rounds the record holds, 0 when it does not exist) and `spent: <usd>` (the sum of
            its `spent:` lines)
-       settle.py labels <artifact> <heading> <items.tsv>
-           checks every label of items.tsv against the section under <heading> (its text, `#` marks optional): the
-           `- ` lines that start a line, up to the next heading of any level; an indented line is no item. Exit 1
-           naming each label that is not one such line exactly once, or the heading when it is not there once.
+       settle.py labels <artifact> --heading-file <file> <items.tsv>
+           checks every label of items.tsv against the section under the heading the file holds: its text as it is,
+           nothing escaped, `#` marks optional. `labels <artifact> <heading> <items.tsv>` passes the heading on the
+           command line instead. The section is the `- ` lines that start a line, up to the next heading of any level;
+           an indented line is no item. Exit 1 naming each label that is not one such line exactly once, or the
+           heading when it is not there once; exit 1 too for a heading file that cannot be read.
        settle.py apply <record> --base <N> --items <items.tsv> --reply-file <file> --message-id-file <file> [--spent <usd>] [--no-choice]
            applies the operator's one-line reply to the round built on round N and appends it to the record. The two
            files hold the reply and the id of its message as they are, nothing escaped; line ends after the last word
@@ -225,6 +227,8 @@ def apply(rec, base, items_path, reply, mid, spent, no_choice=False):
 def main(argv):
     if len(argv) == 2 and argv[0] == 'name':
         return name(argv[1])
+    if len(argv) == 5 and argv[0] == 'labels' and argv[2] == '--heading-file':
+        return labels(argv[1], words(argv[3], 'the heading'), argv[4])
     if len(argv) == 4 and argv[0] == 'labels':
         return labels(argv[1], argv[2], argv[3])
     if len(argv) == 2 and argv[0] == 'round':
