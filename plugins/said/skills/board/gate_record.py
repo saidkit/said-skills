@@ -921,7 +921,7 @@ ALL = re.compile(r"^[ \t*-]*(?:(?:%s)\b[^\w\n]*){0,2}(?:%s\s+)?(both|all|everyth
                  r"(?:\s+(?:of\s+them|\d|two|three|два|две|три|(?:the\s+)?questions|"
                  r"вопрос\w*|пункт\w*))*(?:\s+(?:as\s+(?:you\s+)?(?:recommend\w*|advised?)|recommended|(?:как|по)\s+\w*рекоменд\w*))?"
                  r"(?:\s+(?:%s|[a-hа-е]))?%s*\s*(?=[,.;:!()\n-]|$|\b(?:but|except|besides|кроме|но)\b)" % (YES, TO, YES, CLOSE), re.I | re.M)
-NO = re.compile(r"\b(?:no|нет)\b", re.I)  # in a match of ALL: a no to all, which lifts nothing and picks no option
+NO = re.compile(r"\b(?:no|нет)\b", re.I)  # in a match of ALL: a no to all, which picks no option
 BETWEEN = re.compile(r"[\s,/&+(#]*(?:(?:and|и)\s+)?[(#]?", re.I)
 EXCEPT = re.compile(r"but\b|\W*(?:but\s+not|но\s+не)\b|.*?\b(?:except|besides|кроме)\b", re.I)
 # a question named in the words round a yes to all (`_Shown.left_out`): an ordinal, a time and no question, the words that may
@@ -1111,7 +1111,7 @@ class _Shown:
                     r"(?:на|по|со?|беру|берём)\s+вс|рекоменд", m[0], re.I) and not re.fullmatch(
                     r"\W*вс[её]\s+(?:ок|да|yes|ok)\W*", own, re.I):
                 continue
-            named, cut, end = set() if NO.search(m[0]) else set(self.open), EXCEPT.match(rest), m.end() + len(rest)  # `all but 2`, never `all, but keep it short`
+            named, cut, end = set(self.open), EXCEPT.match(rest), m.end() + len(rest)  # `all but 2`, never `all, but keep it short`
             here = lambda c: m.end() <= c[1] <= end
             if cut:
                 left = {i for i, _a, _b in self.ids(rest, True)} | {self.items.get(int(n)) for n in re.findall(r"(?<![\w-])\d{1,2}(?!\w)", rest)}
