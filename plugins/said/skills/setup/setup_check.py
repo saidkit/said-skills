@@ -566,7 +566,8 @@ def check_lane(lane_root, schema, claude_md=None):
 
     # Required sections
     for sec in schema["required_sections"]:
-        present = has_section(text, sec["heading"], sec.get("match", "leading-words"))
+        present = any(has_section(text, h, sec.get("match", "leading-words"))
+                      for h in [sec["heading"]] + sec.get("also", []))
         findings.append({"item": sec["heading"], "verdict": "ok" if present else "missing",
                          "severity": sec["severity_if_missing"] if not present else "OK",
                          "remediation": "" if present else sec["remediation"]})
