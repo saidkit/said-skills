@@ -33,7 +33,7 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
    - A report is missing -> halt and name its command; only the operator's word skips it, and the close line then says so.
    - A Checker of `SAID.reviewers:` that `/said:review-ux` runs has no verdict file `review-<checker-id>-*.md` -> halt: a check that never ran is not passed. The operator's recorded `[N/A]` passes, and so does a lane that ships nothing (`SAID.mounts: none`).
    - One of these verdicts is FAIL -> BLOCK with redirect: "Resolve `/said:review-qa` / `/said:accept` failures before debrief." Only the operator's word that waives that failure passes it (a plain order to close waives nothing): close with no further check or question, name the failed check and his waiver on the close line, and leave the report's verdict as it is.
-   - **One of the `accept` verdicts is MANUAL-PENDING**, none FAIL -> go on. Name the open items on the close line and in the closing message, with `the merge waits for your marks`. Never promote it yourself and never merge over it.
+   - **One of the `accept` verdicts is MANUAL-PENDING**, none FAIL -> go on. Name the open items on the close line and in the closing message, with `the merge waits for your marks` and what to do for each. Run a command of the report before you repeat it to him, and give it as it works, with every argument; one that sends or changes something you do not run but check against the program's usage. Never promote it yourself and never merge over it.
 
 ## Step 2 - Make the spec true
 
