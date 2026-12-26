@@ -75,9 +75,10 @@ python3 <skill-dir>/setup_check.py --root <lane-root> [--json]
 - **Show the ledger verbatim.** The columns are the script's; re-typing them reintroduces the
   drift the script exists to remove.
 - **No `python3`?** Read `references/lane-schema.json` and evaluate each item against the lane
-  block by hand (key-grep each `SAID.<axis>:`; check the required section headings; look for the
-  schema's withdrawn phase words in the block; resolve each declared reviewer against the plugin's
-  Checker set), and say you did so.
+  block by hand (key-grep each `SAID.<axis>:`; check the required section headings; under ## Process,
+  a heading alone is not enough: it needs a live import, outside a comment, of a file that exists,
+  except in the lanes the process step exempts; look for the schema's withdrawn phase words in the
+  block; resolve each declared reviewer against the plugin's Checker set), and say you did so.
 
 ## Step 2, read the ledger
 
