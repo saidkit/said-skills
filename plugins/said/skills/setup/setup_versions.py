@@ -24,9 +24,11 @@ Kit playbooks come from the `upgrade/` folder of a local checkout of the plugin'
 looked for by name under the lane root, the lane-registry root above it and that root's parent.
 With no local checkout, the kit playbooks are read from the repository's `upgrade/` folder on
 github.com instead: 10 seconds for the whole read, 64 KiB per file, 50 files at most; any failure
-prints its cause and `0 playbooks found`. SAID_UPGRADE_API and SAID_UPGRADE_RAW replace the listing
-and file base URLs (https://api.github.com, https://raw.githubusercontent.com); SAID_UPGRADE_TIMEOUT,
-a number of seconds above 0 and at most 10, shortens the whole-read bound (any other value keeps 10).
+prints its cause and `0 playbooks found`. A local folder with no playbook above the stamp, though the
+installed plugin is above it, prints a `kit warning:` line: the checkout may be older than the
+plugin. SAID_UPGRADE_API and SAID_UPGRADE_RAW replace the listing and file base URLs
+(https://api.github.com, https://raw.githubusercontent.com); SAID_UPGRADE_TIMEOUT, a number of
+seconds above 0 and at most 10, shortens the whole-read bound (any other value keeps 10).
 A starter's release is the first `## <starter>@<semver>` heading of its CHANGELOG.md. A starter not
 found prints `starter <id> not in workspace` with the paths tried; the kit half still prints. An
 owed playbook whose floor is above the installed plugin is marked `blocked by plugin`; an unknown
@@ -677,10 +679,21 @@ class Section:
         lines += ["  " + ln for ln in st_lines[:1]]
         lines += ["  " + ln for ln in kit_lines]
         lines += ["  " + ln for ln in owes_lines("kit", kit_load, stamps, installed)]
+        lines += ["  " + ln for ln in self.old_folder(roots, kit_load, stamps)]
         if st_load is not None:
             lines += ["  " + ln for ln in st_lines[1:]]
             lines += ["  " + ln for ln in owes_lines("starter", st_load, stamps, installed)]
         return lines
+
+    def old_folder(self, roots, loaded, stamps):
+        """A warning line when the installed plugin is above the stamp and the local folder read has no
+        playbook above it: a lane may hold a checkout older than the plugin."""
+        have, found = stamps.get(KIT_ID), find_dir(self.kit_dir, roots)[0] if self.kit_dir else None
+        if not (found and loaded.headers and have and self.said_v and self.said_v > have) or owed(loaded.headers, stamps):
+            return []
+        return ["kit warning: said %s is installed above stamp said@%s, and %s holds no playbook above that stamp; it may "
+                "be older than the plugin. Read upgrade/ of the installed release before you trust `none`."
+                % (ver(self.said_v), ver(have), show_path(os.path.join(found, "upgrade")))]
 
     def installed_text(self, name, installed, stamps):
         v = installed.get(name)
