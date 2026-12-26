@@ -116,6 +116,7 @@ Playbook: `upgrade/said-1.0.0.md` (rollout `said-1.0.0`): the steps below, once,
 - **Added:** `upgrade/said-1.0.0.md`, the playbook of this release.
 - **Changed:** `upgrade/said-0.28.0.md`: its counts of the lines that name the Architect step follow the texts of this release. No lane action.
 - **Changed:** the adoption guide and `starters/README.md` follow this release: `SAID.version` names the said release and `SAID.starter` the starter, a `cli` lane needs no Checker, a missing header line of the UX rules is a remark, the UX review runs once a feature, and the `completeness` Checker is no longer named.
+- **Changed:** the plugin's `README.md` and the bundled `evals/impl-compacted-context` follow this release. No lane action.
 
 ## [0.36.1] - 2026-12-17
 
