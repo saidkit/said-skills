@@ -2,7 +2,7 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
-## [1.0.0] - 2026-12-24
+## [1.0.0] - 2026-12-26
 
 **Breaking changes**
 
