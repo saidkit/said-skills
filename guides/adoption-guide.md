@@ -14,7 +14,7 @@ SAID's default layout. If yours differs, note the remapping in your `## Lane` bl
 
 | Default path                        | Holds                                                                               |
 | ----------------------------------- | ----------------------------------------------------------------------------------- |
-| `docs/working/<feature>/`           | transient operator workspace -- `scope.md`, `toc.md`, handoff drafts, probe captures, debriefs |
+| `docs/working/<feature>/`           | transient operator workspace -- `scope.md`, `toc.md`, handoff drafts, probe captures, review reports |
 | `docs/features/<FEAT>.md`           | feature spec (purpose, non-goals, sources, requirements)                            |
 | `docs/features/<FEAT>.tasks.md`     | append-only task log                                                                |
 | `docs/adr/`                         | architecture decision records                                                       |
@@ -38,7 +38,7 @@ No starter for your stack yet? The plain files you can author directly; the **su
 - `docs/features/template-tasks.md` -- the append-only task-log shape; carries the discipline + an app-segment vocab token you set to your project's vocab.
 - `docs/qa/feature-qa-checklist.md` (+ `docs/ux/feature-ux-checklist.md` for UI stacks) -- your rule set. The gate/wire label convention (`R-GATE-*` / `R-WIRE-*`) is what the review machinery emits; the rest are your own `<RULE-LABEL>` rules citing your ADRs/UX-specs.
 - `docs/adr/` -- seed decisions the ADR-shortname table (Step 3) points at.
-- **`docs/ux/feature-ux-rules.md` + `docs/ux/feature-ux-grammar.md` (surface-bearing lanes only) -- the surface contract.** Each opens with an `SC-HEADER` proof-of-load sentinel the engine validates (a token + a count it recomputes; a **missing OR malformed** sentinel HALTs). The grammar's sentinel shape is:
+- **`docs/ux/feature-ux-rules.md` + `docs/ux/feature-ux-grammar.md` (surface-bearing lanes only) -- the surface contract.** Each opens with an `SC-HEADER` proof-of-load sentinel the skills read and echo (a token + a count). In the rules file a missing or malformed sentinel is a printed remark; a grammar with no section for your surface HALTs `said:uxtoc`. The grammar's sentinel shape is:
 
   ```
   <!-- SC-HEADER: feature-ux-grammar,surface=web,unit=Screen,unit-home=inline,containers=Columns;Sections;Row actions,token=UXG-WEB-1,count=3 -->
@@ -65,7 +65,8 @@ SAID.surface:      web
 SAID.reviewers:    [web-ux]
 SAID.commands:     make pre-commit
 SAID.profile:      code
-SAID.version:      <starter>@<semver>
+SAID.version:      said@<semver>
+SAID.starter:      <starter>@<semver>
 ```
 
 Legend (do NOT paste into the block -- these are notes, not part of any value):
@@ -77,10 +78,11 @@ Legend (do NOT paste into the block -- these are notes, not part of any value):
 - `SAID.id-shape` -- your id convention, verbatim (e.g. `PROJ-01` or `PROJ-01-BE-07`); recorded, never normalized.
 - `SAID.adr-prefix` -- your ADR id glob.
 - `SAID.surface` -- the lane's medium, one of an OPEN set: `web`, `native`, `cli`, `api`, `mcp`, `audio`, `doc`, ... or `none`. Declared, never inferred; an omitted value HALTs.
-- `SAID.reviewers` -- the Checkers that gate this surface, a WHOLE-read list (see Step 4). Required for a surface-bearing lane.
+- `SAID.reviewers` -- the Checkers that gate this surface, a WHOLE-read list (see Step 4). Required for a surface-bearing lane other than `cli`.
 - `SAID.commands` -- your umbrella gate command, language-neutral (e.g. `make pre-commit`, `npm run check`, `cargo test`).
 - `SAID.profile` -- the lane's work profile: `code`, `doc`, or `work`.
-- `SAID.version` -- which starter you applied, `<starter>@<semver>`, stamped once at setup (optional; a standalone lane not built on a starter omits it).
+- `SAID.version` -- the said release this lane was last brought to, `said@<semver>`: the installed one at setup, set again after each upgrade playbook you walk (optional; without it the lane reads as unversioned).
+- `SAID.starter` -- the starter this lane was cloned from and its release, `<starter>@<semver>` (optional; a lane built on no starter omits it). `/said:setup` reads both stamps to list the upgrade playbooks the lane owes.
 - Optional axes for special cases: `SAID.lanes:` (a registry on a multi-lane root, when one feature spans two or more lanes: one key line of `TOKEN=root` pairs, `SAID.lanes: [WEB=web/, API=api/]`, each root that lane's directory) and `SAID.checkers-dir:` (only when this lane ships its own agent-form Checker -- **declaring it REPLACES the plugin's shipped agents dir, not adds to it**, so a mixed set that also names a shipped Checker like `web-ux` must re-declare it there or drop the name).
 
 Then add three supporting sections to the same `CLAUDE.md`:
@@ -117,9 +119,9 @@ Common pairings:
 
 | `SAID.surface:` | `SAID.reviewers:`        | Checker form + what it does |
 | --------------- | ------------------------ | --------------------------- |
-| `web`           | `[web-ux]`               | `web-ux` (agent-form, shipped): Playwright visual/interaction parity vs `feature-ux-checklist.md`. |
+| `web`           | `[web-ux]`               | `web-ux` (agent-form, shipped): Playwright visual/interaction check vs `feature-ux-checklist.md`, once a feature, by `/said:review-ux <feature-id>`. |
 | `cli`           | `[]`                     | none needed: `/said:review-qa` runs the lane's `SAID.commands:` line and its tests. |
-| `doc`           | `[doc-editorial]`        | `doc-editorial` (agent-form, shipped): editorial review over the shippable artifacts (also loads `docs/qa/feature-qa-checklist.md`). |
+| `doc`           | `[doc-editorial]`        | `doc-editorial` (agent-form, shipped): editorial review over the shippable artifacts, once a feature, by `/said:review-feature` (also loads `docs/qa/feature-qa-checklist.md`). |
 | `api` / `mcp`   | `[<your-checker>]`       | **No Checker ships for these yet** -- author one. Prefer a **recipe-form** block in your registry (schema/contract checks; additive to the shipped Checkers). An agent-form Checker is possible but needs `SAID.checkers-dir:` (mind its replacement caveat in the Step-3 legend). |
 | `none`          | `[]`                     | no surface reviewer runs (a non-surface lane). |
 
@@ -136,7 +138,7 @@ said-recompute: <your recompute>
 Adapt that block into your `docs/ux/feature-ux-rules.md`, instantiating `said-governs: surface=` to your medium (a left-in `<...>` is a config-error gate FAIL). `said-capture: process-spawn` marks a Checker whose `said-recompute` is a command: its exit code is the verdict. Put the same command in a row of your `docs/qa/feature-qa-checklist.md`, where `/said:review-qa` runs it. Naming a recipe-form Checker in `SAID.reviewers:` WITHOUT its block makes the gate a BLOCKER.
 
 Prerequisites by Checker:
-- **`web-ux`** needs a running dev server URL the task ships to, a **seeded reference fixture** (visual-parity walks fail against an empty/404 backend -- provision seed data first), and a way to mint a dev auth token if the app is gated (document the recipe in your `## Lane` block).
+- **`web-ux`** needs a command that starts your dev server (the review starts it when it is down), **seed data** (a page that does not open or has no data cannot be judged), and a way to mint a dev auth token if the app is gated (document the recipe in your `CLAUDE.md`, below the `## Lane` block). To have a screen compared with a reference screen, name that one in the spec or in the UX checklist; else none is compared.
 - **`doc-editorial` / your api Checker** need whatever their `verify:` / `said-recompute:` actions call for (the shippable docs, a reachable endpoint + schema).
 
 A surface-bearing lane other than `cli` does not skip its gate: if it declares a surface, its reviewers run -- so every reviewer named must resolve to a real Checker.
@@ -168,5 +170,5 @@ Your development process (how work is planned, built, checked and closed) is one
 
 ## What ships generic vs what you own
 
-- **Ships generic (don't edit in the plugin):** the said:* skills + agents (currently 17 skills + 9 agents) -- all placeholder-driven. The plugin ships no project files; scaffolding comes from your starter.
+- **Ships generic (don't edit in the plugin):** the said:* skills + agents (currently 20 skills + 11 agents) -- all placeholder-driven. The plugin ships no project files; scaffolding comes from your starter.
 - **You own (per project):** the `## Lane` block, your `## Earned rules`, your ADRs / UX-specs / rule registry / grammar, the filled checklists, your docs layout -- all yours; the plugin ships none of it.

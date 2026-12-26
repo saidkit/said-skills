@@ -24,13 +24,13 @@ Every surface additionally ships its representation contract — content per `su
   - Engine consumer: `said:architect`, `said:add-task`, `said:impl`
   - Purpose: the surface-contract rule registry (screen-shape taxonomy + routing) with a proof-of-load sentinel
 - `docs/ux/feature-ux-grammar.md`
-  - Engine consumer: `said:uxtoc`, the `completeness` Checker
+  - Engine consumer: `said:uxtoc`, `said:review-feature` (where the screen files live)
   - Purpose: the per-surface unit grammar (`unit`, `containers`, attribute set) — one `SC-HEADER` section per surface
 - `docs/ux/feature-ux-checklist.md`
   - Engine consumer: `said:review-ux`, `said:web-ux-reviewer`
   - Purpose: UX-gate checklist (the surface's design rules operationalized into `verify:` predicates) + the gate/wire label convention
 
-Non-`web` starters (server / CLI / library / MCP) still ship a `docs/ux` — its *content* is their surface's contract (endpoint / error-envelope rules for `api`, tool-schemas for `mcp`, flags / exit-codes for `cli`), not screen rules — and declare their lane's `surface` + `reviewers` accordingly. The lane's declared reviewers gate that surface's contract (schema / handshake / invocation) instead of a browser walk. A surface that lacks a `docs/ux` is a project deficiency the framework surfaces, not a supported mode.
+Non-`web` starters (server / CLI / library / MCP) still ship a `docs/ux` — its *content* is their surface's contract (endpoint / error-envelope rules for `api`, tool-schemas for `mcp`, flags / exit-codes for `cli`), not screen rules — and declare their lane's `surface` + `reviewers` accordingly. The lane's declared reviewers gate that surface's contract (schema / handshake) instead of a browser walk; a `cli` lane declares none (`SAID.reviewers: []`), since `said:review-qa` runs its `SAID.commands:` line and its tests. A surface that lacks a `docs/ux` is a project deficiency the framework surfaces, not a supported mode.
 
 A `work` lane (knowledge work, no code: `said-work`) declares `SAID.surface: none`, `SAID.reviewers: []`, `SAID.commands: none`, `SAID.profile: work`. A deliverable has no medium a Checker walks and the `work` profile binds no runner, so the lane's gate is its rubric review in `docs/qa/` by a reviewer who is not the builder; a `docs/ux` is not required. A `doc` lane (`said-lane-doc`) is the non-code lane that does carry a surface: `surface: doc`, `reviewers: [doc-editorial]`, `commands: doc-gate`.
 
