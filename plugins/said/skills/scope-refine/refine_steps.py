@@ -10,11 +10,13 @@ usage: refine_steps.py docs <mounts.md>
            appended after §D. Exit 1 when the draft lacks one of its four headings, when additions.md is missing, has
            text other than a `# ` title before its first heading or lacks one of `## Open questions`, `## Codebase audit`, `## Probe captures`,
            or when the joined file does not hold every line of the draft below those headings.
-       refine_steps.py settle <scope.md> <settle json> [--grant <words>]
+       refine_steps.py settle <scope.md> <settle json> [--grant-file <file>]
            moves every item of group `settled` in the JSON /said:scope-settle wrote (`items`: `label`, `answer`, `cite`)
            from §D to the end of §C as `- <label> Settled: <answer> (`<cite>`).`; the item is the one §D line `- <label>` above
-           the next heading of any level, with its indented lines, which follow it into §C. With `--grant` the `confirm`
-           items move too, as `- <label> Accepted under the grant (<words>): <answer>.`. No JSON file (scope-settle
+           the next heading of any level, with its indented lines, which follow it into §C. With `--grant-file`, a
+           file that holds the words of the grant, the `confirm` items move too, as
+           `- <label> Accepted under the grant (<words>): <answer>.`; the words stay whole, a line break in them
+           written as a space. No JSON file (scope-settle
            built no round) prints `settled: 0`.
            Exit 1 with the file unchanged when an item's line is not in §D exactly once or its cite is not
            `<path>:<line>`. Prints `settled: <count>`.
@@ -93,7 +95,7 @@ CONTROL = re.compile(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]')
 HEADING = re.compile(r'#{1,6}\s')
 C_HEAD, D_HEAD, S_HEAD = '## §C — Constraints', '## §D — Open questions', '### Settled by the record (scope-settle)'
 
-def settle(scope, js, grant=None):
+def settle(scope, js, grant_file=None):
     def no(msg):
         print(msg); sys.exit(1)
     if not os.path.exists(js):  # scope-settle ended without a round
@@ -107,8 +109,15 @@ def settle(scope, js, grant=None):
         no(f'not read: {e}')
     if not isinstance(data, dict) or not isinstance(data.get('items', []), list):
         no('the settle json is not an object with an items list')
-    if grant is not None and (not grant.strip() or CONTROL.search(grant) or re.search(r'[`)]', grant)):
-        no('the grant words are empty or hold a control character, a backtick or a `)`')
+    grant = None
+    if grant_file is not None:
+        try:
+            with open(grant_file, encoding='utf-8') as fh:
+                grant = ' '.join(x.strip() for x in fh.read().split('\n')).strip()
+        except (OSError, ValueError) as e:
+            no(f'grant words not read: {e}')
+        if not grant or CONTROL.search(grant):
+            no('the grant words are empty or hold a control character')
     moved = ('settled', 'confirm') if grant is not None else ('settled',)
     items = [i for i in data.get('items', []) if isinstance(i, dict) and i.get('group') in moved]
     heads = [l.rstrip() for l in lines]
@@ -164,5 +173,5 @@ if __name__ == '__main__':
     if a[1] == 'docs': docs(a[2])
     elif a[1] == 'join': join(*a[2:5])
     elif a[1] == 'settle' and len(a) == 4: settle(a[2], a[3])
-    elif a[1] == 'settle' and len(a) == 6 and a[4] == '--grant': settle(a[2], a[3], a[5])
+    elif a[1] == 'settle' and len(a) == 6 and a[4] == '--grant-file': settle(a[2], a[3], a[5])
     else: print('unknown command'); sys.exit(2)

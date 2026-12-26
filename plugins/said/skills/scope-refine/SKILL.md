@@ -125,11 +125,11 @@ Write them to `$WORK/answered.json` as `{"items": [{"group": "settled", "label":
 
 ## Step 4b: Settle section D
 
-A grant is in force when `grant=<words>` was passed, or the operator's directive for this run grants autonomy (proceed without confirmations, by a macro or in words) or names a grant; its words are those words, or the directive's grant as written. No grant -> skip this step (Step 5 offers it). Grant words holding a backtick or `)` -> STOP naming them, before 4b.1.
+A grant is in force when `grant=<words>` was passed, or the operator's directive for this run grants autonomy (proceed without confirmations, by a macro or in words) or names a grant; its words are those words, or every sentence of the directive that gives it, whole and as written, never a phrase out of it. No grant -> skip this step (Step 5 offers it). Write the words whole to `$WORK/grant.txt` with the Write tool; no character in them is escaped, or a reason to shorten them.
 
-1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant='<words>'` (Skill tool), adding `budget=<usd>` when this run was given one; follow it to its last line.
+1. Invoke the skill `/said:scope-settle <output-path> section='§D — Open questions' grant='<words>'` (Skill tool; the words as the file holds them, apostrophes and quotes too, since this is no shell line), adding `budget=<usd>` when this run was given one; follow it to its last line.
 2. A last line `scope-settle: stopped: <why>` or `scope-settle: refused: <why>`: print that line, then Step 5 without a settle run; `scope.md` stays as the join wrote it.
-3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file> --grant '<words>'`. Pass `--grant` whenever a grant is in force. The defaults `/said:scope-settle` recorded move to section C with the settled ones, after a `done` or a bulk; each `'` in `<words>` written `'\''`; the script refuses grant words holding a backtick or `)`, so pass plain words. Exit 1 -> STOP with its line; never repair either file.
+3. Run `python3 -I -B "${CLAUDE_SKILL_DIR}/../scope-settle/settle.py" name <output-path>`; the transient file is that name in the session scratchpad. Run `$REFINE settle <output-path> <that file> --grant-file $WORK/grant.txt`. Pass `--grant-file` whenever a grant is in force. The defaults `/said:scope-settle` recorded move to section C with the settled ones, after a `done` or a bulk. Exit 1 -> STOP with its line; never repair either file.
 
 ## Step 5: Present the output
 
