@@ -401,8 +401,8 @@ def has_section(text, heading, match):
 
 
 def section_body(lines, heading):
-    """The lines under the first `heading` (leading words) up to the next '## ' heading, or None."""
-    start = next((n for n, ln in enumerate(lines) if has_section(ln, heading, "leading-words")), None)
+    """The lines under `heading`, else under the first that begins with its words, up to the next '## ' heading, or None."""
+    start = next((n for m in ("exact", "leading-words") for n, ln in enumerate(lines) if has_section(ln, heading, m)), None)
     if start is None:
         return None
     end = next((n for n in range(start + 1, len(lines)) if lines[n].startswith("## ")), len(lines))
@@ -432,20 +432,22 @@ def check_process(lane_root, claude_md, text, block, sec):
     row = {"item": sec["heading"], "verdict": "ok", "severity": "OK", "remediation": ""}
     if cut_aside(axis_value(keys, "SAID.profile") or "") == sec["except_profile"] or coordination_lane(lane_root, keys):
         return []
-    raw = [ln for _, ln in unfenced(text.splitlines())]
-    blank = re.sub(r"<!--.*?(?:-->|\Z)", lambda m: "\n" * m.group(0).count("\n"), "\n".join(raw), flags=re.S)
+    # Of a code span and a comment the one that starts first holds the other: spans go here, comments below.
+    raw = re.sub(r"(<!--.*?(?:-->|\Z))|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`)", lambda m: m.group(1) or "",
+                 "\n".join(ln for _, ln in unfenced(text.splitlines())), flags=re.S)
+    blank = re.sub(r"<!--.*?(?:-->|\Z)", lambda m: "\n" * m.group(0).count("\n"), raw, flags=re.S)
     live = section_body(blank.split("\n"), sec["heading"])
-    imports = re.findall(r"(?:^|\s)@([^\s`]+\.md)\b", re.sub(r"`[^`\n]*`", "", live or ""))
+    imports = re.findall(r"(?:^|\s)@([^\s`]+\.md)\b", live or "")
     shown = lambda p: p.encode("unicode_escape").decode("ascii")[:120]
     gone = [p for p in imports if not os.path.isfile(os.path.join(base, os.path.expanduser(p)))]
     if imports and not gone:
         ids = [re.sub(r"^process-|\.md$", "", os.path.basename(p)) for p in imports]
         return [dict(row, note="process: %s" % ", ".join("%s (@%s)" % (shown(i), shown(p)) for i, p in zip(ids, imports)))]
-    # The line to offer: a process file the lane has, else said's; its path from where CLAUDE.md really lies.
+    # The line to offer: the lane's own process file, else said's; its path from where CLAUDE.md really lies.
     docs = cut_aside(axis_value(keys, "SAID.docs-root") or "") or "docs"
     folder = os.path.join(lane_root, docs)
     have = sorted(n for n in (os.listdir(folder) if os.path.isdir(folder) else []) if re.fullmatch(r"process-[\w.-]+\.md", n))
-    name = "process-said.md" if "process-said.md" in have or not have else have[0]
+    name = next((n for n in have if n != "process-said.md"), "process-said.md")
     linked = base != os.path.realpath(lane_root)
     line = os.path.relpath(os.path.join(os.path.realpath(folder), name), base) if linked else os.path.normpath(os.path.join(docs, name))
     offer = "%s; the line: @%s (%s)" % (sec["remediation"], line, "%s holds %s" % (docs, ", ".join(have)) if have else
@@ -456,7 +458,8 @@ def check_process(lane_root, claude_md, text, block, sec):
         return [dict(row, verdict="unresolvable", severity=sec["severity_if_missing"], remediation="%s; %s" % (why, offer))]
     if live is None:
         why = "no process is on: there is no such section"
-    elif "@" in "".join(re.findall(r"<!--.*?(?:-->|\Z)", section_body(raw, sec["heading"]) or "", flags=re.S)):
+    elif any(re.search(r"(?<!\w)@\S+\.md\b", c) for c in re.findall(
+            r"<!--.*?(?:-->|\Z)", section_body(raw.split("\n"), sec["heading"]) or "", flags=re.S)):
         why = "no process is on: the import stands in a comment"
     else:
         why = "no process is on: the section has no live import line"
