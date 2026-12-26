@@ -56,13 +56,20 @@ of that task log and leave the old line as it stands:
 - <question id> lifted-by: session <session id> -- "<the owner's words>" -- <YYYY-MM-DD>
 ```
 
-A closed task needs nothing.
+A closed task needs nothing, also where its question was never lifted: the step invents no answer. V2 counts it apart, and
+leaves the template files out.
 
 ## Step 3 -- Replace the two templates
 
 Replace `docs/features/template-tasks.md` and `docs/features/template.md` with the files of your starter, at its release
-that needs `said` 1.0.0. Keep your own id shape, your surfaces and any section your lane added. Leave every task and
-spec already written as it is.
+that needs `said` 1.0.0. Leave every task and spec already written as it is. The starter's files carry the starter's own
+values; put yours in, from the old file or the `## Lane` block:
+
+- the id shape, in the headings, in the examples and in the comment that explains it (`SAID.id-shape:`);
+- the ADR prefix (`SAID.adr-prefix:`), and each decision record named: one your lane has;
+- the command that runs one unit's tests, and the folder those tests lie in;
+- the names of your spec and requirements files, and the folder of your units;
+- your surfaces, and any section your lane added.
 
 A lane with no starter brings its own files to this form. A task:
 
@@ -103,7 +110,7 @@ A spec:
 ```
 
 The `Surface:` line stands only where the feature differs from the lane's `SAID.surface:`. Until this step is done
-`/said:architect` and `/said:add-task` write the new form anyway. Check with V3.
+`/said:architect` and `/said:add-task` write the new form anyway. Check with V3, which also names a starter value left in.
 
 ## Step 4 -- Remove `cli-gate`
 
@@ -134,17 +141,33 @@ Only a lane that lists `completeness` in `SAID.reviewers:`, or holds its Checker
 An empty list on any surface but `cli` and `none` is a BLOCKER. The grammar file, `toc.md` and the screen files stay:
 `/said:uxtoc` and the feature read use them. The feature read finds a screen that the spec or the task log cites by its
 path; a screen named by its id alone is not found. Where the owner wants commits, this step is a commit of its own.
+
+**What else speaks of a removed Checker**, this one or `cli-gate`. V4 lists the lines:
+
+- **A line that tells somebody to run it, list it or wait for its verdict** goes, or names what does the work now:
+  `/said:review-qa` with your `SAID.commands:` line for `cli-gate`, `/said:review-feature` for `completeness`. A section
+  that only explains the removed block goes with it.
+- **A line of history** (a closed task, a lesson, a dated note) stays.
+- **A unit of your own for it** (an agent, a script, with its spec and its tests): nothing in the plugin calls it. Keep it
+  only where something of yours runs it; else propose its removal, spec and tests with it.
+- **A decision record of your own about it** is not deleted and not rewritten. Add one dated line under its status: the
+  Checker left the plugin with 1.0.0, and what does its work now.
+
 Check with V4.
 
 ## Step 6 -- The QA and UX checklists
 
-In `docs/qa/feature-qa-checklist.md`:
+In `docs/qa/feature-qa-checklist.md`, go by what a row runs or asks, not by its id:
 
-- **A row that runs the plugin's `said_completeness.py`** is deleted: the script is gone. A row that runs a command of
-  your own stays.
+- **A row that runs `said_completeness.py` or `earned-rules.py check`** is deleted: that script and that command are gone
+  (`earned-rules.py count` stays). So is any other row that runs a script the plugin no longer has. A row that runs a
+  command of your own stays.
+- **A row that asks for the old sections of a task** (Problem, Approach, Reading list, Deviations, Gotchas) or for its
+  `Rules applied:` line is deleted, or names the parts of step 3.
 - **A row that looks for a `skill-doctor:` line with a `grep` ending in `reviewer=[^ ]+$`** can never pass again: the
   line now ends with `file=<sha1>`. Its command becomes the one below, due once a feature. `--reviewer` names the plugin
-  that brings the review; where that plugin is not installed a missing review is a remark.
+  that brings the review; where that plugin is not installed a missing review is a remark. A row that runs
+  `doctor_owed.py` for each task, with `<task-base>`, is changed the same way.
 
 ```
 python3 <said-plugin>/skills/board/doctor_owed.py --root . --record docs/working/<feature-id>/gate-<feature-id>.md --base <feature-base> --reviewer macro
@@ -155,6 +178,8 @@ python3 <said-plugin>/skills/board/doctor_owed.py --root . --record docs/working
 - **A row that asks for a UX verdict of each task** (`review-web-ux-<task-id>.md`) asks for the feature's own,
   `review-web-ux-<feature-id>.md`, once a feature.
 
+**The count in the header** (`<n> checks`, on each line that names it) drops by the number of rows deleted.
+
 On a `web` lane, in `docs/ux/feature-ux-checklist.md`: name the reference screen of each screen shape you want compared.
 The plugin no longer assumes the addresses under `/app/reference/`; where neither the spec nor this checklist names a
 reference, none is compared.
@@ -163,11 +188,13 @@ Check with V5.
 
 ## Step 7 -- Your own scripts and notes
 
-Run V6 and mend each line it lists that reads or calls something named here before the colon:
+Run V6 and mend each line it lists that reads or calls something named here before the colon. It leaves out
+`docs/todo.md`, whose lines are mostly history: read its open lines yourself.
 
 - a `Rules applied:` line, a `Priority`, a summary table, a note of a first failing run: no longer written; drop the read
 - `debrief.md`, `debrief-rows.py`: the debrief writes only the `## Debrief close` line and at most three lessons, both
   in the task log
+- `earned-rules.py check`: gone; `earned-rules.py count` stays
 - `gate_record.py carry`: a release commit leaves the gate record current by itself
 - `gate_record.py close`, `debrief-open`, `debrief-seal`, `debrief-window`, `said_completeness.py`: gone since 0.35.0
 - `said_backlog.py add`, `record`, `supersede`, `done`, `promote`, `set-priority`, `move`, `migrate`: one form,
@@ -241,16 +268,34 @@ echo "version: $V"
 python3 -c 'import sys; v=tuple(int(x) for x in sys.argv[1].split(".")[:3]); print("floor: ok" if v>=(1,0,0) else "floor: below 1.0.0")' "$V"
 ```
 
-**V2 -- open holds.** Expect a last count of `0 HOLD` and `exit 0`.
+**V2 -- open holds.** Expect `open holds: 0`. `closed tasks never lifted` may show any number: nothing is owed for them.
 
 ```bash
-T="${T:-.}"; D="${D:-$T/docs}"
+T="${T:-.}"; D="${D:-$T/docs}"; N=0; C=0
 SAID_PLUGIN="${SAID_PLUGIN:?set to the said plugin directory}"
-python3 -B "$SAID_PLUGIN/skills/review-qa/hold-gate.py" check --tasks "$D/features" --root "$T"
-echo "exit $?"
+O="$(python3 -B "$SAID_PLUGIN/skills/review-qa/hold-gate.py" check --tasks "$D/features" --root "$T")"
+[ $? = 2 ] && { printf '%s\n' "$O"; echo "not checked"; }
+while IFS= read -r L; do
+  [ -n "$L" ] || continue
+  L="${L#*\[HOLD\] }"; F="${L%%.md:*}.md"; I="${L#*.md:}"; I="${I%%[: ]*}"
+  case "${F##*/}" in template*) continue ;; esac
+  case "$F" in /*) ;; *) F="$T/$F" ;; esac
+  S="$(awk -v id="$I" '/^## /{on = index($0, "## " id ":") == 1 || index($0, "## " id " ") == 1}
+       on && index($0, "**Status:**") == 1 {print $2; exit}' "$F" 2>/dev/null)"
+  case "$S" in
+    Done*|Canceled*) C=$((C+1)) ;;
+    *) printf 'open hold: %.220s\n' "$L"; N=$((N+1)) ;;
+  esac
+done <<EOF
+$(printf '%s\n' "$O" | grep '^  \[HOLD\] ')
+EOF
+echo "open holds: $N"
+echo "closed tasks never lifted: $C"
 ```
 
-**V3 -- the templates.** Expect `tasks template: ok` and `spec template: ok`.
+**V3 -- the templates.** Expect `tasks template: ok`, `spec template: ok` and `starter values left: 0`, or only values you
+have read and found right. It compares the ADR prefix and the id shape with the `## Lane` block and looks for each
+`make` target and path the templates name; the names of your spec files you read yourself.
 
 ```bash
 T="${T:-.}"; D="${D:-$T/docs}"
@@ -260,9 +305,30 @@ if grep -q '^### Why' "$F" && ! grep -qE '^### (Problem|Approach|Reading list)|^
 F="$D/features/template.md"
 if grep -q '^## Purpose' "$F" && ! grep -qE '^## (What & Why|Acceptance Criteria|Definition of Done|Feature Tasks|Context to load)' "$F"; then
   echo "spec template: ok"; else echo "spec template: older form"; fi
+python3 - "$T" "$D" <<'EOF'
+import os, re, sys
+T, D = sys.argv[1:]
+read = lambda p: open(p, encoding="utf-8", errors="replace").read() if os.path.isfile(p) else ""
+key = lambda k: (re.search(r"^\s*[-*]?\s*SAID\.%s:\s*(\S+)" % k, read(T + "/CLAUDE.md"), re.M) or [0, ""])[1].strip("`")
+prefix, shape, make = key("adr-prefix").rstrip("*").rstrip("-"), key("id-shape"), read(T + "/Makefile")
+left = set()
+for name in ("template-tasks.md", "template.md"):
+    text = read(D + "/features/" + name)
+    if prefix:
+        left |= {(name, a) for a in re.findall(r"ADR-[A-Z][A-Z0-9]*", text) if a != prefix and not prefix.startswith(a + "-")}
+    if shape:
+        left |= {(name, i) for i in re.findall(r"<FEAT>-?<NN>-[A-Z][A-Z0-9]*(?=-)", text) if "-%s-" % i.rsplit("-", 1)[1] not in shape}
+    left |= {(name, "make " + m) for m in re.findall(r"`make ([a-z][\w-]*)", text) if not re.search(r"^%s\s*:" % re.escape(m), make, re.M)}
+    left |= {(name, p) for p in re.findall(r"`((?:docs|scripts|plugins|src)/[\w./-]+)`", text)
+             if not os.path.exists(os.path.join(T, p)) and not os.path.exists(os.path.join(D, p[5:] if p.startswith("docs/") else p))}
+for name, value in sorted(left):
+    print("starter value left in %s: %s" % (name, value))
+print("starter values left: %d" % len(left))
+EOF
 ```
 
-**V4 -- the two Checkers.** Expect `removed Checkers: 0` and `completeness blocks: 0`.
+**V4 -- the two Checkers.** Expect `removed Checkers: 0` and `completeness blocks: 0`, and of the lines and files that
+name one only those you have read and found right. A decision record or a spec is listed by its name alone.
 
 ```bash
 T="${T:-.}"; D="${D:-$T/docs}"
@@ -270,25 +336,53 @@ N=$(grep -E '^[[:space:]]*[-*]?[[:space:]]*SAID\.reviewers:' "$T/CLAUDE.md" | gr
 echo "removed Checkers: $N"
 N=$(grep -cE '^[[:space:]]*said-checker:[[:space:]]*completeness' "$D/ux/feature-ux-rules.md" 2>/dev/null || true)
 echo "completeness blocks: ${N:-0}"
+X='cli-gate|`completeness`|[Cc]ompleteness Checker'
+L="$({ grep -nHE "$X" "$T/CLAUDE.md" "$D/conventions.md"; grep -rnHE "$X" "$D/ux" "$D/qa" --include='*.md'
+       grep -rlE "$X" "$D/adr" "$D/specs" --include='*.md'; } 2>/dev/null | cut -c1-200)"
+[ -n "$L" ] && printf '%s\n' "$L"
+echo "lines and files that name one: $(printf '%s' "$L" | grep -c '' || true)"
 ```
 
-**V5 -- the QA checklist.** Expect `dead rows: 0`.
+**V5 -- the QA checklist.** Expect `dead rows: 0` and `header count: ok`.
 
 ```bash
-T="${T:-.}"; D="${D:-$T/docs}"
-N=$(grep -cF -e 'said_completeness.py' -e 'open-P1=0 reviewer=[^ ]+$' -e 'review-web-ux-<task' "$D/qa/feature-qa-checklist.md" 2>/dev/null || true)
-echo "dead rows: ${N:-0}"
+T="${T:-.}"; D="${D:-$T/docs}"; Q="$D/qa/feature-qa-checklist.md"; N=0
+SAID_PLUGIN="${SAID_PLUGIN:?set to the said plugin directory}"
+while IFS= read -r R; do
+  [ -n "$R" ] || continue
+  W=""
+  for S in $(printf '%s\n' "$R" | grep -oE 'skills/[a-z-]+/[A-Za-z_-]+\.(py|sh)' | sort -u); do
+    [ -f "$SAID_PLUGIN/$S" ] || W="$W; runs $S, which the plugin no longer has"; done
+  case "$R" in *said_completeness.py*) W="$W; runs said_completeness.py" ;; esac
+  case "$R" in *'earned-rules.py check'*) W="$W; runs earned-rules.py check" ;; esac
+  case "$R" in *'Problem / Approach'*|*'### Problem'*|*'### Approach'*|*'Reading list'*) W="$W; asks for the old task sections" ;; esac
+  case "$R" in *'Rules applied:'*) W="$W; asks for the Rules applied line" ;; esac
+  case "$R" in *'open-P1=0 reviewer=[^ ]+$'*) W="$W; a grep that can never pass" ;; esac
+  case "$R" in *'review-web-ux-<task'*) W="$W; a UX verdict of each task" ;; esac
+  case "$R" in *doctor_owed.py*'--base <task-base>'*) W="$W; a skill-text review of each task" ;; esac
+  [ -n "$W" ] && { echo "dead row: $(printf '%s\n' "$R" | cut -d'|' -f2 | tr -d ' *')$W"; N=$((N+1)); }
+done <<EOF
+$(grep -E '^\| *\**R-' "$Q" 2>/dev/null)
+EOF
+echo "dead rows: $N"
+H=$(grep -oE '[0-9]+ checks' "$Q" 2>/dev/null | sort -u | tr '\n' ' '); C=$(grep -cE '^\| *\**R-' "$Q" 2>/dev/null || true)
+[ -z "$H" ] || [ "$H" = "$C checks " ] && echo "header count: ok" || echo "header count: the header says $H, the table has $C rows"
 ```
 
 **V6 -- your scripts and notes.** Expect `lines to read: 0`, or only lines you have read and found right: a line of
-history is not an error.
+history is not an error. A file reached through a link counts once.
 
 ```bash
 T="${T:-.}"; D="${D:-$T/docs}"
-P='Rules applied|[Ss]ummary [Tt]able|debrief\.md|debrief-rows|gate_record\.py (carry|close|debrief-)|said_completeness|cli-gate-reviewer|said_backlog\.py|review-ux|review-(web-ux|<checker(-id)?>)-<'
+P='Rules applied|[Ss]ummary [Tt]able|debrief\.md|debrief-rows|gate_record\.py (carry|close|debrief-)|said_completeness|earned-rules\.py check|cli-gate-reviewer|said_backlog\.py|review-ux|review-(web-ux|<checker(-id)?>)-<'
 L="$({ ls "$T"/CLAUDE.md "$T"/Makefile "$T"/package.json "$D"/*.md "$D"/features/template*.md
        find "$T/scripts" "$T/.claude" "$T/.github" "$D/qa" "$D/ux" -type f -not -path '*/worktrees/*'
-     } 2>/dev/null | while IFS= read -r f; do grep -nHIE "$P" "$f"; done)"
+     } 2>/dev/null | python3 -c 'import os, sys
+seen = set()
+for f in sys.stdin.read().splitlines():
+    r = os.path.realpath(f)
+    if r not in seen and os.path.basename(f) != "todo.md": print(f)
+    seen.add(r)' | while IFS= read -r f; do grep -nHIE "$P" "$f"; done)"
 [ -n "$L" ] && printf '%s\n' "$L"
 echo "lines to read: $(printf '%s' "$L" | grep -c '' || true)"
 ```
