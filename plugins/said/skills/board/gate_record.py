@@ -921,8 +921,18 @@ ALL = re.compile(r"^[ \t*-]*(?:(?:%s)\b[^\w\n]*){0,2}(?:%s\s+)?(both|all|everyth
                  r"(?:\s+(?:of\s+them|\d|two|three|два|две|три|(?:the\s+)?questions|"
                  r"вопрос\w*|пункт\w*))*(?:\s+(?:as\s+(?:you\s+)?(?:recommend\w*|advised?)|recommended|(?:как|по)\s+\w*рекоменд\w*))?"
                  r"(?:\s+(?:%s|[a-hа-е]))?%s*\s*(?=[,.;:!()\n-]|$|\b(?:but|except|besides|кроме|но)\b)" % (YES, TO, YES, CLOSE), re.I | re.M)
+NO = re.compile(r"\b(?:no|нет)\b", re.I)  # in a match of ALL: a no to all, which lifts nothing and picks no option
 BETWEEN = re.compile(r"[\s,/&+(#]*(?:(?:and|и)\s+)?[(#]?", re.I)
 EXCEPT = re.compile(r"but\b|\W*(?:but\s+not|но\s+не)\b|.*?\b(?:except|besides|кроме)\b", re.I)
+# a question named in the words round a yes to all (`_Shown.left_out`): an ordinal, a time and no question, the words that may
+# lead up to it, a no or a yes to it, words that put it off
+NTH = re.compile(r"(?<![\w-])(?<!\ba\s)(?:the\s+(first)|(first)(?=\s+(?:one|question|later|can|no|not)\b)|(перв)(?!ым\b)\w*|(second|third)\b|(втор)(?!ник)\w*|(трет)\w*)", re.I)
+UNIT = re.compile(r"\s*(?:(?:second|minute|hour|day|week|month|year|time)s?|минут\w*|часа?|часов|дн\w+|день|недел\w*|раза?)\b|[hmkswxчм]\b", re.I)
+TOWARD = re.compile(r"[\W_]*(?:(?:and|but|и|а|но|on|for|to|на|по|the|question|вопрос\w*|пункт\w*)\b[\W_]*)*", re.I)
+YES_TO = re.compile(r"\b(?:(?:%s)\s+%s|including|включая)\s+(?:the\s+|вопрос\w*\s+)?[(#]?$" % (YES, TO), re.I)
+PUT_OFF = re.compile(r"\?|\b(?:not|never|\w+n['\u2019]t|wait|hold|later|skip|defer|postpone|maybe|perhaps|if|unless|until|or|open|unsure|think|discuss|decide|except|"
+                     r"apart|other|minus|without|не|ни|если|или|может|пока|потом|позже|стой|погоди|подожди|держи|без|кроме|помимо|наверное?|"
+                     r"(?:отлож|подума|дума|реш|обсуд|исключ)\w*)\b", re.I)
 # `a, b`, or one `yes` a line: one answer a question, in the order shown
 IN_ORDER = re.compile(r"\W*[a-hа-е](?:[\s,;/]+[a-hа-е])+\W*|\s*(?:%s|[a-hа-е])[.,;]?(?:\s*\n\s*(?:%s|[a-hа-е])[.,;]?)+(?:%s+[.,;]?)?\s*" % (YES, YES, CLOSE), re.I)
 
@@ -1052,6 +1062,40 @@ class _Shown:
             at += len(line) + 1
         return out
 
+    def mentions(self, line):
+        """[(questions, start, end)] of every id, item number, range of them and ordinal in a line, answered or not."""
+        out = [({i}, a, b) for i, a, b in self.ids(line, True)]
+        for m in re.finditer(r"(?<![\w.-])(\d{1,2})(?:\s*[-\u2013]\s*(\d{1,2}))?(?!\w|\.\d)", line):
+            if not UNIT.match(line, m.end()):
+                out.append(({self.items.get(n) for n in range(int(m[1]), int(m[2] or m[1]) + 1)}, m.start(), m.end()))
+        out += [({self.items.get(ORDINAL[next(filter(None, m.groups())).lower()])}, m.start(), m.end()) for m in NTH.finditer(line)]
+        return sorted(((q - {None}, a, b) for q, a, b in out if q - {None}), key=lambda c: c[1:])
+
+    def left_out(self, line):
+        """The questions a line beside a yes to all names and does not answer: `2 later`, `not 2`, `hold 2`; `2 blue`, `no to 2`
+        and `2: <words>` answer it."""
+        groups, out = [], set()
+        for q, a, b in self.mentions(line):  # `2 and 3 later` is one group
+            if groups and BETWEEN.fullmatch(line[groups[-1][2]:a]):
+                groups[-1] = (groups[-1][0] | q, groups[-1][1], b)
+            else:
+                groups.append((q, a, b))
+        if len(groups) == 1 and groups[0][0] >= self.open and not re.search(r"\w", line[:groups[0][1]] + line[groups[0][2]:]):
+            return out  # `yes to all: 1, 2, 3`
+        for q, a, b in groups:
+            before, after = re.split(r"[,;.!?()\n]", line[:a])[-1], line[b:]
+            mark = re.match(r"\s*[.):=\u2013\u2014-]+\s*(?=[^\W\d])", after)
+            after = re.split(r"[,;!()\n]|\.(?=\s|$)", after[mark.end():] if mark else after, maxsplit=1)[0]
+            words = re.findall(r"\w+", after)
+            shown = {w for block in self.blocks if block[1] in q for w in re.findall(r"\w+", _plain(block[3]))} | {"the"}
+            clear = lambda t: all(w.lower() in shown or re.fullmatch(YES, w, re.I) or FILLER.fullmatch(w) for w in t)
+            answered = YES_TO.search(before) or words and (
+                mark and TOWARD.fullmatch(before) or re.fullmatch(YES, words[0], re.I) or re.fullmatch("[B-H]", words[0])
+                or (re.fullmatch("[a-hа-е]", words[0], re.I) or words[0].lower() in shown) and clear(words[1:]))
+            if not answered or PUT_OFF.search(before) or PUT_OFF.search(after):
+                out |= q
+        return out
+
     def claims(self, own):
         """[(questions, start, end)] an answer's own words name, in order: by id, number, a quote in quote marks, or `both` and
         `all` for every open question shown, those it excepts left out."""
@@ -1067,13 +1111,29 @@ class _Shown:
                     r"(?:на|по|со?|беру|берём)\s+вс|рекоменд", m[0], re.I) and not re.fullmatch(
                     r"\W*вс[её]\s+(?:ок|да|yes|ok)\W*", own, re.I):
                 continue
-            named, cut = set(self.open), EXCEPT.match(rest)  # `all but 2`, never `all, but keep it short`
+            named, cut, end = set() if NO.search(m[0]) else set(self.open), EXCEPT.match(rest), m.end() + len(rest)  # `all but 2`, never `all, but keep it short`
+            here = lambda c: m.end() <= c[1] <= end
             if cut:
                 left = {i for i, _a, _b in self.ids(rest, True)} | {self.items.get(int(n)) for n in re.findall(r"(?<![\w-])\d{1,2}(?!\w)", rest)}
-                out = [c for c in out if not m.end() <= c[1] <= m.end() + len(rest)]
+                left = left.union(*(q for q, _a, _b in self.mentions(rest))) if left - {None} else set()
+                out = [c for c in out if not here(c)]
                 named = named - left if left - {None} else set()  # what is excepted is not clear: none
-            elif re.match(r"\W*(?:but|но)\b", rest, re.I) and not any(m.end() <= a <= m.end() + len(rest) for _q, a, _b in out):
-                named = set()
+            else:
+                left, but = self.left_out(rest), re.match(r"\W*(?:but|но)\s+", rest, re.I)
+                bare = but and re.match(r"(?:[(#]?\d{1,2}(?!\w)|[\w-]*-\d+(?![\w-])|[\s,&+/]|and\b|и\b)+(?=\W*$|[.,;!)])", rest[but.end():], re.I)
+                if bare:  # `all, but 2`
+                    left = left.union(*(q for q, x, _b in self.mentions(rest) if x < but.end() + bare.end()))
+                if re.match(r"\W*(?:but|но)\b", rest, re.I) and (not any(map(here, out)) or left and not bare):
+                    named = set()
+                out = [(q - left, x, y) if here((q, x, y)) else (q, x, y) for q, x, y in out]
+                named = named - left
+            at = 0
+            for line in own.split("\n"):  # `2 later` on a line of its own
+                first = self.mentions(line)[:1] if not at <= m.start() <= at + len(line) and not at <= m.end() <= at + len(line) and not ALL.match(line) else ()
+                if first and (TOWARD.fullmatch(line[:first[0][1]]) or PUT_OFF.match(line.lstrip(" \t*-"))):
+                    left = self.left_out(line)
+                    named, out = named - left, [(q - left, x, y) if at <= x <= at + len(line) else (q, x, y) for q, x, y in out]
+                at += len(line) + 1
             out.append((named.difference(*(q for q, _a, _b in out)), m.start(), m.end()))
         each = list(re.finditer(r"\w+", own)) if not out and len(own) < 300 and IN_ORDER.fullmatch(own) else ()
         order = [q for _n, q in sorted(self.items.items())] or [b[1] for b in self.blocks if b[1] and re.match(r"\W*" + re.escape(b[1]), b[3], re.I)]
@@ -1251,6 +1311,8 @@ class _Shown:
                 m = (SURE.match(text, at) or FILLER.match(text, at) or re.compile(r"(?:%s)(?![\w-])" % ref, re.I).match(text, at)
                      or re.compile(r'"[^"\n]+"|\u201c[^\u201d\n]+\u201d|\u00ab[^\u00bb\n]+\u00bb').match(text, at - 1 if at else 0))
                 if every and not m:
+                    if NO.search(every[0]):
+                        return none
                     sure, at = True, at + every.end(1)
                     at += len(re.match(CLOSE + "*", text[at:])[0])
                     if EXCEPT.match(text, at) or EXCEPT.match(text[at:].lstrip()):
