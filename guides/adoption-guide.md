@@ -163,9 +163,9 @@ Confirm it writes `docs/working/<feature>/scope.md` in your layout. If it asks f
 
 Your development process (how work is planned, built, checked and closed) is one file, `docs/process-<id>.md`, imported by one live line, `@docs/process-<id>.md`, in the `## Process` section of your `CLAUDE.md`. Details: the section "The process is a file the instructions import" of the starter's repository-structure ADR.
 
-- **Turn it on.** A starter ships `docs/process-said.md` but leaves the import as a TODO comment: a new project writes the live line itself. A lane built from no starter copies the file from a starter that ships it, adapts it and adds the section; `/said:setup` lists a missing section as an ADVISORY.
+- **Turn it on.** A code starter ships `docs/process-said.md` but leaves the import as a TODO comment: a new project replaces it with the live line at its first `/said:setup --fix`. A project always runs a process, this one or its own: `/said:setup` says which one is on and calls it a BLOCKER where none is; `--fix` offers one and writes the line on your yes. A doc lane (`SAID.profile: doc`) is asked for none. A project built from no starter, or from one that ships no process file, takes the file from a starter that ships it and adapts it, or writes its own; with no file at all `--fix` writes no line and the BLOCKER stays. Where `CLAUDE.md` is a link, the path of the line starts at the folder of the link's target, and Claude Code asks once before it loads a file from outside the project.
 - **Switch or replace it.** Write `docs/process-<other>.md` and point the line at it.
-- **Turn it off.** Put the line in an HTML comment, `<!-- @docs/process-<id>.md -->`.
+- **Not off.** An import in an HTML comment, `<!-- @docs/process-<id>.md -->`, is not loaded, and `/said:setup` reports a BLOCKER.
 - **Commits.** `/said:impl` commits as the `R-COMMIT-01` line of your `## Earned rules` says. In a starter that line points to a rule inside the process file, so until the process is imported (or the line states a rule of its own), impl may make no commit and hand it to you.
 
 ## What ships generic vs what you own

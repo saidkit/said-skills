@@ -98,7 +98,8 @@ printf '%s\n' "$OUT" | tr ',' '\n' | sed 's/^ *//' | grep -E '^said:(supervisor|
 
 **V4 -- the threshold key's value.** Builds a lane block in a temp dir with `SAID.context-checkpoint: off`, then
 `300000`. Expect for `off` one `[BLOCKER] SAID.context-checkpoint` line and a ledger with `1 BLOCKER`; for `300000`
-no key line and a ledger with `0 BLOCKER`.
+no key line and a ledger with `0 BLOCKER`. From said 1.0.1 on the ledgers read `2 BLOCKER` and `1 BLOCKER`, since the
+built lane runs no process.
 
 ```bash
 SAID_PLUGIN="${SAID_PLUGIN:?set to the installed said plugin directory}"

@@ -415,8 +415,9 @@ S="$(grep -E '^[[:space:]]*[-*]?[[:space:]]*SAID\.version:' "$T/CLAUDE.md" 2>/de
 echo "stamp: ${S:-absent}"
 ```
 
-Then run `/said:setup`. Its ledger shows no BLOCKER, and its versions section lists no kit playbook owed. Last, run the
-lane's own `SAID.commands:` line: it passes as it did before the walk.
+Then run `/said:setup`. Its ledger shows no BLOCKER, and its versions section lists no kit playbook owed. From said
+1.0.1 on, a project that runs no process shows one BLOCKER, for `## Process`. Last, run the lane's own
+`SAID.commands:` line: it passes as it did before the walk.
 
 ## What you do NOT do
 

@@ -88,7 +88,8 @@ grep -nE '^[-* ]*SAID\.(code-mount|mounts|lanes):' "$LANE/CLAUDE.md"
 ```
 
 **V3 -- the checker's verdict on the two keys.** After the steps, expect no line for `SAID.mounts`,
-`SAID.code-mount` or `SAID.lanes` and a ledger with `0 BLOCKER, 0 STALE` (ADVISORY rows do not count).
+`SAID.code-mount` or `SAID.lanes` and a ledger with `0 BLOCKER, 0 STALE` (ADVISORY rows do not count). From said
+1.0.1 on, a project that runs no process shows `1 BLOCKER, 0 STALE`.
 
 ```bash
 SAID_PLUGIN="${SAID_PLUGIN:?set to the installed said plugin directory}"
@@ -109,7 +110,7 @@ python3 "$SAID_PLUGIN/skills/board/said_status.py" --registry --root "$LANE"
 **V5 -- the repair converges (no lane needed).** Builds a block in the old spelling in a temp dir, prints the two
 findings, writes the line the checker printed, and prints the ledger. Expect one `[BLOCKER] SAID.mounts` line, one
 `[STALE] SAID.code-mount` line ending in `write: SAID.mounts: [web/, server/]`, then a ledger with
-`0 BLOCKER, 0 STALE`.
+`0 BLOCKER, 0 STALE`; from said 1.0.1 on `1 BLOCKER, 0 STALE`, since the built lane runs no process.
 
 ```bash
 SAID_PLUGIN="${SAID_PLUGIN:?set to the installed said plugin directory}"

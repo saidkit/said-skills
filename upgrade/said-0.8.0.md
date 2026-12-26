@@ -110,7 +110,8 @@ screen outline (a `web` lane). Such a lane names it beside its surface checker (
 claude plugin list 2>/dev/null | awk '/ said@/{p=$2} /Version:/{if(p){print p, $2; p=""}}'
 ```
 
-**V2 -- the lane block.** Expect no `[BLOCKER]` line and a ledger with `0 BLOCKER`.
+**V2 -- the lane block.** Expect no `[BLOCKER]` line and a ledger with `0 BLOCKER`. From said 1.0.1 on,
+a project that runs no process shows one `[BLOCKER] ## Process` line and `1 BLOCKER`.
 
 ```bash
 SAID_PLUGIN="${SAID_PLUGIN:?set to the installed said plugin directory}"

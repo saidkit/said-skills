@@ -86,7 +86,7 @@ The script gives the facts; add the reading a script cannot:
 - **BLOCKER** , the lane is not usable as-is: a missing `SAID.surface:` / `SAID.profile:` or a
   missing `## Earned rules` heading HALTs a consumer; a `SAID.reviewers:` entry that resolves to
   no Checker (or an empty `reviewers: []` on a surface-bearing lane) is a gate that reports PASS
-  while running nothing. Name what each BLOCKER breaks.
+  while running nothing; a project with no process on has no agreed way to plan, build, check and close its work. Name what each BLOCKER breaks.
 - **STALE** , a withdrawn or drifted declaration a current lane should not carry (a retired axis, a
   duplicated key, prose between keys, an old phase word in the block). Name the current form (a `write:` line gives it:
   `SAID.mounts: [a/]`).
@@ -120,9 +120,29 @@ It writes nothing and exits 0. A playbook header has five keys: `rollout`, `plug
 Never edit `settings.json` with any other tool or by hand; the script is the only writer.
 The read-only ledger's `statusline` row comes from `setup_statusline.py --check` (never BLOCKER).
 
+## The process step
+
+A `## Process` BLOCKER means the project runs no process. `--fix` offers to switch one on. A doc lane
+(`SAID.profile: doc`) and a coordination lane get no such row, and no offer:
+1. Gather what can be offered: each `process-*.md` in the lane's docs root; `process-said.md` from the
+   `docs/` of a starter (the folder on the `starter` line of Step 3, else the starter's own repository, named to the
+   operator when it is not on this machine); a process file of the project's own that the operator names. Not every
+   starter ships one: where the lane's starter has none, or the lane has no starter, look in another starter that is
+   on this machine or that the operator names. With no file from any of these there is nothing to switch on: say so
+   and what is needed, a process file from a starter that ships one or one the project writes. Write no import line;
+   the BLOCKER stays.
+2. Ask the operator ONE question, after the other repairs: the process file and where it comes from, and the exact
+   lines for `CLAUDE.md`, the import line as the row prints it (for another file, the same folder). They replace the
+   TODO comment or the broken line; without a section they are a new `## Process` right after `## Earned rules`.
+   Recommend the project's own file where it has one, else said. On a no, write nothing: the BLOCKER stays. The
+   question ends your turn; never answer it for the operator.
+3. Only on the operator's yes, copy the file when it is absent, never over one that is there, and write the lines.
+   Then re-run Step 1: its `process:` line is the proof. In a copied file, name each path and rule this lane does
+   not have and propose the changed line.
+
 ## The `--fix` dispositions
 
-`--fix` walks the findings and, per finding, does exactly ONE of four things:
+`--fix` walks the findings and, per finding, does exactly ONE of five things:
 
 - **Native config write** , a configuration-value repair the lane clearly needs: refresh a stale
   axis to its current key and value shape (`SAID.mounts: [a/]`; copy the line the checker
@@ -136,6 +156,8 @@ The read-only ledger's `statusline` row comes from `setup_statusline.py --check`
   never a half-written scaffold.
 - **Statusline step** , a `statusline` row that is not `ok`: run the statusline step above, with
   its consent gate; never write `settings.json` without the operator's confirmation.
+- **Process step** , a `## Process` BLOCKER: run the process step above; write neither the
+  import nor the process file without the operator's answer.
 - **Propose only** , a genuine choice the schema cannot settle (which `surface` medium? which
   `reviewers` for a surface-bearing lane? a `SAID.lanes:` registry in another shape: state its
   one-line form, never write it). State the proposal with its options and stop; write

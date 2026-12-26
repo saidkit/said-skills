@@ -49,7 +49,7 @@
   "required_sections": [
     {"heading": "## Lane", "match": "exact", "severity_if_missing": "BLOCKER", "remediation": "add the ## Lane block carrying the SAID.<axis> keys; a repo with no lane block is invisible to the whole cycle"},
     {"heading": "## Earned rules", "match": "leading-words", "severity_if_missing": "BLOCKER", "remediation": "add a ## Earned rules heading (one rule per '- ' line, each with an R-* id and a link to its record); an absent heading HALTs the impl skill before it builds"},
-    {"heading": "## Process", "also": ["## Workflow", "## SAID workflow"], "match": "leading-words", "severity_if_missing": "ADVISORY", "remediation": "add ## Process with one import line, @docs/process-<id>.md, naming the process this lane runs; a lane built from no starter copies docs/process-said.md from a starter that ships it and adapts it; a lane that states its process in another file names that file in the section instead"},
+    {"heading": "## Process", "match": "leading-words", "content": "process-import", "except_profile": "doc", "severity_if_missing": "BLOCKER", "remediation": "a project always runs a process, said or one of its own; /said:setup --fix offers to switch one on"},
     {"heading": "## Significant ADRs", "match": "leading-words", "severity_if_missing": "ADVISORY", "remediation": "add the ## Significant ADRs (skill-referenced) shortname table binding each cited shortname to this lane's record file"},
     {"heading": "## Claude Code Reminders", "match": "leading-words", "severity_if_missing": "ADVISORY", "remediation": "add ## Claude Code Reminders including the drive line 're-read ## Earned rules and name the ids you apply before each implementation step'"}
   ],
