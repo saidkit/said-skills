@@ -123,7 +123,8 @@ The read-only ledger's `statusline` row comes from `setup_statusline.py --check`
 ## The process step
 
 A `## Process` BLOCKER means the project runs no process. `--fix` offers to switch one on. A doc lane
-(`SAID.profile: doc`) and a coordination lane get no such row, and no offer:
+(`SAID.profile: doc`) and a coordination lane (`none` for mounts, surface and commands, and other lanes in
+`SAID.lanes:`) get no such row, and no offer:
 1. Gather what can be offered: each `process-*.md` in the lane's docs root; `process-said.md` from the
    `docs/` of a starter (the folder on the `starter` line of Step 3, else the starter's own repository, named to the
    operator when it is not on this machine); a process file of the project's own that the operator names. Not every
@@ -134,11 +135,14 @@ A `## Process` BLOCKER means the project runs no process. `--fix` offers to swit
 2. Ask the operator ONE question, after the other repairs: the process file and where it comes from, and the exact
    lines for `CLAUDE.md`, the import line as the row prints it (for another file, the same folder). They replace the
    TODO comment or the broken line; without a section they are a new `## Process` right after `## Earned rules`.
-   Recommend the project's own file where it has one, else said. On a no, write nothing: the BLOCKER stays. The
-   question ends your turn; never answer it for the operator.
+   Recommend the project's own file where it has one, else said. Offer the file as it is, with no change of it in
+   this question. On a no, write nothing: the BLOCKER stays. The question ends your turn; never answer it for the
+   operator.
 3. Only on the operator's yes, copy the file when it is absent, never over one that is there, and write the lines.
-   Then re-run Step 1: its `process:` line is the proof. In a copied file, name each path and rule this lane does
-   not have and propose the changed line.
+   Then re-run Step 1: its `process:` line is the proof; where `CLAUDE.md` links to a
+   folder outside the project, add that Claude Code loads the file only after the operator approves it once, in a
+   session. After the copy, name each path and rule in it that this lane does not have and propose the changed
+   line, as a second question.
 
 ## The `--fix` dispositions
 
@@ -157,7 +161,7 @@ A `## Process` BLOCKER means the project runs no process. `--fix` offers to swit
 - **Statusline step** , a `statusline` row that is not `ok`: run the statusline step above, with
   its consent gate; never write `settings.json` without the operator's confirmation.
 - **Process step** , a `## Process` BLOCKER: run the process step above; write neither the
-  import nor the process file without the operator's answer.
+  import nor the process file without the operator's yes.
 - **Propose only** , a genuine choice the schema cannot settle (which `surface` medium? which
   `reviewers` for a surface-bearing lane? a `SAID.lanes:` registry in another shape: state its
   one-line form, never write it). State the proposal with its options and stop; write

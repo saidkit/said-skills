@@ -85,7 +85,7 @@ Legend (do NOT paste into the block -- these are notes, not part of any value):
 - `SAID.starter` -- the starter this lane was cloned from and its release, `<starter>@<semver>` (optional; a lane built on no starter omits it). `/said:setup` reads both stamps to list the upgrade playbooks the lane owes.
 - Optional axes for special cases: `SAID.lanes:` (a registry on a multi-lane root, when one feature spans two or more lanes: one key line of `TOKEN=root` pairs, `SAID.lanes: [WEB=web/, API=api/]`, each root that lane's directory) and `SAID.checkers-dir:` (only when this lane ships its own agent-form Checker -- **declaring it REPLACES the plugin's shipped agents dir, not adds to it**, so a mixed set that also names a shipped Checker like `web-ux` must re-declare it there or drop the name).
 
-Then add three supporting sections to the same `CLAUDE.md`:
+Then add four supporting sections to the same `CLAUDE.md`:
 
 **1. `## Earned rules` -- REQUIRED.** A lane whose `CLAUDE.md` has no `## Earned rules` heading HALTs `/said:impl` at the task close -- on ANY surface, including `none`. Start with the heading; add rules as they earn their place (an empty-but-present heading is a valid start).
 
@@ -108,6 +108,8 @@ Then add three supporting sections to the same `CLAUDE.md`:
 ```
 
 **3. `## Claude Code Reminders` -- recommended.** Carry the drive line: "before each implementation step, re-read `## Earned rules` and name the ids you apply."
+
+**4. `## Process` -- REQUIRED, except in a doc lane and a coordination lane.** One live line, `@docs/process-<id>.md`, imports the file of your process: see "Switch on or replace the process" below.
 
 That block + these sections are the contract. The skills resolve every `<ADR-ID>` / `<RULE-LABEL>` / path / command through them.
 
@@ -159,11 +161,11 @@ It ledgers your `## Lane` block + required sections against the current axis set
 
 Confirm it writes `docs/working/<feature>/scope.md` in your layout. If it asks for paths you haven't bound, fill them into your `## Lane` block (Step 3) and retry. Then `/said:board --cli` should show the feature in the Scope phase.
 
-## Switch, replace or turn off the process
+## Switch on or replace the process
 
 Your development process (how work is planned, built, checked and closed) is one file, `docs/process-<id>.md`, imported by one live line, `@docs/process-<id>.md`, in the `## Process` section of your `CLAUDE.md`. Details: the section "The process is a file the instructions import" of the starter's repository-structure ADR.
 
-- **Turn it on.** A code starter ships `docs/process-said.md` but leaves the import as a TODO comment: a new project replaces it with the live line at its first `/said:setup --fix`. A project always runs a process, this one or its own: `/said:setup` says which one is on and calls it a BLOCKER where none is; `--fix` offers one and writes the line on your yes. A doc lane (`SAID.profile: doc`) is asked for none. A project built from no starter, or from one that ships no process file, takes the file from a starter that ships it and adapts it, or writes its own; with no file at all `--fix` writes no line and the BLOCKER stays. Where `CLAUDE.md` is a link, the path of the line starts at the folder of the link's target, and Claude Code asks once before it loads a file from outside the project.
+- **Turn it on.** A code starter ships `docs/process-said.md` but leaves the import as a TODO comment: a new project replaces it with the live line at its first `/said:setup --fix`. A project always runs a process, this one or its own: `/said:setup` says which one is on and calls it a BLOCKER where none is; `--fix` offers one and writes the line on your yes. A doc lane (`SAID.profile: doc`) and a coordination lane (`none` for mounts, surface and commands, and other lanes in `SAID.lanes:`) are asked for none. A project built from no starter, or from one that ships no process file, takes the file from a starter that ships it and adapts it, or writes its own; with no file at all `--fix` writes no line and the BLOCKER stays. Where `CLAUDE.md` is a link, the path of the line starts at the folder of the link's target, and Claude Code asks once before it loads a file from outside the project.
 - **Switch or replace it.** Write `docs/process-<other>.md` and point the line at it.
 - **Not off.** An import in an HTML comment, `<!-- @docs/process-<id>.md -->`, is not loaded, and `/said:setup` reports a BLOCKER.
 - **Commits.** `/said:impl` commits as the `R-COMMIT-01` line of your `## Earned rules` says. In a starter that line points to a rule inside the process file, so until the process is imported (or the line states a rule of its own), impl may make no commit and hand it to you.
