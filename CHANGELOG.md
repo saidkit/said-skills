@@ -2,6 +2,14 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.0.2] - 2026-12-27
+
+- **Removed:** `/said:impl <task-id> ahead`. A task that waits on your answer is built once, after the answer. `review-qa/built_ahead.py` is gone, and `review-qa/hold-gate.py` no longer reads which option was built. If a task built ahead is still open, answered or not, close it or take its build back before you update: from this release on nothing checks that the option built is the one you chose. A lane whose commit rule names the `ahead` form can drop those words; left there, they do nothing.
+- **Changed:** `/said:scope-settle` and the supervisor role call `/magic:advise`, no longer `/think:advise`: update `magic` to 0.19.0 first. Without it a `scope-settle` round that has to call it stops and says so; the supervisor gives its own recommendation.
+- **Changed:** from the third look of a feature's review on, `/said:review-ux` is a recheck: it looks only at the places that failed and at what their fixes changed. A fault there fails the screen when it is the old one, when a fix made it, when it breaks a line of the spec or when it keeps a visitor from the screen's main action. Any other is a soft flag: it opens no task and no new look, and the closing message lists it. A soft flag that is a real defect gets a line in the lane's todo file at the debrief.
+- **Changed:** the descriptions of skills and agents are their names. `backlog` and `precedent` keep one sentence and what starts them. The plugin adds about 800 tokens to a session, before about 8,000. The other skills are meant to start by their command, a macro or another skill: a plain "grill this idea" or "check my lane" may no longer start `scope-grill` or `setup`.
+- **Upgrade:** no playbook; a lane has nothing it must do.
+
 ## [1.0.1] - 2026-12-27
 
 - **Added:** `/said:setup` names the process a project runs, the file its `## Process` section imports. A project that runs none (no section, a TODO, a commented import, an import of a missing file) is a BLOCKER, and the check exits 1; `/said:setup --fix` offers to switch a process on and writes the line only on your yes; with no process file to copy it says what is needed and writes nothing. A coordination lane is not reported (`none` for mounts, surface and commands, and other lanes in `SAID.lanes:`). A doc lane (`SAID.profile: doc`) is asked for none, mounted in a project or not. A project new from a starter gets the BLOCKER at its first `/said:setup` and the offer with `--fix`. Upgrade: playbook `upgrade/said-1.0.1.md` (rollout `said-1.0.1`): a project with no live import in `## Process` adds one, such as `@docs/process-said.md`, and the file it names, from a starter that ships it or your own.
