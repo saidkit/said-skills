@@ -59,8 +59,9 @@ its next `/said:review-qa <feature-id>`; run that after the stamp, not before.
 
 ## Informational
 
-- An open task is held again when it was lifted by a yes to all that, in the same message, excepted its question or put
-  it off by its number ("yes to all, but 2"; "yes to all, 2 later"). It is asked once more.
+- An open task can be held again when the yes to all that lifted it, in the same message, excepted a question, put one
+  off or held another number ("yes to all, but 2"; "yes to all, 2 later"; "yes to all, push 2 commits"), or when it was
+  built ahead and closed on a "no to all". It is asked once more.
 
 ## Verify
 
