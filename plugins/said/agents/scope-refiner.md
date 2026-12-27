@@ -1,18 +1,6 @@
 ---
 name: scope-refiner
-description: >
-  SAID/Scope agent. Adds to the scope draft the rule judge wrote what the
-  rule check does not do: the code audit (one report per in-scope dir, by
-  one said:scope-auditor agent per dir where the dirs are large, inline
-  where they are small or no agent can be started), the lane's live probes
-  when a probe procedure is passed, and the precedent findings; each as an
-  item tied to a decision of the attack file, or a finding named as not
-  carried. Reads no rule document and holds no rule of its own; a rule it
-  names is one the judge's draft names, with the draft's own path:line.
-  Writes additions.md only; never a draft, never a line of the judge's.
-  Invoked only by /said:scope-refine after /said:scope-rules. NOT for
-  thin-input ideation (/said:scope-grill) or spec authoring
-  (/said:architect).
+description: "The said:scope-refiner agent."
 tools: Read, Grep, Glob, Bash, Write, Agent
 model: inherit
 ---
@@ -48,7 +36,7 @@ decision, re-check a rule or re-write the draft.
 You do not write code. `additions.md` is the deliverable; the skill
 joins it with the judge's draft by script.
 
-## Inputs (from the spawner)
+## Inputs (from the spawner, `/said:scope-refine` only)
 
 - **handoff-path** — substantive handoff doc. Authoritative where it
   speaks. Required.

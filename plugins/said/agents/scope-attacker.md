@@ -1,12 +1,6 @@
 ---
 name: scope-attacker
-description: >
-  SAID Scope step, the attack on a handoff before any rule is read: lists the
-  handoff's decisions and attacks the handoff against the repo, the files it
-  cites and itself (false claims, decisions with no source, a wrong framing,
-  internal contradictions, consequences it does not name). Writes attack.md
-  in the work folder; resolves nothing. Invoked only by /said:scope-rules.
-  NOT for direct use, NOT for reading the lane's rule documents.
+description: "The said:scope-attacker agent."
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 ---
@@ -19,7 +13,7 @@ model: sonnet
 2. **No rule document.** Read the handoff, the code and the files the handoff cites; never a rule document the inputs name.
 3. **One file.** Write only `attack.md` in the work folder; reply with the one line the task names.
 
-## Inputs (from the spawner)
+## Inputs (from the spawner, `/said:scope-rules` only)
 
 - **handoff** — the handoff path, from the lane root. Required.
 - **work** — the absolute path of the work folder, outside the lane. Required.

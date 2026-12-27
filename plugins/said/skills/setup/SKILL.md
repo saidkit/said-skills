@@ -1,19 +1,6 @@
 ---
 name: setup
-description: >
-  SAID lane CONFIGURATION doctor. Inspects an already-present lane's `## Lane` block, its
-  required `CLAUDE.md` sections, reviewer resolvability, and docs skeleton against a shipped
-  well-formed-lane schema, plus one environment item: the statusline the context checkpoint
-  reads. Reports a ranked health ledger read-only; on `--fix` repairs configuration + applies
-  known-safe defaults, proposing on genuine choices; `statusline` installs the statusline with
-  consent. Triggered ONLY by "/said:setup [--fix] [--lane <name>]" or "/said:setup statusline". Use it
-  whenever the operator wants to validate / check / audit / repair a lane's SAID configuration:
-  are the axes current, why does `impl` HALT on this lane, is the `## Earned rules` heading
-  present, do the declared reviewers resolve, is the `## Lane` block stale or malformed, is the
-  context checkpoint inactive. NOT creating a lane or scaffolding one from scratch; NOT
-  `said:board` (reports where a FEATURE sits in the phase chain); NOT `said:review-qa`
-  (implementation-hygiene gate). This skill governs exactly two things: lane CONFIGURATION and the
-  statusline install; no other `settings.json` key.
+description: "The said:setup skill."
 ---
 
 # said:setup, the SAID lane configuration doctor

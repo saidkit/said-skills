@@ -1,11 +1,6 @@
 ---
 name: scope-rule-picker
-description: >
-  SAID Scope step, the pick of rule sections through the lane's rule index:
-  reads one prompt file (the handoff, then one card line a rule section) and
-  names the ids of every section whose rules may apply. One turn, one read,
-  no other tool. Invoked only by /said:scope-rules on a lane with a rule
-  index. NOT for direct use.
+description: "The said:scope-rule-picker agent."
 tools: Read
 model: sonnet
 ---
@@ -17,7 +12,7 @@ model: sonnet
 1. **One read, one turn.** Read the prompt file once with the Read tool; read no other file and run nothing.
 2. **Ids only.** Answer with section ids between `<picks>` and `</picks>`, as the prompt file asks.
 
-## Inputs (from the spawner)
+## Inputs (from the spawner, `/said:scope-rules` only)
 
 - **prompt** — the absolute path of the prompt file the script wrote. Required.
 

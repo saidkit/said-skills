@@ -1,13 +1,6 @@
 ---
 name: triage
-description: >
-  SAID triage helper — read-only root-cause investigator. Spawns a
-  read-only code-exploration subagent against a bug or behavior description
-  and returns a structured report (entry point / call trace / root cause
-  file:line / recommended fix shape). Used before `/said:add-task` in the
-  ad-hoc bug-fix workflow, or standalone for any "find where this lives"
-  investigation. Triggered ONLY by the explicit command "/said:triage <description>".
-  NEVER edits code — read-only by contract.
+description: "The said:triage skill."
 ---
 
 # Triage — SAID Root-Cause Investigator
@@ -20,7 +13,7 @@ Read-only by contract. The skill investigates; it does not edit, fix, or test. A
 
 The user invokes:
 
-- `/said:triage <description>` — investigate the bug or behavior described.
+- `/said:triage <description>` — investigate the bug or behavior described, or find where something lives.
 
 If the description is empty, ASK the operator for: (a) URL or entry point (if applicable), (b) observed behavior, (c) expected behavior. One focused question per missing input. Look a short one (a ticket id, a page, a path) up in the project's tickets, specs and task logs first: give the investigator the path of what you find beside the words, and ask only for what is still missing.
 

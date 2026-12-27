@@ -1,23 +1,6 @@
 ---
 name: uxtoc
-description: >
-  SAID/Act, the Architect step - descriptive table-of-contents
-  for spec artifacts. Reads a scope.md, feature spec, unit spec, or
-  feature working dir and emits a hierarchical outline (units -> containers
-  -> elements, each element's attributes flattened to short nested bullets),
-  driven by the lane grammar. Purely descriptive - no
-  evaluation, no rule comparison, no gap flagging, no recommendations.
-  Multi-unit features render one outline section per unit.
-  Used at two positions: EARLY on a thin scope.md or unit stub to seed
-  a design, or LATE on an authored spec to re-read it - same emit -> spot ->
-  edit -> re-run loop (the design-seed use is detailed in the body). On a
-  dir: unit-home lane that loop runs on the durable per-unit file; the
-  feature toc.md there is a thin index, not the edit surface. Triggered ONLY by the
-  explicit command "/said:uxtoc <path> [output=<file-or-dir>]". Default
-  output is inline (chat); operator passes output= to write a file. NOT a
-  spec generator - it mirrors what a spec (however thin) already states and
-  never invents content. NOT build/runtime evaluation - that's
-  said:review-ux (runtime) / said:review-qa.
+description: "The said:uxtoc skill."
 ---
 
 # UX TOC

@@ -1,13 +1,6 @@
 ---
 name: architect
-description: >
-  SAID/Act, the Architect step — turns a refined `scope.md` (Scope output)
-  into a feature spec (purpose, non-goals, sources, numbered requirements with
-  their acceptance lines) + an append-only tasks log, in one pass. Triggered
-  ONLY by the explicit command
-  "/said:architect [<scope-path>] [output-name=<custom>]".
-  NOT for incremental updates to an already-architected feature — those use
-  direct task append per `docs/features/template-tasks.md` discipline.
+description: "The said:architect skill."
 ---
 
 # Feature Architect — Act, the Architect step: spec + tasks
@@ -24,7 +17,7 @@ description: >
 
 - `/said:architect` — the scope of the most recent `docs/working/<feature>/` holding a `scope.md`.
 - `/said:architect <scope-path>` — that `scope.md`.
-- `/said:architect <scope-path> output-name=<custom>` — `<custom>` in place of `<feature>` in both output names (a sub-phase: `output-name=<feature-id>-phaseB`).
+- `/said:architect [<scope-path>] output-name=<custom>` — `<custom>` in place of `<feature>` in both output names (a sub-phase: `output-name=<feature-id>-phaseB`).
 
 **A new task for a feature that has its spec** ("add a task for X") -> redirect to `/said:add-task`.
 

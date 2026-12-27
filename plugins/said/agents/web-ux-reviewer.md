@@ -1,13 +1,6 @@
 ---
 name: web-ux-reviewer
-description: >
-  SAID Inspect UX verification agent. Reads
-  docs/ux/feature-ux-checklist.md, filters rules by the screen's shape,
-  runs each rule's mechanical or playwright `verify:` action against the
-  migrated entity, and returns a structured PASS / FAIL / SOFT-FLAG report
-  with file:line evidence per rule. Spawned by the /said:review-ux skill,
-  one agent a screen, once the feature is built, and at a fast-track run's
-  close. The agent does not modify code — it only reports findings.
+description: "The said:web-ux-reviewer agent."
 model: sonnet
 tools: Read, Grep, Glob, Bash, mcp__playwright__browser_navigate, mcp__playwright__browser_network_requests, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot, mcp__playwright__browser_evaluate
 said-checker: web-ux

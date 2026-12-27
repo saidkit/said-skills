@@ -1,8 +1,6 @@
 ---
 name: flow
-description: >
-  Multi-lane SAID orchestrator. Drives a feature that spans two or more lanes (parts of multi-repository project: frontend / backend / apps) through every lane's own SAID cycle in one session — inspecting on-disk artifacts  to decide the next action, forking independent arms, and batching cross-lane  handovers so lanes don't serialize.
-  Triggered ONLY by the explicit command "/said:flow <feature-id> [checkpoint]". Do NOT trigger on general implementation, planning, or orchestration requests.
+description: "The said:flow skill."
 ---
 
 # said:flow — Multi-lane SAID orchestrator
@@ -28,6 +26,8 @@ In a subagent every operator question returns to the main context as data, `/sai
 **Run alone, this skill works every governed lane cycle in the main context, and starts subagents only for read-only work needing genuine context isolation.** A coordinator, itself a main session, may hand out each lane phase, `plan`, the crossings of rules 1 and 2, the shared root and the feature UAT to subagents, one step each; the agent given a step does what the steps below ask of the main context, returns when that step is done, and never forks or rotates.
 
 ## Invocation
+
+Only by this command or the `flow!!` macro, never on a general request to build, plan or orchestrate.
 
 - `/said:flow <feature-id>` — do the next thing.
 - `/said:flow <feature-id> plan` — author the lane DAG (Step 2), then stop.

@@ -1,8 +1,6 @@
 ---
 name: review-ux
-description: >
-  SAID/Inspect UX verification gate for <PROJECT> feature work, once a feature, when it is built.
-  Resolves the lane's `SAID.reviewers:` and runs the surface's agent-form Checker on every screen the feature added or changed: the `web-ux` Checker (the Playwright-driven `said:web-ux-reviewer` against the surface's UX checklist), returning a structured pass/fail report; on a doc lane it runs nothing. Triggered ONLY by the explicit command "/said:review-ux <feature-id>" — or "/said:review-ux <feature-id> fast-track F<NN>" at a fast-track run's close, or "/said:review-ux <task-id>" for a look at one task, by hand or where its task asks for one — never auto-selected. NOT for a doc lane's editorial read or the read of a feature against its sources (that is `/said:review-feature`).
+description: "The said:review-ux skill."
 ---
 
 # Feature Review UX — once a feature

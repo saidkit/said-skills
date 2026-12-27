@@ -1,19 +1,6 @@
 ---
 name: accept
-description: >
-  SAID Inspect — Acceptance Criteria verification gate that runs between
-  Act (`/said:impl` close) and Debrief (`/said:debrief` entry).
-  Verifies the behavioral contract a feature/task committed to: did the
-  `### Acceptance` items / spec § Acceptance Criteria actually pass? Read-only
-  by contract; never edits code, specs, or tasks. Sibling skill
-  `/said:review-qa` covers implementation hygiene (quality gates and
-  the QA checklist) — this skill covers behavioral contract only.
-  Triggered ONLY by the explicit command "/said:accept
-  <task-id|feature-id> [--feature-only]", or its run form "/said:accept
-  <feature-id> fast-track F<NN>". NOT for spec authoring (that's
-  `/said:architect`, Act's Architect step). NOT for implementation (that's
-  `/said:impl`, Act's impl step). NOT for hygiene (that's `/said:review-qa`,
-  sibling).
+description: "The said:accept skill."
 ---
 
 # Feature Accept — Behavioral Contract Verification Gate

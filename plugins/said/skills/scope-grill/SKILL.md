@@ -1,15 +1,6 @@
 ---
 name: scope-grill
-description: >
-  SAID/Scope Case 2 — interactive ideation for SAID feature flow.
-  Drives focused Q&A from a thin user prompt into a complete `scope.md`
-  with §A purpose / §B target shape / §C constraints / §D open questions.
-  Trigger phrases: user says "Grill idea ...", "Let's ideate ...", or runs
-  the explicit command "/said:scope-grill <topic>". Stops when §D empties;
-  `docs/working/<feature>/scope.md`, a draft until then, is ready for the
-  Architect step to consume. Do NOT trigger on substantive handoffs (multi-paragraph
-  technical docs, paths to wip.md / context.md) — redirect the operator 
-  to /said:scope-refine.
+description: "The said:scope-grill skill."
 ---
 
 # Feature Scope Grill — Scope Case 2: Interactive Ideation
@@ -22,9 +13,10 @@ There is NO separate agent. You — the main agent — drive the Q&A loop intera
 
 ## When this fires
 
-The harness auto-invokes on operator phrases:
+The operator says:
 
 - "Grill idea ..."
+- "Grill me on ..."
 - "Let's ideate ..."
 - explicit `/said:scope-grill <topic>`
 

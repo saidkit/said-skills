@@ -1,23 +1,6 @@
 ---
 name: add-task
-description: >
-  SAID/Act, the Architect step — appends a new task entry to an existing
-  feature's append-only tasks log, in the form `/said:architect` writes, with
-  no question form: for tasks discovered mid-implementation, such as bugs
-  surfaced by code review or runtime, scope-creep additions, follow-ups from
-  close-of-task leak scans. A requirement the spec misses is added to the spec
-  in the same edit. Emits task IDs in the project's canonical shape — single-lane
-  `<PREFIX><NN>-<NN>` or per-lane `<PREFIX><NN>-<LANE>-<NN>` (2-digit
-  zero-padded task counter) via `lane=` flag. The id template is `SAID.id-shape:`;
-  the legal lane set is the declared `SAID.lanes:` registry, read when `lane=` is
-  given — never derived from example IDs.
-  Triggered ONLY by the explicit command "/said:add-task <feature-id>
-  [bug] [lane=<LANE>]", or its
-  fast-track forms "/said:add-task <feature-id> fast-track "<task ids>""
-  (open a run) and "/said:add-task <feature-id> fast-track F<NN> closed"
-  (record a run's close). NOT for INITIAL spec
-  + tasks creation — that's `/said:architect`. NOT for implementation
-  — that's `/said:impl`.
+description: "The said:add-task skill."
 ---
 
 # Feature Add Task — Act, the Architect step: append a task

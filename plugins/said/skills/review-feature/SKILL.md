@@ -1,13 +1,6 @@
 ---
 name: review-feature
-description: >
-  SAID Inspect, its first read: the feature-reviewer's one full read of a feature's sources against its build, then
-  a recheck of its open findings only, at the Act->Inspect boundary and before `review-qa`. Checks that the gate record reads the read owed, builds
-  the brief, spawns the `said:feature-reviewer` agent cold, files its verdict and writes its rows into the feature's
-  gate record through the bundled scripts. Triggered ONLY by the explicit command
-  "/said:review-feature <feature-id> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--ledger <file>]... [--root <lane-root>]",
-  issued by `said` and `flow` at Inspect or by the operator. NOT for a task close (that is `/said:review-qa`), NOT
-  for reading a gate record (`review-qa` and `accept` read it).
+description: "The said:review-feature skill."
 ---
 
 # review-feature: the feature-reviewer's read

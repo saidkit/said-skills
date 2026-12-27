@@ -1,21 +1,11 @@
 ---
 name: debrief
-description: >
-  SAID/Debrief driver — the short close of a feature, run once after every task
-  in `<feature>.tasks.md` is verified-closed and its Inspect gates passed. Checks
-  the gates once, corrects a spec line the build proved false, carries the
-  decisions into the spec (every decision of the rulings list that no spec line
-  names yet goes to the spec update), writes at most three lessons and the
-  `## Debrief close` line, and ends with at most three proposals, waiting for no
-  answer.
-  Triggered ONLY by the explicit command "/said:debrief <feature-id>". NOT for verification — that's
-  `/said:review-ux`, `/said:review-qa`, Inspect. NOT for spec authoring — that's `/said:architect`, Act's Architect step. NOT for adding tasks — that's
-  `/said:add-task`; a debrief proposes backlog entries at its close and never writes the backlog.
+description: "The said:debrief skill."
 ---
 
 # Debrief: the short close of a feature
 
-`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log and, for a real defect, one todo line. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit, also where a note in the log holds his order to write it at the debrief: his yes is his answer to the wording proposed. It keeps no working file, waits for no answer after step 1; what it wrote is committed as the lane's commit rule (`R-COMMIT-01`) says, by the operator where the lane has none.
+`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log and, for a real defect, one todo line; never the backlog. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit, also where a note in the log holds his order to write it at the debrief: his yes is his answer to the wording proposed. It keeps no working file, waits for no answer after step 1; what it wrote is committed as the lane's commit rule (`R-COMMIT-01`) says, by the operator where the lane has none.
 
 ## Step 1 - Check once
 

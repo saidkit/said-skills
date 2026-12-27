@@ -1,14 +1,6 @@
 ---
 name: impl
-description: >
-  SAID/Act driver — drives one architected task from `Status: Todo`
-  to `Status: Done` through Phase A (Classify + Inventory), Phase B (Build
-  rule-by-rule), Phase C (Verify + close-of-task 5-step). Triggered ONLY
-  by the explicit command "/said:impl <task-id|feature-id> [<task-id> ...]"; a bare
-  feature-id runs whole-feature mode. Two SKILL-level fan-out forms
-  "/said:impl <task-id> arm" and "/said:impl <task-id> close" let `said:said` build
-  independent tasks concurrently (arms build, main decides). NOT for backlog
-  additions — that's `/said:add-task`. NOT for spec authoring — that's `/said:architect`.
+description: "The said:impl skill."
 ---
 
 # Feature Impl — Act: Per-Task Driver

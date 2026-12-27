@@ -1,21 +1,6 @@
 ---
 name: review-qa
-description: >
-  SAID Inspect — implementation-hygiene verification gate that runs between
-  Act (`/said:impl` close) and Debrief (`/said:debrief` entry).
-  Verifies (a) quality gates clean, (b) every row of
-  `docs/qa/feature-qa-checklist.md` that names a command. Project-agnostic in command
-  invocation — resolves commands at runtime, primary from the `## Lane`
-  `SAID.commands:` key (in `CLAUDE.md`), then `Makefile` -> `package.json` ->
-  operator-prompt as fallback (same chain as `/said:impl` Step 0 #8).
-  Read-only by contract; never edits code, specs, or tasks.
-  Sibling skill `/said:accept` covers behavioral contract (AC items) —
-  this skill covers hygiene only.
-  Triggered ONLY by the explicit command "/said:review-qa
-  <task-id|feature-id>", or its run form "/said:review-qa <feature-id>
-  fast-track F<NN>". NOT for spec authoring (`/said:architect`,
-  Act's Architect step). NOT for implementation (`/said:impl`, Act's impl step). NOT for AC
-  verification (`/said:accept`, sibling).
+description: "The said:review-qa skill."
 ---
 
 # Feature Review-QA — Implementation Hygiene Verification Gate

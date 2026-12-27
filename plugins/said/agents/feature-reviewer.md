@@ -1,18 +1,6 @@
 ---
 name: feature-reviewer
-description: >
-  Reads a feature's sources against its build: the operator's
-  decision records and upstream texts, the spec, every task's Covers ids and the lane's
-  Earned rules, each set against the lane diff paths the brief names, and
-  reports one row per source item with file:line evidence and a verdict.
-  One full read a feature; after the fixes only the findings left open.
-  Read-only, spawned cold, runs before review-qa. It is a step of the round
-  on every lane; its own name is never listed in SAID.reviewers. On a doc lane it also answers for the `doc-editorial` id
-  that lane lists, and adds the editorial rows to the same one verdict.
-  Returns one verdict; never edits, never files anything. Use when a round's
-  last task is Done, spawned by /said:review-feature before
-  review-qa. NOT for a task close (review-qa), a surface Checker's verdict
-  (web-ux) or a read of a gate record.
+description: "The said:feature-reviewer agent."
 tools: Read, Grep, Glob, Bash
 model: inherit
 said-checker: doc-editorial
@@ -36,7 +24,7 @@ other command is out of bounds.
 
 ## Inputs
 
-The spawning step names these in your brief: the feature id, the lane root, the
+The spawning step, `/said:review-feature` only, names these in your brief: the feature id, the lane root, the
 feature working dir, the base commit, the target commit (HEAD), the lane diff
 paths, and the capture reference to copy into your header. Read every one in
 full before you write a row:
