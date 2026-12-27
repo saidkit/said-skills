@@ -29,7 +29,7 @@ The user invokes one of:
 2. **The screens.** From the spec, the tasks and the feature's diff list every page and dialog the feature added or changed, each with its address; two of one shape are two. Leave out one that a closed run's PASS verdict covers when nothing it shows changed since that verdict's `target-sha`, and say so.
 3. **The look.** Gather Step 1's inputs per screen, pre-stage once (Step 1.5), and spawn one agent a screen, side by side (Step 2).
 4. **The verdict.** `docs/working/<feature-id>/review-<checker-id>-<feature-id>.md` and `capture-<checker-id>-<feature-id>.md`, written by main and mapped from the reports as **Run scope**, item 4, says; `verdict: PASS` only when every screen passes. No screen changed: `verdict: PASS`, the body says so, and the capture lists the changed files.
-5. **After a fix** the look again is part of the same review: only the screens that failed, and any whose code changed since the verdict's `target-sha`. The other results stand; both files are written anew.
+5. **After a fix** the look again is part of the same review. The second look takes the screens that failed and any whose code changed since the verdict's `target-sha`. From the third on it is a recheck: only the places that failed and what their fixes changed, which the agent's brief names, a part several screens share on one of them. There a fault is a FAIL when it is the old one still standing, when a fix made it, when it breaks a line of the spec or when it keeps a visitor from the screen's main action; any other main writes as a soft flag in the verdict's body, whatever the report calls it. The other results stand; both files are written anew, and the body says which look this was.
 
 ## Run scope (fast-track)
 

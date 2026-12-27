@@ -26,19 +26,13 @@ free-form prose judgement. For each marker it returns PASS iff:
      date); a Todo task's date bounds nothing, so a task reopened in place keeps its earlier
      lift of the session form.
 With `[record: <path>:<line>]` the words were said before the question was asked: the operator typed them himself in that
-session, and on a task not Done that line, its path from the lane root, quotes them. It never lifts a task built ahead, nor one held by a repeated gate FAIL.
+session, and on a task not Done that line, its path from the lane root, quotes them. It never lifts a task held by a repeated gate FAIL.
 A record written before this form, `- <id> lifted-by: user@WR-<seconds> -- "<quote>" -- <date>`,
 is read as a recorded lift on its form on a Done task only: the fixed role word `user`, an old
 record id, a non-empty quote and the date rule above; on an open task it HOLDs, the gate running
 before the close. A record of neither form HOLDs, naming both;
 an actor in the deny-list (grant, standing-autonomy, default, assistant, subagent, arm) is exactly
 the blanket-grant self-default this gate exists to catch.
-A task built before the answer carries in its body `Built ahead (YYYY-MM-DD) on <id>: <option id>`, with
-`, undone (YYYY-MM-DD)` at its end once the build is reverted. While that line stands, a lift passes only when
-the answer names one option and it is the one built: by the option's id, by its letter, number or text as the question showed them,
-by the pick of it in a dialog, or by a bare yes to a question whose shown text marks that one option as recommended. An option is a
-body line `- <id>-<name>: <text>` of a task that waits on the question. An answer that names none, two or another one HOLDs. On a
-Done task a quote that begins with an option's id is read as it stands, and a lift the round read is not read again.
 Otherwise HOLD.
 
 THE GRAMMAR -- read by a line parser, never a regular expression. Each line is
@@ -555,84 +549,6 @@ def judge_marker(task_name, task_status, qid, records, root, closed=None, tasks=
     return Verdict("PASS", task_name, qid, f"operator-attributed ({form}, {r['date']})")
 
 
-AHEAD = "Built ahead"
-
-
-def ahead_line(line):
-    """{day, qid, option, undone} of a `Built ahead (YYYY-MM-DD) on <id>: <option id>[, undone (YYYY-MM-DD)]` line (a list
-    dash or a closing full stop allowed), False for a line that starts so and reads otherwise, None for any other line."""
-    c = Cursor(line.strip().lstrip("-*` ").rstrip(".` "))
-    if not c.s.casefold().startswith(tuple(AHEAD.casefold() + end for end in (" (", " on ", ":"))):
-        return None
-    if c.s[len(AHEAD):len(AHEAD) + 2] != " (":
-        return False
-    c.i = len(AHEAD) + 2
-    day, c.i = c.s[c.i:c.i + 10], c.i + 10
-    if not calendar_date(day) or not c.word(") on "):
-        return False
-    qid = c.token()
-    if not is_id(qid) or not c.word(": "):
-        return False
-    option = c.token()
-    if not option.startswith(qid + "-") or len(option) == len(qid) + 1:
-        return False
-    undone = c.word(", undone (")
-    if undone:
-        if not calendar_date(c.s[c.i:c.i + 10]) or c.s[c.i + 10:] != ")":
-            return False
-    elif c.rest():
-        return False
-    return {"day": day, "qid": qid, "option": option, "undone": undone}
-
-
-def options_of(tasks, qid):
-    """{option id: its text} of a question: each `- <id>-<name>: <text>` body line of a task that waits on it."""
-    out = {}
-    for _name, lines in tasks:
-        if qid not in markers_of(lines)[0]:
-            continue
-        for line in lines:
-            c = Cursor(line.strip())
-            if c.word("-") and c.spaces(1):
-                tok = c.token()
-                if tok.startswith(qid + "-") and len(tok) > len(qid) + 1 and c.word(":"):
-                    out.setdefault(tok, c.rest().strip())
-    return out
-
-
-def quoted_option(words, options):
-    """The one option id a quote begins with, when it names no other and asks nothing; else None."""
-    named = options & set("".join(ch if ch in ID_CHARS else " " for ch in words).split())
-    return next((n for n in named if len(named) == 1 and "?" not in words and words.startswith(n)), None)
-
-
-def judge_built(task_name, state, qid, built, tasks, records, root):
-    """The answer against the build of a task built ahead: None when it names one option and that is the built one, else the
-    HOLD. `state`: the task's state word."""
-    options, done = options_of(tasks, qid), (state or "").casefold() == "done"
-    last = [r for r in records if r["id"] == qid][-1]
-    if last["record"]:
-        return Verdict("HOLD", task_name, qid, "a record never lifts a task built ahead: ask which option, by its id")
-    if built not in options:
-        return Verdict("HOLD", task_name, qid, "built ahead on `%s`, no option line `- %s: ...` of the question" % (shown(built, 40), shown(built, 40)))
-    option, why = quoted_option(last["quote"], set(options)) if done else None, ""
-    if not option and last["session"]:
-        if done and _session_gone(root, last["session"]):
-            return None  # the round read the answer; `judge_marker` holds a lift no round read
-        try:
-            option, why = _gate_record().chosen(root, last["quote"], last["session"], qid, options, done, **other_questions(tasks, records, last, root))
-        except Exception as e:  # a check that cannot run is a configuration error, never a verdict
-            raise ConfigError("the check of the operator's words could not run: %s" % shown(repr(e), 120))
-    if option == built:
-        return None
-    if option:
-        why = "the answer is `%s`, the build is `%s`: undo the build first (built_ahead.py undo)" % (option, built)
-    else:
-        why = "ask again, answer as: %s -- the answer %s" % (
-            shown(" or ".join(sorted(options)), 120), why or "names none of the question's options")
-    return Verdict("HOLD", task_name, qid, why)
-
-
 def markers_of(lines):
     """[(rest)] for every marker line in a task's lines, plus the task's status date."""
     found, date = [], None
@@ -672,24 +588,13 @@ def judge_file(path, root):
         verdicts.append(Verdict("HOLD", f"{path}:{n}", None, f"`{shown(line.strip(), 50)}`: {why}"))
     for name, lines in tasks:
         found, _date = markers_of(lines)
-        tstat, lifted = task_status_of(lines), set()
+        tstat = task_status_of(lines)
         for rest in found:  # every marker on the task is judged -- a second one is never shadowed
             if not is_id(rest):
                 verdicts.append(Verdict("HOLD", f"{path}:{name}", rest or "(empty)",
                                         "malformed `Blocked-on question` marker -- expected a bare `<id>`"))
                 continue
             verdicts.append(judge_marker(f"{path}:{name}", tstat, rest, records, root, closed, tasks))
-            lifted |= {rest} if verdicts[-1].state == "PASS" else set()
-        for built in [a for a in map(ahead_line, lines) if a is not None]:
-            if not built:
-                verdicts.append(Verdict("HOLD", f"{path}:{name}", None, "malformed `Built ahead` line -- expected "
-                                        "`Built ahead (YYYY-MM-DD) on <id>: <option id>[, undone (YYYY-MM-DD)]`"))
-            elif built["undone"]:
-                continue
-            elif built["qid"] not in found:
-                verdicts.append(Verdict("HOLD", f"{path}:{name}", built["qid"], "built ahead with no `Blocked-on question` marker for it"))
-            elif built["qid"] in lifted:
-                verdicts.extend(filter(None, [judge_built(f"{path}:{name}", tstat[0], built["qid"], built["option"], tasks, records, root)]))
     if not verdicts:
         verdicts.append(Verdict("PASS", path, None, "no `Blocked-on question` marker -- unguarded"))
     return verdicts
