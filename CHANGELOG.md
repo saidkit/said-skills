@@ -2,7 +2,7 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
-## [Unreleased]
+## [1.0.1] - 2026-12-27
 
 - **Added:** `/said:setup` names the process a project runs, the file its `## Process` section imports. A project that runs none (no section, a TODO, a commented import, an import of a missing file) is a BLOCKER, and the check exits 1; `/said:setup --fix` offers to switch a process on and writes the line only on your yes; with no process file to copy it says what is needed and writes nothing. A coordination lane is not reported (`none` for mounts, surface and commands, and other lanes in `SAID.lanes:`). A doc lane (`SAID.profile: doc`) is asked for none, mounted in a project or not. A project new from a starter gets the BLOCKER at its first `/said:setup` and the offer with `--fix`. Upgrade: playbook `upgrade/said-1.0.1.md` (rollout `said-1.0.1`): a project with no live import in `## Process` adds one, such as `@docs/process-said.md`, and the file it names, from a starter that ships it or your own.
 - **Fixed:** a closing quote mark right after your answer to held questions ("yes to all" and the like) no longer makes `review-qa/hold-gate.py` refuse it; an exception, a doubt or a question after the mark counts as it does without the mark.
