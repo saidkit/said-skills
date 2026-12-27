@@ -34,6 +34,7 @@ The `/said:review-ux` skill pre-stages artifacts before spawning you. Your promp
 - **feature-url** — the running dev-server URL the task ships (e.g. `http://localhost:<port>/<route>`).
 - **reference-url** — the named reference screen for visual parity. Optional; if absent, skip `<RULE-LABEL>`.
 - **outline** — the written outline of the screen, or `none`. Compare the screen with its parts, layout, states and behaviour.
+- **recheck** — the places to look at, or `none`. When given, look only at these and run only the rules that bear on them.
 
 **Pre-staged by the skill (read, don't recompute):**
 
