@@ -916,7 +916,9 @@ ORDINAL = {"first": 1, "перв": 1, "second": 2, "втор": 2, "third": 3, "�
 # after a number: a count or a doubt, no answer
 COUNT = re.compile(r"\W*(?:(?:a\s+)?(?:second|minute|hour|day|week|month|year|time)s?|maybe|perhaps|or|или|может|возможно|"
                    r"минут\w*|часа?|часов|дн\w+|день|недел\w*|раза?)\b|[hmkswxчм]\b|\s*\?", re.I)
-CLOSE = r"[\"'\u201d\u2019\u00bb]"  # a closing quote mark; after an answer it says nothing
+# quote marks: the closing ones a pattern passes over, then the marks that open and that close (`_unmarked`)
+CLOSE = r"[\"'\u201d\u2019\u00bb]"
+OPENS, CLOSES = "\"'\u201c\u2018\u201e\u201a\u00ab\u2039", "\"'\u201d\u2019\u201c\u2018\u00bb\u203a"
 ALL = re.compile(r"^[ \t*-]*(?:(?:%s)\b[^\w\n]*){0,2}(?:%s\s+)?(both|all|everything|оба|обе|все|всё|всем)\b"
                  r"(?:\s+(?:of\s+them|\d|two|three|два|две|три|(?:the\s+)?questions|"
                  r"вопрос\w*|пункт\w*))*(?:\s+(?:as\s+(?:you\s+)?(?:recommend\w*|advised?)|recommended|(?:как|по)\s+\w*рекоменд\w*))?"
@@ -934,7 +936,7 @@ PUT_OFF = re.compile(r"\?|\b(?:not|never|\w+n['\u2019]t|wait|hold|later|skip|def
                      r"apart|other|minus|without|не|ни|если|или|может|пока|потом|позже|стой|погоди|подожди|держи|без|кроме|помимо|наверное?|"
                      r"(?:отлож|подума|дума|реш|обсуд|исключ)\w*)\b", re.I)
 # `a, b`, or one `yes` a line: one answer a question, in the order shown
-IN_ORDER = re.compile(r"\W*[a-hа-е](?:[\s,;/]+[a-hа-е])+\W*|\s*(?:%s|[a-hа-е])[.,;]?(?:\s*\n\s*(?:%s|[a-hа-е])[.,;]?)+(?:%s+[.,;]?)?\s*" % (YES, YES, CLOSE), re.I)
+IN_ORDER = re.compile(r"\W*[a-hа-е](?:[\s,;/]+[a-hа-е])+\W*|\s*(?:%s|[a-hа-е])[.,;]?(?:\s*\n\s*(?:%s|[a-hа-е])[.,;]?)+\s*" % (YES, YES), re.I)
 
 # the option an answer names (`_Shown.choice`): a yes, a word that decides nothing, a word that leaves the answer open
 SURE = re.compile(r"(?:yes|yep|yeah|ok|okay|sure|fine|agreed?|take|go\s+ahead|recommend(?:ed)?|да|ага|ок|окей|хорошо|беру|бер[её]м|согласен|согласна|"
@@ -975,6 +977,26 @@ def _label_re(words):
     out = "".join((r"\W+" if i and w[0].isalnum() and words[i - 1][-1].isalnum() else r"\W*" if i else "") + re.escape(w)
                   for i, w in enumerate(words))
     return re.compile(r"(?<!\w)(?:(?:a|an|the)\s+)?%s(?!\w)" % out, re.I)
+
+
+def _unmarked(text):
+    """An answer's words without each closing quote mark that no mark before it on its line opens: it says nothing."""
+    out = []
+    for line in text.split("\n"):
+        keep, open_ = "", 0
+        for i, c in enumerate(line):
+            before, after = line[i - 1:i].strip(), line[i + 1:i + 2]
+            inside = re.match(r"\w" if re.match(r"\w", before) else r"[\w*`(\[\u00ab\u201c\u201e]", after)  # `don't`; `ok,"all"`
+            if c in CLOSES and before and not inside:
+                pair = not open_ and not re.match(r"\w", before) and any(x in CLOSES for x in line[i + 1:])  # `ok," all"`
+                if not open_ and not pair:
+                    continue
+                open_ += 1 if pair else -1
+            elif c in OPENS and not re.match(r"\w", before):
+                open_ += 1
+            keep += c
+        out.append(keep)
+    return "\n".join(out)
 
 
 def _plain(text):
@@ -1147,7 +1169,7 @@ class _Shown:
     def answers(self, parts):
         """[(questions, the words that answer them)] of an outside turn; empty when it names none."""
         out, free = [], ""
-        for quotes, own in parts:
+        for quotes, own in ((q, _unmarked(own)) for q, own in parts):
             groups = []
             for q, a, b in self.claims(own):  # `1, 2: ok` is one group
                 if groups and not (len(own) < 300 and IN_ORDER.fullmatch(own)) and (
@@ -1169,18 +1191,19 @@ class _Shown:
                 free += "\n" + head
         return [(q, words if full else free + words) for q, words, full in out]  # `ok, 1 and 2`
 
-    def refusal(self, parts, want, words, about):
-        """None when the turn, which holds `words` (`want` finds them in folded text), answers the question `about`: it names it,
+    def refusal(self, parts, words, about):
+        """None when the turn, which holds `words`, answers the question `about`: it names it,
         and where it names others too, the words are the whole turn, stand in what it says of this one or name it themselves;
         or it names none and the text shown names `about` alone. Else why not."""
         import said_backlog
         about, answers = about.lower(), self.answers(parts)
+        part = re.compile(r"(?<!\w)(?:%s)(?!\w)" % "|".join(re.escape(said_backlog._fold(w)) for w in (words, _unmarked(words))))
         turn = set().union(*(q for q, _w in answers))
         if not answers and self.open == {about}:
             return None
         if about in turn:
             whole = said_backlog._fold("\n".join(own for _q, own in parts)).strip() == said_backlog._fold(words).strip()
-            if len(turn) == 1 or whole or any(about in q and want.search(said_backlog._fold(w)) for q, w in answers) or any(
+            if len(turn) == 1 or whole or any(about in q and part.search(said_backlog._fold(w)) for q, w in answers) or any(
                     about in q for q, _w in self.answers([([], words)])):
                 return None
             return "they stand in the answer to another question: quote what the message says of %s" % self.name(about)
@@ -1259,7 +1282,7 @@ class _Shown:
             for words in _labels(text) | texts.get(opt, set()):
                 names.setdefault(words, set()).add(opt)
         names = {_label_re(w): (next(iter(o)), len(w)) for w, o in sorted(names.items(), key=lambda kv: -len(kv[0])) if len(o) == 1}
-        whole = re.sub(r"[*`]", "", "\n".join(own for _q, own in parts)).strip()
+        whole = re.sub(r"[*`]", "", "\n".join(own if dialog else _unmarked(own) for _q, own in parts)).strip()
         if dialog and whole in [re.sub(r"[*`]", "", x).strip() for x in self.lines[1:]]:  # he picked a label: it is read as a line of the list
             _l, _n, one, _m, _a, _w = self.listed(whole, about, options, True)
             return (next(iter(one)), "") if len(one) == 1 and set(one) <= set(options) else none
@@ -1453,7 +1476,7 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
                             for question, pick in _picks(rec, asked) if not typed else ():
                                 shown, own, folded = _Shown(question, [], ids, settled), [([], pick)], said_backlog._fold(pick)
                                 if want.search(folded):
-                                    if not about or shown.asks(about) and not shown.refusal(own, want, words, about):
+                                    if not about or shown.asks(about) and not shown.refusal(own, words, about):
                                         if turns is None:
                                             return None
                                         turns.append((shown, own, True))
@@ -1478,7 +1501,7 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
                     if hit or any(w and w[0].search(folded) for w in lifts.values()):
                         settled |= {q for q, day in past.items() if day < _day(rec)}
                         shown = _Shown("\n".join(told[peer][start[peer]:]), told[peer][:start[peer]], ids, settled)
-                        bad = hit and shown.refusal(parts, want, words, about)
+                        bad = hit and shown.refusal(parts, words, about)
                         if hit and not bad:
                             if turns is None:
                                 return None
@@ -1487,7 +1510,7 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
                             again = bad.startswith("ask again") and any(
                                 about.lower() == q for q, _a, _b in shown.ids(before.get(same, "")))
                             why = bad.replace(" -- ", " -- the same answer was refused before, say so; ", 1) if again else bad
-                        settled |= {q for q, w in lifts.items() if w and w[0].search(folded) and not shown.refusal(parts, *w, q)}
+                        settled |= {q for q, w in lifts.items() if w and w[0].search(folded) and not shown.refusal(parts, w[1], q)}
                     if about and len(same) < 200:
                         before[same] = before.get(same, "") + "\n" + "\n".join(told[peer][start[peer]:])
                     answered[peer] = True
