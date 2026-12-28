@@ -10,7 +10,7 @@ The arms build in one tree, so git alone shows only what all of them changed. Th
 start, and each file's bytes when its arm took it and left it. It is main's scratch folder, new for each round.
 start (main, before the arms): keeps the commit of the lane's repo, of a mount that is its own repo and of a docs repo,
   with every file already changed there, and writes each arm's start record `<dir>/task-start-<task-id>.txt`; a file of
-  the working folders is in that record alone, and is not compared.
+  the working folders is in that record alone, and is not compared; a span file is in neither.
 take (an arm, before it edits a file, each time it comes back to it): exit 1 and `taken: <file> (<why>)` when another arm
   took it or its bytes are not those of the start, or those this arm left; that file is not edited.
 leave (an arm, after its last edit of the file): keeps its bytes.
@@ -65,12 +65,14 @@ def state(path):
 
 
 def changed(root, tree, prefix, sha, working=False):
-    """The lane-relative paths of a tree that differ from the commit, tracked or not; the working folders on request."""
+    """The lane-relative paths of a tree that differ from the commit, tracked or not; the working folders on request,
+    a span file never."""
     names = git(tree, "diff", "--name-only", "--no-renames", "--relative", "-z", sha).split("\0")
     names += git(tree, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
     work = (gate_record.lane_key(root, "working") or "").strip("`'\" ").split("<", 1)[0].rstrip("/")
     out = {os.path.normpath(os.path.join(prefix, n)) for n in names if n and not n.endswith("/")}
-    return {p for p in out if working or not (work and p.startswith(os.path.normpath(work) + os.sep))}
+    spans = gate_record.span_file(root)
+    return {p for p in out if not spans(p) and (working or not (work and p.startswith(os.path.normpath(work) + os.sep)))}
 
 
 def lane_paths(root, name):

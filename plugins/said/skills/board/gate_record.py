@@ -20,7 +20,7 @@ and is rewritten as `store:` at the next write; `head: none` matches no store. A
 
 identity: `tree <sha256>` where the physical lane root is in git (see identity()), else `content <sha256>` over every file under
   the lane's `SAID.mounts:` (the lane root when `none` or absent), by relative path and bytes, leaving out the
-  `SAID.working:` tree, the record itself, feature specs and task logs, `.git` and `__pycache__`; a mount that is a file counts as that file; a
+  `SAID.working:` tree, the record itself, feature specs, task logs and span files, `.git` and `__pycache__`; a mount that is a file counts as that file; a
   symlink counts by its target text and is never followed. A mount that is missing, leaves the lane root or lies
   inside the working tree is a lane error.
   The dirty part counts every uncommitted file of those, whoever changed it: a verdict is never read past a change of
@@ -421,7 +421,9 @@ def left_out(root, workdir, fid, changed=(), since=()):
 def _dirty(root, workdir, fid, changed, since):
     phys = os.path.realpath(os.path.abspath(root))
     test = whose(phys, fid, changed, since)
-    rels = [e.split("\0")[0] for e in git_dirty(phys, ["."], os.path.realpath(workdir), set(), lane_leave(lane_scope(phys)))]
+    nested, spans = lane_leave(lane_scope(phys)), span_file(phys)
+    rels = [e.split("\0")[0] for e in git_dirty(phys, ["."], os.path.realpath(workdir), set(),
+                                                 lambda rel: nested(rel) or spans(rel))]
     return [(r, test(r)) for r in rels]
 
 
@@ -438,14 +440,25 @@ def digest(entries):
     return h.hexdigest()
 
 
+SPAN_PATHSPEC = ":(exclude,glob)**/features/*.spans.jsonl"  # no reviewer's diff holds it
+
+
+def span_file(phys):
+    """A test on a lane-relative path: True for a span file, `<docs-root>/features/<id>.spans.jsonl`."""
+    docs = (lane_key(phys, "docs-root") or "docs/").strip().strip("`'\"")
+    home = os.path.normpath(os.path.join(docs, "features"))
+    return lambda rel: os.path.dirname(rel) == home and rel.endswith(".spans.jsonl")
+
+
 def feature_file(phys):
-    """A test on a lane-relative path: True for a feature spec or task log the lane's keys name."""
+    """A test on a lane-relative path: True for a feature spec or task log the lane's keys name, or a span file."""
     shapes = []
     for key in ("feature-spec", "task-log"):
         value = (lane_key(phys, key) or "").strip().strip("`'\"")
         if value:
             shapes.append(re.compile("[^/]+".join(re.escape(p) for p in os.path.normpath(value).split("<id>"))))
-    return lambda rel: any(m.fullmatch(rel) for m in shapes)
+    spans = span_file(phys)
+    return lambda rel: spans(rel) or any(m.fullmatch(rel) for m in shapes)
 
 
 def claude_sections(phys, names, text=None):
@@ -511,8 +524,8 @@ def tree_entries(phys, mounts, skip, own, leave, rev="HEAD"):
 def identity(root, record=None, rev="HEAD"):
     """The store identity of the lane at root. In git it is `tree <sha256>` over the files of each `SAID.mounts:` path
     at HEAD (a linked mount or one that is its own repo by its HEAD tree), the `## Lane` block and CHANGELOG.md, plus
-    `dirty <sha256>` when any of them differs from HEAD. The record, the working dir, feature specs and task logs and any other commit
-    never count. With rev, the same over that commit, with no dirty part."""
+    `dirty <sha256>` when any of them differs from HEAD. The record, the working dir, feature specs, task logs, span files and any other
+    commit never count. With rev, the same over that commit, with no dirty part."""
     phys = os.path.realpath(os.path.abspath(root))
     sha = git_sha(phys)
     working = (lane_key(phys, "working") or "").strip().strip("`'\"")
@@ -619,7 +632,7 @@ def lane_scope(root):
 
 def lane_pathspec(scope):
     """The git pathspec of the lane's own paths, relative to the lane root."""
-    return ["."] + [":(exclude,literal)%s" % x for x in scope]
+    return [".", SPAN_PATHSPEC] + [":(exclude,literal)%s" % x for x in scope]
 
 
 def lane_leave(scope):
@@ -655,8 +668,9 @@ def docs_rel(phys, docs, key, fid):
 
 
 def docs_pathspec(phys, docs, fid):
-    """The docs diff's pathspec: the docs root minus the SAID.working: root and the feature's own task log."""
-    out = ["."]
+    """The docs diff's pathspec: the docs root minus the SAID.working: root, the feature's own task log and the span
+    files."""
+    out = [".", SPAN_PATHSPEC]
     for key in ("working", "task-log"):
         rel = docs_rel(phys, docs, key, fid)
         if rel:
