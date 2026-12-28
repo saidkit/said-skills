@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""What each builder of a fan-out round changed, read from git and compared before the first close.
+"""What each builder of a round changed, read from git and compared before the first close.
 
-  arms.py start   --root <lane-root> --round <dir> --arm <task-id> --arm <task-id>...
+  arms.py start   --root <lane-root> --round <dir> --arm <task-id> [--arm <task-id>]...
   arms.py take    --root <lane-root> --round <dir> --arm <task-id> <file>...
   arms.py leave   --root <lane-root> --round <dir> --arm <task-id> <file>...
   arms.py compare --root <lane-root> --round <dir> [--listed <task-id>=<file>]... [--settled <file>]...
@@ -106,8 +106,8 @@ def at_start(root, book, rel):
 
 
 def start(root, folder, arms):
-    if len(set(arms)) < 2 or not all(re.fullmatch(r"[A-Za-z0-9-]+", a) for a in arms):
-        raise Error("start needs two --arm task ids or more")
+    if not arms or len(set(arms)) < len(arms) or not all(re.fullmatch(r"[A-Za-z0-9-]+", a) for a in arms):
+        raise Error("start needs one --arm task id or more, each given once, of letters, digits and dashes")
     os.makedirs(folder, exist_ok=True)
     book, record = {"arms": arms, "trees": {}, "files": {}}, []
     for prefix, tree in trees(root).items():
