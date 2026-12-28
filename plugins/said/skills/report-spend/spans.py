@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """The spans of a feature, read from the logs of Claude Code into `<docs-root>/features/<id>.spans.jsonl`.
 
-  spans.py <feature-id> [--root <lane-root>] [--profile <dir>] [--out <file>]
+  spans.py <feature-id> [--root <lane-root>] [--profile <dir>] [--out <file>] [--page [<file>]]
+
+`--page` then makes the page of the span file, `<working>/report-<id>.html` (beside `--out` when that is given), keeps
+it out of the uncommitted files of this clone, and says in a few lines where the time and the money went.
 
 One line a span: a run of answers of one session or helper on one task and phase with one model. `cache_write_1h` is the
 part of `cache_write` kept for an hour. A line with null tokens and `result: lost` is a log that could not be read.
@@ -31,6 +34,7 @@ import uuid
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board"))
 import gate_record  # noqa: E402  the one reader of the lane block
+import page as report  # noqa: E402  the price list and the page
 
 TOKENS = ("in", "out", "cache_write", "cache_write_1h", "cache_read")
 SKILLS = {"impl": "build", "architect": "spec", "add-task": "spec", "uxtoc": "spec", "review-feature": "feature-review",
@@ -43,6 +47,7 @@ TITLES = ((r"(re)?build\b|implement\b", "build"), (r"(mend|fix)\b", "mend"), (r"
 USAGE = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 TASKED = ("build", "mend", "review", "close")
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
+ID = r"[A-Za-z][A-Za-z0-9]*?-?\d+(?:-[A-Za-z0-9]+)*(?![A-Za-z0-9])"
 REFS = ("HEAD", "--branches", "--remotes")  # every branch, and no stash
 UNION = "*.spans.jsonl merge=union"
 RANK = ("haiku", "sonnet", "opus", "fable")  # weakest first; another model is never called stronger
@@ -121,6 +126,7 @@ class Project:
                 elif "**Blocked-on question:**" in block:
                     self.held.add(task)
         self.ids.setdefault(fid, (fid, ""))
+        self.series = {re.sub(r"-?\d.*", "", i) for i in self.ids}
         self.logs = [path for path, feature in logs.items() if feature == fid]
         working = (gate_record.lane_key(root, "working") or docs.rstrip("/") + "/working/<id>/").strip().strip("`'\"")
         self.working = os.path.join(root, working.replace("<id>", fid))
@@ -204,18 +210,24 @@ class Project:
                         held["end"] = stamp(at)
         return list(seen.values())
 
-    def named(self, text):
-        """(feature, task) of the first known id in a text; else of an id of the same series that this checkout does not
-        hold yet, so a later feature is not counted to this one; else None."""
+    def named(self, text, command=False):
+        """(feature, task) of the first known id in a text; else of an id of a series in use that this checkout does not
+        hold (a later feature, a feature of another lane), so its work is not counted to this one; else None. The id a
+        command is given comes first, and its series is in use from then on."""
         words = [w.upper() for w in WORD.findall(text or "")]
+        if command:
+            at = re.match(r"\W*(%s)" % ID, text or "") or re.search(r"/(?:features|working)/(%s)" % ID, text or "")
+            if at and (re.sub(r"-?\d.*", "", at.group(1).upper()) in self.series or not any(w in self.ids for w in words)):
+                words = [at.group(1).upper()]
+                self.series.add(re.sub(r"-?\d.*", "", words[0]))
         for word in words:
             if word in self.ids:
                 return self.ids[word]
-        series = {re.sub(r"\d.*", "", i) for i in self.ids}
         for word in words:
-            at = re.match(r"([A-Z][A-Z0-9]*?-?)\d+(?=-|$)", word)
-            if at and at.group(1) in series:
-                return self.ids.get(at.group(0), (at.group(0), ""))
+            at = re.match(r"([A-Z][A-Z0-9]*?)-?(\d+)(?=-|$)", word)
+            if at and at.group(1) in self.series:
+                same = [f for f, task in self.ids.values() if not task and re.fullmatch(r"%s-?0*%d" % (at.group(1), int(at.group(2))), f)]
+                return (same[0] if same else "%s-%d" % (at.group(1), int(at.group(2))), "")
         return None
 
 
@@ -277,10 +289,11 @@ class Log:
         if not readable(usage):
             self.lost.append(t)
             return
-        self.ended = message.get("stop_reason") == "end_turn"
+        self.ended = message.get("stop_reason") == "end_turn" or any(b.get("name") == "SubagentHandback" for b in blocks)
         if message["id"] in self.taken:
             return
         self.turn(turns, message["id"], t, message.get("model"), usage)
+        turns[message["id"]]["ended"] = self.ended
         for n, more in enumerate(usage.get("iterations") or []):
             if more.get("type") in ("compaction", "advisor_message"):  # not part of the figures above
                 self.turn(turns, "%s+%d" % (message["id"], n), t, more.get("model") or message.get("model"), more)
@@ -361,7 +374,7 @@ def main_spans(log, project):
     """Label the answers of a session: [(label, turn)], {id of an Agent call: (label, role, real)} and the labels of its
     compactions. A real helper builds the task it names or is a check in a known form; only those count as a try."""
     state = {"feature": None, "task": "", "phase": "build", "about": ""}  # about: the task the phase was entered for
-    reviewed, turns, spawned, open_, wrote, built = {}, [], {}, [], None, False
+    reviewed, turns, spawned, open_, wrote, built, entered = {}, [], {}, [], None, False, set()
     compacts = []
     times = sorted(log.times)
     commits = [c for c in project.commits if times and c[0] >= times[0]]
@@ -413,7 +426,15 @@ def main_spans(log, project):
             built = built or name == "impl"
             if name == "add-task" and state["phase"] in TASKED and built:
                 phase = None  # a task added while building: the build goes on
-            enter(project.named(args), phase)
+            found = project.named(args, command=True)
+            feature = found[0] if found else state["feature"]
+            if phase == "scope" and feature not in entered:  # what came before the scope led to it
+                for one in turns:
+                    if one["feature"] == feature or one["feature"] is None and not entered:
+                        one.update(phase="scope", task="")
+            if phase:
+                entered.add(feature)
+            enter(found, phase)
             checked(state["task"], phase)
         elif item[0] == "agent":
             _, _, call, given = item
@@ -426,6 +447,7 @@ def main_spans(log, project):
                 found = project.named(title)
             moves = bool(known and found and found[1])
             if moves:
+                entered.add(found[0])
                 built = built or role == "builder"
                 enter(found, phase)
                 own = dict(state)
@@ -464,15 +486,16 @@ def main_spans(log, project):
 
 
 def runs(labelled):
-    """Answers in a row with one label and model make one span."""
+    """Answers in a row with one label and model make one span; a long silence after the end of a turn parts it."""
     out = []
     for one in labelled:
         turn = one["turn"]
         key = (one["feature"], one["task"], one["phase"], one["tries"], turn["model"])
-        if not out or out[-1]["key"] != key:
+        silent = out and out[-1].get("ended") and turn["start"] - out[-1]["end"] > NEAR  # its turn was over: nobody at work
+        if not out or out[-1]["key"] != key or silent:
             out.append({"key": key, "start": turn["start"], "end": turn["end"], "wait": 0, **{k: 0 for k in TOKENS}})
         span = out[-1]
-        span["end"] = max(span["end"], turn["end"])
+        span["end"], span["ended"] = max(span["end"], turn["end"]), turn.get("ended")
         for k in TOKENS + ("wait",):
             span[k] += turn[k]
     return out
@@ -770,16 +793,48 @@ def merged(old, new, held, missed):
     return [r for rows in out.values() for r in rows]
 
 
-def union(folder):
-    """Two clones that add lines merge with no conflict: a setting of this clone alone, the project gets no file for it."""
-    path = git(folder, "rev-parse", "--path-format=absolute", "--git-path", "info/attributes").strip()
+def clone_line(folder, name, wanted):
+    """A line in a file of this clone alone under `.git/info/`: the project gets no file and no tracked file changes."""
+    path = git(folder, "rev-parse", "--path-format=absolute", "--git-path", "info/" + name).strip()
     if not path:
         return
     had = text_of(path)
-    if UNION not in had.splitlines():
+    if wanted not in had.splitlines():
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a", encoding="utf-8") as fh:
-            fh.write(("\n" if had and not had.endswith("\n") else "") + UNION + "\n")
+            fh.write(("\n" if had and not had.endswith("\n") else "") + wanted + "\n")
+
+
+def union(folder):
+    """Two clones that add lines merge with no conflict."""
+    clone_line(folder, "attributes", UNION)
+
+
+def make_page(project, target, path):
+    """Write the page of the span file and say what it says; a fault is one line, never an error."""
+    fid = project.fid
+    try:
+        rows, events = read(target), merged_events([], parse(target)[1])
+        if not rows:
+            print("report: %s: nothing to show, no page" % fid)
+            return
+        titles = {t.upper(): title for log in project.logs
+                  for t, title in re.findall(r"(?m)^## ([A-Za-z0-9-]+):[ \t]*(.*)$", text_of(log))}
+        text, said = report.render(fid, rows, events, titles)
+        folder = os.path.dirname(path)
+        os.makedirs(folder, exist_ok=True)
+        top = git(folder, "rev-parse", "--show-toplevel").strip()
+        if top:
+            inner = os.path.relpath(os.path.realpath(path), os.path.realpath(top))
+            clone_line(folder, "exclude", "/" + re.sub(r"([*?\[\\])", r"\\\1", inner.replace(os.sep, "/")))
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    except Exception as e:  # the page never stops the work
+        print("report: %s: no page (%s)" % (fid, type(e).__name__))
+        return
+    print("report: %s: %s" % (path, said[0]))
+    for one in said[1:]:
+        print(one)
 
 
 def main(argv=None):
@@ -788,6 +843,7 @@ def main(argv=None):
     ap.add_argument("--root", default=".")
     ap.add_argument("--profile", default=os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
     ap.add_argument("--out")
+    ap.add_argument("--page", nargs="?", const="")
     a = ap.parse_args(argv)
     root, fid = os.path.realpath(a.root), a.feature.upper()
     if not re.fullmatch(r"[A-Z]+-?\d+(-[A-Z0-9]+)*", fid) or not os.path.isfile(os.path.join(root, "CLAUDE.md")):
@@ -838,6 +894,9 @@ def main(argv=None):
         print("spans: %s: not written" % shown)
         return 0
     print("spans: %s: %d lines, %d new or changed%s" % (shown, len(rows) + len(events), added, "; not read: " + said if said else ""))
+    if a.page is not None:
+        folder = os.path.dirname(target) if a.out else project.working
+        make_page(project, target, os.path.abspath(a.page or os.path.join(folder, "report-%s.html" % fid)))
     return 0
 
 
