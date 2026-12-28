@@ -17,7 +17,7 @@ Standing for the whole run — the head of this file is what a compaction re-att
 
 This skill drives an architected task from `Status: Todo` to `Status: Done` through three phases: Phase A classifies + inventories the work against the task's Acceptance checklist; Phase B implements rule-by-rule, each new behaviour with its test; Phase C verifies via the parity check + the quality gate + the close-of-task 5-step review, each `per profile.<slot>`. The Architect step is the input boundary (this skill reads what `/said:architect` produced); the output boundary is Phase C step 7: it commits, or hands off, as the lane's `R-COMMIT-01` rule says; push and merge stay the operator's, never auto-driven.
 
-The skill itself is the orchestrator — there is NO separate agent. You — the main agent — drive three sequential phases within ONE invocation. Each phase declares its stance up front so verification work and implementation don't blur. **No pause between phases, rules or tasks: report a line and go on.** Only an operator question waits, and it holds this task alone (`references/phase-b.md`, **Operator questions**).
+This skill starts no builder: whoever runs it, the operator's session on a typed `/said:impl <task-id>` or a helper `said:said` started, drives the three phases itself within ONE invocation. Each phase declares its stance up front so verification work and implementation don't blur. **No pause between phases, rules or tasks: report a line and go on.** Only an operator question waits, and it holds this task alone (`references/phase-b.md`, **Operator questions**).
 
 **Single-pass goal.** Multiple "Pass 1 / Pass 2 / Pass 3" entries in a closed task's `### Fix` block = failure mode. The whole point of conformance-fold Acceptance (the Architect step's settlement) + 3-phase driver is to make every task close single-pass. If you find yourself thinking "I'll defer X to a Pass 2" mid-Phase B — STOP. Either widen Phase B to satisfy X now, or split X into a new task via `/said:add-task`; X is an operator question only when it changes what the product does in a way no requirement states.
 
@@ -28,8 +28,8 @@ The user invokes:
 - `/said:impl <task-id>` — single-task run; feature-id auto-derived (see Step 0).
 - `/said:impl <task-id-1> <task-id-2> ...` — explicit batch; all task-ids must share one feature.
 - `/said:impl <feature-id>` — whole-feature mode: drives every `Status: Todo` task in file order, one after another; a task held by an operator question, and one that depends on it, is passed over. Idempotent — re-running picks up at the next `Status: Todo` after closures.
-- `/said:impl <task-id> arm` — **fan-out arm** (SKILL-level, issued only by `said:said`): Step 0 + Phase A + Phase B, no log write, no commit, returning a close block. See **Fan-out forms**.
-- `/said:impl <task-id> close` — **fan-out close** (main): apply an arm's returned close block, then run Phase C. See **Fan-out forms**.
+- `/said:impl <task-id> arm` — **the builder's form** (issued only by `said:said`, to a helper): Step 0 + Phase A + Phase B, no log write, no commit, returning a close block. See **Fan-out forms**.
+- `/said:impl <task-id> close` — **main's form**: check an arm's returned close block, then run Phase C on its work. See **Fan-out forms**.
 
 If a task ID doesn't resolve, batch task-ids don't share a feature, or a task is already `Status: Done` — BLOCK + redirect (`/said:add-task <feature-id>` for follow-ups, never amend closed tasks; `/said:architect` for new features).
 
@@ -84,7 +84,7 @@ Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-c.md` (Contract rule 1) an
 
 ## Fan-out forms — `arm` and `close`
 
-Two SKILL-level forms let `said:said` build independent tasks of a feature side by side (arms build, main decides). Procedure: `Read ${CLAUDE_SKILL_DIR}/references/fan-out.md` when Step 0 #1 selects either form.
+Two forms by which `said:said` has a helper build a task and main close it (arms build, main decides). Procedure: `Read ${CLAUDE_SKILL_DIR}/references/fan-out.md` when Step 0 #1 selects either form.
 
 ## Step Final — Exit
 

@@ -16,7 +16,7 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 | **Observe** | `said:board` (web page by default, `--cli` terminal, `--json` data) | read-only board — where every feature sits in the phase chain, what's stalled or waiting, and the exact command that advances it |
 | **Manage** | `said:backlog` | the backlog, on your plain ask in chat: add an entry with its notes or idea document, reword, tick or cancel one, remove one an agent added, set its priority, promote it to a lane's feature (plan, one yes), lint or migrate the file, answer questions about it; an agent's proposal waits for your yes; written through one engine; never a todo line |
 | **Recall** | `said:precedent` | precedent/decision-record search: what the project already decided (`CLAUDE.md`, memory, ADRs, working dirs, probes), before you propose a default |
-| **Orchestrate** | `said:said` (single feature), `said:flow` (multi-lane) | drive a feature through the whole chain in one session to a printed `goal: done` signal — invoked by the `said!!` / `flow!!` operator macros; `said:said` **fans out** independent tasks to `said:impl <task> arm` builders, two at a time, then `said:impl <task> close` serially in main |
+| **Orchestrate** | `said:said` (single feature), `said:flow` (multi-lane) | drive a feature through the whole chain in one session to a printed `goal: done` signal — invoked by the `said!!` / `flow!!` operator macros; `said:said` has a fresh helper on Sonnet build each task (`said:impl <task> arm`), two side by side when they are independent; the main session reviews, closes and commits (`said:impl <task> close`) |
 
 ### Subagents (spawned by the skills)
 
