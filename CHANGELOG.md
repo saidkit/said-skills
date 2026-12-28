@@ -2,7 +2,7 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-28
 
 - **Changed:** `/said:said` no longer writes the tasks of a feature in your main session. A fresh helper on Sonnet builds each task, two side by side when they are independent; the main session starts it, has the work reviewed by another helper, closes and commits. Opus builds only for a reason stated before the start, or after two failed tries. The helpers start with the Agent tool; the Workflow tool is no longer used. `/said:impl <task-id>` typed by you, and a one-line change, are built in your session as before.
 - **Fixed:** the review of a helper's task gets its new files and the changes in a linked docs repo too, and a file that was already changed before the task started stays out of its commit.
