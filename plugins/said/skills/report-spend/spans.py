@@ -1,0 +1,679 @@
+#!/usr/bin/env python3
+"""The spans of a feature, read from the logs of Claude Code into `<docs-root>/features/<id>.spans.jsonl`.
+
+  spans.py <feature-id> [--root <lane-root>] [--profile <dir>] [--out <file>]
+
+One line a span: a run of answers of one session or helper on one task and phase with one model. `cache_write_1h` is the
+part of `cache_write` kept for an hour. A line with null tokens and `result: lost` is a log that could not be read.
+The phase follows the process. Three things move a session to a feature or a task: a `said:` command that does work on
+it, a helper whose prompt runs `said:impl <task>`, and a said helper type or a build, mend or review title that names a
+task. A session that none of them names belongs to the feature whose file it wrote first. A commit that names a task takes the work just before it. Nothing else of a log is kept: no text, path or price.
+
+The profile is --profile, else $CLAUDE_CONFIG_DIR, else ~/.claude. A log not readable never stops the run: one line says
+what was not read, lines already there are kept, exit 0. Exit 2 = a usage error.
+"""
+import argparse
+import bisect
+import datetime
+import glob
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import uuid
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board"))
+import gate_record  # noqa: E402  the one reader of the lane block
+
+TOKENS = ("in", "out", "cache_write", "cache_write_1h", "cache_read")
+SKILLS = {"impl": "build", "architect": "spec", "add-task": "spec", "uxtoc": "spec", "review-feature": "feature-review",
+          "review-qa": "qa", "review-ux": "screens", "accept": "accept", "debrief": "debrief", "said": None, "flow": None}
+CHECKS = ("review", "feature-review", "screens", "qa")
+NEAR = 600  # a commit takes work only when the session wrote something this many seconds before it
+TITLES = ((r"(re)?build\b|implement\b", "build"), (r"(mend|fix)\b", "mend"), (r"qa\b", "qa"),
+          (r"feature (review|read)\b", "feature-review"),
+          (r"(code |skill-text )?review\b|cold read\b|re-?check\b|audit\b|attack\b", "review"))
+USAGE = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+TASKED = ("build", "mend", "review", "close")
+WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
+REFS = ("HEAD", "--branches", "--remotes")  # every branch, and no stash
+UNION = "*.spans.jsonl merge=union"
+
+
+def when(text):
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+
+
+def stamp(seconds):
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def git(tree, *args):
+    r = subprocess.run(["git", "-C", tree] + list(args), capture_output=True, text=True, errors="replace")
+    return r.stdout if r.returncode == 0 else ""
+
+
+def text_of(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+class Project:
+    """What the lane's own files say: the ids, the state of each task, the commits that name one."""
+
+    def __init__(self, root, fid):
+        self.root, self.fid = root, fid
+        docs = (gate_record.lane_key(root, "docs-root") or "docs/").strip().strip("`'\"")
+        self.features = os.path.join(root, docs, "features")
+        self.ids, self.done, self.held, logs = {}, set(), set(), {}
+        for path in sorted(glob.glob(os.path.join(glob.escape(self.features), "*.md"))):
+            name = os.path.basename(path)
+            found = re.match(r"([A-Za-z]+-?\d+(?:-[A-Z0-9]+)*)", name)
+            if not found:
+                continue
+            feature = found.group(1).upper()
+            self.ids[feature] = (feature, "")
+            if name.endswith(".tasks.md"):
+                logs[path] = feature
+        for path, feature in logs.items():
+            for block in re.split(r"(?m)^## ", text_of(path))[1:]:
+                head = re.match(r"([A-Za-z0-9-]+):", block)
+                if not head or not any(c.isdigit() for c in head.group(1)):
+                    continue
+                task = head.group(1).upper()
+                self.ids[task] = (feature, task)
+                if re.search(r"(?m)^\*\*Status:\*\*\s*Done", block):
+                    self.done.add(task)
+                elif "**Blocked-on question:**" in block:
+                    self.held.add(task)
+        self.ids.setdefault(fid, (fid, ""))
+        repos = [root, gate_record.docs_repo(root)]
+        self.commits = sorted({(int(line.split(" ", 1)[0]), self.ids[w.upper()][1])
+                               for repo in repos if repo for line in git(repo, "log", *REFS, "--format=%ct %s").splitlines()
+                               for w in WORD.findall(line.split(" ", 1)[1]) if self.ids.get(w.upper(), ("", ""))[1]})
+        spec = os.path.realpath(os.path.join(self.features, fid + ".md"))
+        born = git(os.path.dirname(spec), "log", *REFS, "--format=%ct", "--", spec).split()
+        self.since = min(map(int, born)) - 14 * 86400 if born else 0
+        top = git(root, "rev-parse", "--show-toplevel").strip() or root
+        inner = os.path.relpath(root, os.path.realpath(top))
+        trees = [line[9:] for line in git(root, "worktree", "list", "--porcelain").splitlines() if line.startswith("worktree ")]
+        self.roots = sorted({os.path.normpath(os.path.join(t, inner)) for t in trees} | {root})
+
+    def named(self, text):
+        """(feature, task) of the first known id in a text; else of an id of the same series that this checkout does not
+        hold yet, so a later feature is not counted to this one; else None."""
+        words = [w.upper() for w in WORD.findall(text or "")]
+        for word in words:
+            if word in self.ids:
+                return self.ids[word]
+        series = {re.sub(r"\d.*", "", i) for i in self.ids}
+        for word in words:
+            at = re.match(r"([A-Z][A-Z0-9]*?-?)\d+(?=-|$)", word)
+            if at and at.group(1) in series:
+                return self.ids.get(at.group(0), (at.group(0), ""))
+        return None
+
+
+class Log:
+    """One log file: its answers, and the events of the process among them, in file order."""
+
+    def __init__(self, path, helper=False, taken=()):
+        self.items, self.bad, self.errors, self.ended, self.taken = [], 0, set(), False, taken
+        self.times, self.lost, turns, asked, idle = [], [], {}, {}, None
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    d = json.loads(line)
+                    self.record(d, helper, turns, asked)
+                    idle = self.waited(d, idle, turns, asked)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    self.bad += 1
+        self.known, self.unread, self.keys = bool(self.times), len(self.lost), set(turns)
+        self.tokens = total(turns.values())
+
+    def record(self, d, helper, turns, asked):
+        kind = d.get("type")
+        if d.get("isSidechain") and not helper:
+            return
+        if kind not in ("user", "assistant"):
+            message = d.get("message")
+            if str(kind).startswith("assistant") or (isinstance(message, dict) and "usage" in message):
+                self.lost.append(when(d["timestamp"]))  # an answer under another name
+            return
+        t = when(d["timestamp"])
+        self.times.append(t)
+        content = d["message"].get("content")
+        blocks = content if isinstance(content, list) else []
+        if kind == "user":
+            typed = re.search(r"<command-name>/?said:([a-z-]+)</command-name>(?:.*?<command-args>(.*?)</command-args>)?",
+                              content, re.S) if isinstance(content, str) else None
+            if typed:
+                self.items.append(("skill", t, typed.group(1), typed.group(2) or ""))
+            self.errors |= {b.get("tool_use_id") for b in blocks if b.get("type") == "tool_result" and b.get("is_error")}
+            return
+        message = d["message"]
+        for b in blocks:
+            if b.get("type") != "tool_use":
+                continue
+            name, given = b.get("name"), b.get("input") or {}
+            if name == "Skill" and str(given.get("skill", "")).startswith("said:"):
+                self.items.append(("skill", t, given["skill"][5:], str(given.get("args", ""))))
+            elif name in ("Agent", "Task"):
+                self.items.append(("agent", t, b["id"], given))
+            elif name in ("Write", "Edit"):
+                self.items.append(("file", t, str(given.get("file_path", ""))))
+            elif name == "AskUserQuestion":
+                asked[b["id"]] = (t, message["id"])
+        if "forkedFrom" in d or str(message.get("model", "")).startswith("<"):
+            return
+        usage = message.get("usage")
+        if not readable(usage):
+            self.lost.append(t)
+            return
+        self.ended = message.get("stop_reason") == "end_turn"
+        if message["id"] in self.taken:
+            return
+        self.turn(turns, message["id"], t, message.get("model"), usage)
+        for n, more in enumerate(usage.get("iterations") or []):
+            if more.get("type") in ("compaction", "advisor_message"):  # not part of the figures above
+                self.turn(turns, "%s+%d" % (message["id"], n), t, more.get("model") or message.get("model"), more)
+
+    def turn(self, turns, key, t, model, usage):
+        one = turns.get(key)
+        if not one:
+            found = re.search(r"claude-[a-z0-9]+(?:-[a-z0-9]+)*", str(model))
+            one = turns[key] = {"start": t, "end": t, "wait": 0, "model": found.group(0) if found else "other",
+                                **{k: 0 for k in TOKENS}}
+            self.items.append(("turn", t, one))
+        made = usage.get("cache_creation") or {}
+        now = (usage.get("input_tokens"), usage.get("output_tokens"), usage.get("cache_creation_input_tokens"),
+               made.get("ephemeral_1h_input_tokens"), usage.get("cache_read_input_tokens"))
+        for k, v in zip(TOKENS, now):
+            one[k] = max(one[k], int(v or 0))
+        one["end"] = max(one["end"], t)
+
+    def waited(self, d, idle, turns, asked):
+        """Add the time the operator took to the answer before it; returns the answer now waiting for him."""
+        kind = d.get("type")
+        if kind == "assistant" and d.get("message", {}).get("stop_reason") == "end_turn":
+            return turns.get(d["message"].get("id"))
+        if kind != "user" or d.get("isSidechain"):
+            return idle
+        content = d["message"].get("content")
+        for b in content if isinstance(content, list) else []:
+            if b.get("type") == "tool_result" and b.get("tool_use_id") in asked:
+                t, key = asked.pop(b["tool_use_id"])
+                self.pause(turns.get(key), when(d["timestamp"]) - t, when(d["timestamp"]))
+                return idle
+        if d.get("isMeta") or (isinstance(content, list) and any(b.get("type") == "tool_result" for b in content)):
+            return idle
+        text = content if isinstance(content, str) else ""
+        his = (d.get("promptSource") != "system" and not d.get("origin") and d.get("turnOrigin") not in ("peer", "task_notification")
+               and not re.match(r"\s*<(task-notification|local-command)", text))
+        if idle and his:
+            self.pause(idle, when(d["timestamp"]) - idle["end"], when(d["timestamp"]))
+        return None
+
+    @staticmethod
+    def pause(turn, seconds, until):
+        if turn and seconds > 0:
+            turn["wait"] += seconds
+            turn["end"] = max(turn["end"], until)
+
+
+def readable(usage):
+    """Whether the figures of an answer are in the form known here; another form is never counted as zero."""
+    if not isinstance(usage, dict) or not all(isinstance(usage.get(k), int) for k in USAGE):
+        return False
+    made = usage.get("cache_creation")
+    return not made or "ephemeral_1h_input_tokens" in made
+
+
+def agent_work(given, project):
+    """(phase, role, known) of a helper. `known` is "impl" for a prompt that runs `said:impl <task>`, "form" for a said
+    helper type or a clear title, else "": such a helper moves nothing."""
+    kind, title = str(given.get("subagent_type", "")).lower(), str(given.get("description", "")).strip().lower()
+    if kind.startswith("said:"):
+        if "scope" in kind:
+            return "scope", "reviewer" if re.search("auditor|attacker|judge", kind) else "builder", "form"
+        for word, phase in (("feature-reviewer", "feature-review"), ("ux-reviewer", "screens"), ("gate-reader", "review")):
+            if word in kind:
+                return phase, "reviewer", "form"
+    asked = re.search(r"(?:^\W*|\brun\W+)said:impl\s+([A-Za-z0-9-]+)", str(given.get("prompt", "")), re.I)
+    if asked and project.ids.get(asked.group(1).upper(), ("", ""))[1]:
+        return None, "builder", "impl"
+    for pattern, phase in TITLES:
+        if re.match(pattern, title):
+            if phase == "review" and re.search(r"\bscope\b", title):
+                phase = "scope"
+            return phase, "builder" if phase in ("build", "mend") else "reviewer", "form"
+    return None, "reviewer" if kind == "explore" or re.search("reviewer|auditor|attacker|judge", kind) else "builder", ""
+
+
+def main_spans(log, project):
+    """Label the answers of a session: [(label, turn)], and {id of an Agent call: (label, role, real)}. A real helper
+    builds the task it names or is a check in a known form; only those count as a try."""
+    state = {"feature": None, "task": "", "phase": "build", "about": ""}  # about: the task the phase was entered for
+    reviewed, turns, spawned, open_, wrote, built = {}, [], {}, [], None, False
+    times = sorted(log.times)
+    commits = [c for c in project.commits if times and c[0] >= times[0]]
+
+    def border(until):
+        while commits and commits[0][0] <= until:
+            at, task = commits.pop(0)
+            if at - times[bisect.bisect_right(times, at) - 1] > NEAR:
+                continue
+            feature = project.ids[task][0]
+            for one in open_:
+                if one["feature"] in (None, feature) and not one["task"] and one["phase"] in TASKED:
+                    one["task"], one["feature"] = task, feature
+            closes_spec = state["phase"] == "spec" and state["feature"] == feature
+            if task in (state["task"], state["about"]) or closes_spec:  # a task is closed: back to building
+                state.update(task="", phase="build", about="")
+                open_.clear()
+            elif any(o["task"] == task for o in open_):
+                open_.clear()
+
+    def enter(found, phase):
+        if found:
+            if found[0] != state["feature"]:
+                state.update(task="", phase="build")
+            state["feature"] = found[0]
+            if found[1]:
+                state["task"] = found[1]
+        if phase:
+            state["about"] = found[1] if found else ""
+            if phase not in TASKED or (found and not found[1]):
+                state["task"] = ""
+            if phase == "build" and reviewed.get(state["task"]) and state["task"]:
+                phase = "mend"
+            state["phase"] = phase
+
+    def checked(task, phase):
+        if phase in CHECKS:
+            reviewed[task] = reviewed.get(task, 0) + 1
+
+    for item in log.items:
+        border(item[1])
+        if item[0] == "skill":
+            _, _, name, args = item
+            if name not in SKILLS and not name.startswith("scope-"):
+                continue  # a command that only reads moves nothing
+            phase = "scope" if name.startswith("scope-") else SKILLS.get(name)
+            if name == "impl" and re.search(r"\bclose\b", args):
+                phase = "close"
+            built = built or name == "impl"
+            if name == "add-task" and state["phase"] in TASKED and built:
+                phase = None  # a task added while building: the build goes on
+            enter(project.named(args), phase)
+            checked(state["task"], phase)
+        elif item[0] == "agent":
+            _, _, call, given = item
+            phase, role, known = agent_work(given, project)
+            title = str(given.get("description", ""))
+            if known == "impl":
+                found = project.named(re.search(r"said:impl\s+([A-Za-z0-9-]+)", str(given.get("prompt", ""))).group(1))
+                phase = "mend" if reviewed.get(found[1]) else "build"
+            else:
+                found = project.named(title)
+            moves = bool(known and found and found[1])
+            if moves:
+                built = built or role == "builder"
+                enter(found, phase)
+                own = dict(state)
+            else:  # a label of its own: the session's state stays
+                feature = found[0] if found and (known or found[0] == state["feature"]) else state["feature"]
+                inside = state["phase"] if feature == state["feature"] else "build"
+                own = {"feature": feature, "phase": phase or inside, "task": ""}
+                if own["phase"] in TASKED:
+                    own["task"] = found[1] if found and found[1] else state["task"] if feature == state["feature"] else ""
+            spawned[call] = (own, role, moves or bool(known) and role == "reviewer")  # a check of a whole feature is a try too
+            open_.append(own)
+            if moves:
+                checked(own["task"], own["phase"])
+        elif item[0] == "file":  # moves nothing; names the feature of a session that nothing else names
+            at = re.search(r"/(features|working)/([A-Za-z]+-?\d+(?:-[A-Z0-9]+)*)(?=[./])", item[2])
+            if at and not wrote and at.group(2).upper() in project.ids:
+                wrote = (project.ids[at.group(2).upper()][0], "spec" if at.group(1) == "features" else "scope")
+        else:
+            one = dict(state, turn=item[2], tries=max(1, reviewed.get(state["task"], 0)) if state["phase"] == "mend" else 1)
+            turns.append(one)
+            open_.append(one)
+    if times:
+        border(times[-1] + NEAR)
+    first = next((o["feature"] for o in turns if o["feature"]), None) or next(
+        (s[0]["feature"] for s in spawned.values() if s[0]["feature"]), None) or state["feature"]
+    if not first and wrote:
+        first = wrote[0]
+        for one in turns:
+            one["phase"] = wrote[1]
+    for one in turns + [s[0] for s in spawned.values()]:
+        one["feature"] = one["feature"] or first
+    return turns, spawned
+
+
+def runs(labelled):
+    """Answers in a row with one label and model make one span."""
+    out = []
+    for one in labelled:
+        turn = one["turn"]
+        key = (one["feature"], one["task"], one["phase"], one["tries"], turn["model"])
+        if not out or out[-1]["key"] != key:
+            out.append({"key": key, "start": turn["start"], "end": turn["end"], "wait": 0, **{k: 0 for k in TOKENS}})
+        span = out[-1]
+        span["end"] = max(span["end"], turn["end"])
+        for k in TOKENS + ("wait",):
+            span[k] += turn[k]
+    return out
+
+
+def line(project, machine, session, agent, role, key, result, span=None):
+    feature, task, phase, tries, model = key
+    return {"feature": feature, "task": task, "phase": phase, "try": tries, "role": role, "model": model,
+            "machine": machine, "session": session, "agent": agent,
+            "start": stamp(span["start"]) if span else "", "end": stamp(span["end"]) if span else "",
+            "wait": round(span.get("wait", 0) / 60, 1) if span else 0,
+            **{k: span.get(k) if span else None for k in TOKENS}, "result": result}
+
+
+def gap(project, machine, session, agent, role, label, times):
+    span = {"start": min(times), "end": max(times), **{k: None for k in TOKENS}} if times else None
+    key = (project.fid, label.get("task", ""), label.get("phase", "build"), 1, "")
+    return line(project, machine, session, agent, role, key, "lost", span)
+
+
+def outcome(project, task, otherwise):
+    return "done" if task in project.done else "held" if task in project.held else otherwise
+
+
+def session_lines(project, machine, path, missed, old):
+    """(the lines of one session and its helpers that belong to the feature, {(session, agent): the tokens its log holds}).
+    `old` is what the file holds already."""
+    session = os.path.basename(path)[:-len(".jsonl")]
+    log = Log(path)
+    had = {r.get("agent"): r for r in old if r["session"] == session and r.get("agent") and r.get("in") is not None}
+    held = {(session, ""): log.tokens}
+    missed["records not read"] += log.bad + log.unread
+    turns, spawned = main_spans(log, project)
+    if not log.known or (log.unread and not turns):
+        missed["logs in an unknown form"] += 1
+        return [gap(project, machine, session, "", "main", {}, log.lost or log.times)], held
+    out, spans = [], runs(turns)
+    for n, span in enumerate(spans):
+        feature, task = span["key"][:2]
+        if feature == project.fid:
+            last = "unfinished" if n == len(spans) - 1 and not log.ended else "done"
+            out.append(line(project, machine, session, "", "main", span["key"],
+                            outcome(project, task, "unfinished") if task else last, span))
+    if log.unread and any(t["feature"] == project.fid for t in turns):
+        out.append(gap(project, machine, session, "", "main", {}, log.lost))
+    folder = os.path.join(glob.escape(path[:-len(".jsonl")]), "subagents", "**")
+    helpers = {}
+    for name in glob.glob(os.path.join(folder, "agent-*.jsonl"), recursive=True):
+        helpers[name[:-len(".jsonl")]] = {}
+    for name in glob.glob(os.path.join(folder, "agent-*.meta.json"), recursive=True):
+        try:
+            helpers[name[:-len(".meta.json")]] = dict(json.loads(text_of(name)))
+        except (ValueError, TypeError):
+            missed["helper logs not read"] += 1
+    taken, seen, found, strays, agents = set(log.keys), set(), [], 0, set()
+    for stem, info in sorted(helpers.items(), key=lambda h: (str(h[1].get("spawnDepth") or 1), h[0])):
+        agent = os.path.basename(stem)[len("agent-"):]
+        agents.add(agent)
+        try:
+            own = Log(stem + ".jsonl", helper=True, taken=taken)
+        except OSError:
+            own = None
+        call = info.get("toolUseId")
+        if call in spawned:
+            label, role, real = spawned[call]
+            seen.add(call)
+            held[(session, hashed(call))] = 0
+        else:  # no record of its start: the work the session was on when it began
+            strays += 1
+            before = [t for t in turns if own and own.times and t["turn"]["start"] <= min(own.times)]
+            label = dict((before[-1:] or turns[:1] or [{"feature": None, "task": "", "phase": "build"}])[0])
+            role, real = "reviewer" if "review" in str(info.get("agentType", "")).lower() else "builder", False
+        if own:
+            taken |= own.keys
+            held[(session, agent)] = own.tokens
+            for item in own.items:
+                if item[0] == "agent":
+                    phase, inner, _ = agent_work(item[3], project)
+                    spawned[item[2]] = (dict(label, phase=phase or label["phase"]), inner, False)
+        if label["feature"] != project.fid:
+            continue
+        if not own or own.unread or (own.bad and not own.keys):
+            missed["helper logs not read"] += 1
+            out.append(gap(project, machine, session, agent, role, label, own.lost or own.times if own else []))
+        if not own:
+            continue
+        missed["records not read"] += own.bad + own.unread
+        if not own.keys:
+            continue
+        finished = info.get("finished", own.ended)
+        found.append((min(own.times), agent, role, real, label, own, finished, os.path.getmtime(stem + ".jsonl")))
+    ordinal, builders, tries = {}, {}, {}
+    for _, agent, role, real, label, _, _, _ in sorted(found, key=lambda f: f[:2]):
+        group = (label["task"], label["phase"], role)
+        if real:
+            ordinal[group] = ordinal.get(group, 0) + 1
+            if role == "builder" and label["phase"] == "build":
+                builders[label["task"]] = agent
+        tries[agent] = ordinal[group] if real else 1
+    for _, agent, role, real, label, own, finished, touched in found:
+        task = label["task"]
+        if not finished:
+            result = "unfinished" if time.time() - touched < NEAR else "lost"
+        elif role == "reviewer" or not task:
+            result = "done"
+        elif real and label["phase"] == "build" and builders.get(task) != agent:
+            result = "failed"
+        else:
+            result = outcome(project, task, "unfinished")
+        labelled = [{"feature": project.fid, "task": task, "phase": label["phase"], "tries": tries[agent], "turn": i[2]}
+                    for i in own.items if i[0] == "turn"]
+        out += [line(project, machine, session, agent, role, s["key"], result, s) for s in runs(labelled)]
+    gone = [a for a in had if a not in agents]
+    missed["helper logs gone, their lines kept"] += len(gone)
+    unmatched = [i for i in log.items if i[0] == "agent" and i[2] not in seen and i[2] not in log.errors
+                 and spawned[i[2]][0]["feature"] == project.fid]
+    for item in unmatched[strays + len(gone):]:  # a helper whose log is nowhere
+        label, role, _ = spawned[item[2]]
+        missed["helper logs not read"] += 1
+        out.append(gap(project, machine, session, hashed(item[2]), role, label, [item[1]]))
+    return out, held
+
+
+def hashed(call):
+    """The name of a helper whose log was never seen."""
+    return hashlib.sha256(str(call).encode()).hexdigest()[:12]
+
+
+def slug(path):
+    return re.sub(r"[^A-Za-z0-9]", "-", path)
+
+
+def inside(path, root):
+    return path == root or path.startswith(root + os.sep)
+
+
+def of_project(data, project):
+    """Whether a log is of this project: it ran under a root, or ran above one and names that root as a whole path."""
+    cwds = {json.loads(b'"%s"' % c) for c in set(re.findall(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"', data))}
+    if any(inside(c, r) for c in cwds for r in project.roots):
+        return True
+    if cwds and not any(inside(r, c) for c in cwds for r in project.roots):
+        return False
+    return any(re.search(re.escape(r.encode()) + rb"(?![\w-]|\.\w)", data) for r in project.roots)
+
+
+def candidates(project, profile, known):
+    """The session logs that may hold work on the feature: of this project's folders, new enough, naming both."""
+    above, home = set(), os.path.expanduser("~")
+    for root in project.roots:
+        path = root
+        while path not in (home, os.path.dirname(path)):
+            above.add(slug(path))
+            path = os.path.dirname(path)
+    below = tuple(slug(r) + "-" for r in project.roots)
+    ids = {project.fid.encode()} | {t.encode() for t, (f, _) in project.ids.items() if f == project.fid}
+    for folder in sorted(glob.glob(os.path.join(glob.escape(profile), "projects", "*"))):
+        name = os.path.basename(folder)
+        if name not in above and not name.startswith(below):
+            continue
+        for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.jsonl"))):
+            try:
+                if os.path.basename(path)[:-6] not in known:
+                    if os.path.getmtime(path) < project.since:
+                        continue
+                    with open(path, "rb") as fh:
+                        data = fh.read()
+                    upper = data.upper()
+                    if not any(i in upper for i in ids) or not of_project(data, project):
+                        continue
+            except (OSError, ValueError):
+                pass
+            yield path
+
+
+def total(rows):
+    return sum((r.get("in") or 0) + (r.get("out") or 0) + (r.get("cache_write") or 0) + (r.get("cache_read") or 0) for r in rows)
+
+
+def parse(path):
+    """(the spans of a file, the lines that are none, as they stand)."""
+    rows, other = [], []
+    for text in text_of(path).split("\n"):
+        if not text.strip():
+            continue
+        try:
+            row = json.loads(text)
+            good = (all(isinstance(row[k], str) for k in ("session", "start", "end"))
+                    and all(isinstance(row.get(k, ""), str) for k in ("agent", "model"))
+                    and all(row.get(k) is None or isinstance(row[k], (int, float)) for k in TOKENS + ("wait",)))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            good = False
+        if good:
+            rows.append(row)
+        elif text not in other:
+            other.append(text)
+    return rows, other
+
+
+def fullest(rows):
+    """Of the lines of one session or helper and model, the set with the most tokens in which no two overlap."""
+    rows = sorted(rows, key=lambda r: (r["end"], r["start"], json.dumps(r, sort_keys=True)))
+    best = []
+    for row in rows:
+        score, chain = max((b for b, last in zip(best, rows) if last["end"] <= row["start"] != last["start"]),
+                           key=lambda b: b[0], default=((0, 0), []))
+        best.append(((score[0] + total([row]), score[1] + 1), chain + [row]))
+    return max(best, key=lambda b: b[0])[1]
+
+
+def read(path, rows=None):
+    """The spans of a file, each piece of work once: a merge may leave two versions of one, the fuller one is taken."""
+    actors = {}
+    for row in parse(path)[0] if rows is None else rows:
+        actors.setdefault((row["session"], row.get("agent"), row.get("model")), []).append(row)
+    return ordered(r for same in actors.values() for r in fullest(same))
+
+
+def ordered(rows):
+    return sorted(rows, key=lambda r: (r["start"], r["session"], r.get("agent") or "", r.get("model") or ""))
+
+
+def merged(old, new, held, missed):
+    """What the file holds now: the lines of a session or helper are written anew from its log, unless the log shrank.
+    A log read whole whose work now counts elsewhere takes its lines away."""
+    def by_actor(rows):
+        out = {}
+        for r in rows:
+            out.setdefault((r["session"], r.get("agent")), []).append(r)
+        return out
+    out, fresh = by_actor(old), by_actor(new)
+    for actor in set(fresh) | set(held):
+        had = out.get(actor, [])
+        if total(had) > held.get(actor, total(fresh.get(actor, []))):
+            missed["logs now shorter, their lines kept"] += 1
+        else:
+            out[actor] = fresh.get(actor, [])
+    return [r for rows in out.values() for r in rows]
+
+
+def union(folder):
+    """Two clones that add lines merge with no conflict: a setting of this clone alone, the project gets no file for it."""
+    path = git(folder, "rev-parse", "--path-format=absolute", "--git-path", "info/attributes").strip()
+    if not path:
+        return
+    had = text_of(path)
+    if UNION not in had.splitlines():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(("\n" if had and not had.endswith("\n") else "") + UNION + "\n")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("feature")
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--profile", default=os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
+    ap.add_argument("--out")
+    a = ap.parse_args(argv)
+    root, fid = os.path.realpath(a.root), a.feature.upper()
+    if not re.fullmatch(r"[A-Z]+-?\d+(-[A-Z0-9]+)*", fid) or not os.path.isfile(os.path.join(root, "CLAUDE.md")):
+        ap.error("a feature id, and --root with the lane's CLAUDE.md")
+    project = Project(root, fid)
+    target = os.path.abspath(a.out) if a.out else os.path.join(project.features, fid + ".spans.jsonl")
+    rows, other = parse(target)
+    old = read(target, rows)
+    missed = dict.fromkeys(("logs in an unknown form", "logs not read", "helper logs not read", "records not read",
+                            "logs gone, their lines kept", "logs now shorter, their lines kept",
+                            "helper logs gone, their lines kept", "lines not understood, kept"), 0)
+    missed["lines not understood, kept"] = len(other)
+    machine = "m-" + hashlib.sha256(str(uuid.getnode()).encode()).hexdigest()[:6]
+    new, seen, held = [], set(), {}
+    profile = os.path.abspath(a.profile)
+    for path in candidates(project, profile, {r["session"] for r in old}):
+        seen.add(os.path.basename(path)[:-6])
+        try:
+            lines, tokens = session_lines(project, machine, path, missed, old)
+            new += lines
+            held.update(tokens)
+        except Exception:  # a log in a changed form never stops the work
+            missed["logs not read"] += 1
+    missed["logs gone, their lines kept"] = len({r["session"] for r in old if r.get("machine") == machine} - seen)
+    rows = merged(old, new, held, missed)
+    said = ", ".join("%d %s" % (n, what) for what, n in missed.items() if n)
+    if not os.path.isdir(os.path.join(profile, "projects")):
+        said = ", ".join(filter(None, ["no logs in the profile", said]))
+    shown = os.path.relpath(target, root)
+    if not rows and not os.path.exists(target):
+        print("spans: %s: no record and no logs%s" % (fid, "; " + said if said else ""))
+        return 0
+    body = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in ordered(rows)) + "".join(t + "\n" for t in other)
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        union(os.path.dirname(target))
+        added = len(set(body.splitlines()) - set(text_of(target).splitlines()))
+        if body != text_of(target):
+            with open(target + ".new", "w", encoding="utf-8") as fh:
+                fh.write(body)
+            os.replace(target + ".new", target)
+    except OSError:
+        print("spans: %s: not written" % shown)
+        return 0
+    print("spans: %s: %d lines, %d new or changed%s" % (shown, len(rows), added, "; not read: " + said if said else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
