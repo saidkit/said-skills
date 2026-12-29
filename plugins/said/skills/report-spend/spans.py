@@ -8,6 +8,7 @@ it out of the uncommitted files of this clone, and says in a few lines where the
 
 One line a span: a run of answers of one session or helper on one task and phase with one model. `cache_write_1h` is the
 part of `cache_write` kept for an hour. A line with null tokens and `result: lost` is a log that could not be read.
+`damaged` on a line: that many records of its log could not be read.
 A helper the session asks again keeps its task, or takes the one of the same feature that the message's summary names.
 A read of a task with a tries file failed when the same reviewer was asked again on that task. What the session does on
 the task between the end of such a read and the next read is a mend; after the first of them a builder asked again
@@ -289,7 +290,7 @@ class Log:
                     self.record(d, helper, turns, asked)
                     idle = self.waited(d, idle, turns, asked)
                 except (ValueError, KeyError, TypeError, AttributeError):
-                    self.bad += 1
+                    self.bad += line.endswith("\n")  # else it is still being written
         self.clip([i[2] for i in self.items if i[0] == "turn"])
         self.known, self.unread, self.keys = bool(self.times), len(self.lost), set(turns)
         self.tokens = total(turns.values())
@@ -635,6 +636,7 @@ def session_lines(project, machine, path, missed, old, tried):
     log = Log(path)
     had = {r.get("agent"): r for r in old if r["session"] == session and r.get("agent") and r.get("in") is not None}
     held = {(session, ""): log.tokens}
+    damaged = {"": log.bad}  # records not read, by agent
     missed["records not read"] += log.bad + log.unread
     turns, spawned, compacts = main_spans(log, project)
     events, started = [], []
@@ -646,7 +648,7 @@ def session_lines(project, machine, path, missed, old, tried):
         if label["feature"] == project.fid and task and label["phase"] in TASKED and not late:
             events.append(event("compaction", project.fid, ref, label["task"], label["phase"], at=at, session=session,
                                 agent=agent))
-    if not log.known or (log.unread and not turns):
+    if not log.known or ((log.unread or log.bad) and not turns):
         missed["logs in an unknown form"] += 1
         return [gap(project, machine, session, "", "main", {}, log.lost or log.times)], held, events, started, {}
     for one in compacts:
@@ -700,6 +702,7 @@ def session_lines(project, machine, path, missed, old, tried):
         missed["records not read"] += own.bad + own.unread
         if not own.keys:
             continue
+        damaged[agent] = own.bad
         finished = info.get("finished", own.ended)
         found.append((min(own.times), agent, role, real, label, own, finished, os.path.getmtime(stem + ".jsonl")))
     ordinal, builders, tries = {}, {}, {}
@@ -759,6 +762,9 @@ def session_lines(project, machine, path, missed, old, tried):
         label, role, _ = spawned[item[2]]
         missed["helper logs not read"] += 1
         out.append(gap(project, machine, session, hashed(item[2]), role, label, [item[1]]))
+    for one in out:
+        if one["in"] is not None and damaged.get(one["agent"]):
+            one["damaged"] = damaged.pop(one["agent"])
     return out, held, events, started, failed
 
 
@@ -850,7 +856,7 @@ def parse(path):
                 raise ValueError
             good = (all(isinstance(row[k], str) for k in ("session", "start", "end"))
                     and all(isinstance(row.get(k, ""), str) for k in ("agent", "model"))
-                    and all(row.get(k) is None or isinstance(row[k], (int, float)) for k in TOKENS + ("wait",)))
+                    and all(row.get(k) is None or isinstance(row[k], (int, float)) for k in TOKENS + ("wait", "damaged")))
         except (ValueError, KeyError, TypeError, AttributeError):
             good = False
         if good:
@@ -903,8 +909,9 @@ def ordered(rows):
 
 
 def merged(old, new, held, missed):
-    """What the file holds now: the lines of a session or helper are written anew from its log, unless the log shrank.
-    A log read whole whose work now counts elsewhere takes its lines away."""
+    """What the file holds now: the lines of a session or helper are written anew from its log, unless the log shrank
+    or could not be read: then its figures stay, with the gap. A log read whole whose work now counts elsewhere takes
+    its lines away."""
     def by_actor(rows):
         out = {}
         for r in rows:
@@ -913,8 +920,10 @@ def merged(old, new, held, missed):
     out, fresh = by_actor(old), by_actor(new)
     for actor in set(fresh) | set(held):
         had = out.get(actor, [])
-        if total(had) > held.get(actor, total(fresh.get(actor, []))):
-            missed["logs now shorter, their lines kept"] += 1
+        if actor not in held or total(had) > held[actor]:  # not read whole
+            missed["logs now shorter, their lines kept"] += actor in held
+            gaps = [[r for r in rows if r.get("in") is None] for rows in (fresh.get(actor, []), had)]
+            out[actor] = [r for r in had if r.get("in") is not None] + (gaps[0] or gaps[1])
         else:
             out[actor] = fresh.get(actor, [])
     return [r for rows in out.values() for r in rows]
@@ -941,13 +950,14 @@ def make_page(project, target, path):
     """Write the page of the span file and say what it says; a fault is one line, never an error."""
     fid = project.fid
     try:
-        rows, events = read(target), merged_events([], parse(target)[1])
+        rows, (_, events, other) = read(target), parse(target)
+        events = merged_events([], events)
         if not rows:
             print("report: %s: nothing to show, no page" % fid)
             return
         titles = {t.upper(): title for log in project.logs
                   for t, title in re.findall(r"(?m)^## ([A-Za-z0-9-]+):[ \t]*(.*)$", text_of(log))}
-        text, said = report.render(fid, rows, events, titles)
+        text, said = report.render(fid, rows, events, titles, len(other))
         folder = os.path.dirname(path)
         os.makedirs(folder, exist_ok=True)
         top = git(folder, "rev-parse", "--show-toplevel").strip()
@@ -1001,6 +1011,7 @@ def main(argv=None):
             held.update(tokens)
         except Exception:  # a log in a changed form never stops the work
             missed["logs not read"] += 1
+            new.append(gap(project, machine, os.path.basename(path)[:-6], "", "main", {}, []))
     missed["logs gone, their lines kept"] = len({r["session"] for r in old if r.get("machine") == machine} - seen)
     rows = merged(old, new, held, missed)
     checked = min((r["start"] for r in rows if r.get("phase") in ("feature-review", "qa") and not r.get("task")

@@ -283,7 +283,7 @@ def happened(events):
     return out
 
 
-def render(fid, rows, events, titles):
+def render(fid, rows, events, titles, unknown=0):
     """(the page, [the lines that sum it up])."""
     f, axis = Feature(rows, events), Axis(rows)
     groups = [(g, f.lines(g)) for g in GROUPS]
@@ -293,6 +293,10 @@ def render(fid, rows, events, titles):
     share = "%d%% of the %s" % (round(100 * weight(twice, rows) / (weight(rows, rows) or 1)), "cost" if priced else "tokens")
     waited = sum(r.get("wait") or 0 for r in rows) * 60
     total = "%s, %s, %s tokens" % (lasted(seconds(rows)), money(rows), count(rows))
+    missing = [(sum(tokens(r) is None for r in rows), "logs"), (sum(r.get("damaged") or 0 for r in rows), "log records"),
+               (unknown, "lines of the span file")]
+    if any(n for n, _ in missing):  # what the sums leave out
+        total += ", not read: " + ", ".join("%d %s" % m for m in missing if m[0])
     body, bg = [], axis.scale()
     pauses = "".join(re.findall(r'<span class="pause".*?</span>', bg))
     for group, lines in groups:
