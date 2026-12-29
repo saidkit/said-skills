@@ -2,6 +2,12 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.4.1] - 2026-12-29
+
+- **Changed:** `/said:accept` looks at an item itself before it asks you: with no recorded proof, the session runs the command or opens the page it can reach, records what it saw and reads that as the proof. Only what it cannot see waits for you.
+- **Changed:** `/said:architect`, `/said:add-task` and `/said:impl` load the surface contract for every task with a surface shape. The condition on a shipped rule registry is gone; a missing registry is handled by the steps that follow, as before.
+- **Fixed:** check V3 of `upgrade/said-0.20.0.md` no longer passes a list of rulings files, which the script it calls does not take.
+
 ## [1.4.0] - 2026-12-29
 
 - **Changed:** a comment in code that points to the work has one of three forms: the task's id; the id and the full id of the requirement the line serves, when the task builds several; the id and a technical cause of at most ten words that no requirement names. `/said:impl` writes them and its code review names another form as a soft finding. Where your project's own rules say otherwise, they win; older comments stay as they are.
