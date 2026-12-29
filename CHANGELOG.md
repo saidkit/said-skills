@@ -4,6 +4,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+- **Added:** `/said:report-spend <id>` shows where a feature's time and money went and what was done twice, as a page and a few lines, at any time. `/said:said` keeps the figures in `<docs-root>/features/<id>.spans.jsonl`, committed with each task, and the debrief links the page.
 - **Removed:** the gate record's `round:` line no longer has `operator-min`, `rework-min`, `elapsed-min` or `tokens`, and `gate_record.py round` refuses them. A record written before still reads.
 
 ## [1.1.0] - 2026-12-28
