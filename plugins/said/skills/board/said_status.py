@@ -580,12 +580,17 @@ def spec_priority(path):
         return ""
 
 
+def id_key(fid):
+    """Order ids by number: X-9, X-20, X-100."""
+    return [int(x) if i % 2 else x for i, x in enumerate(re.split(r"(\d+)", fid))]
+
+
 def _sortkey(f):
     rank = PHASE_RANK.get(f["phase"], 9)
     if f["phase"] == "Closed":  # most-recently-closed first
         d = f["last_activity"] or "0000-00-00"
-        return (rank, tuple(-int(x) for x in d.split("-")), f.get("lane", ""), f["id"])
-    return (rank, PRIO_RANK.get(f.get("priority"), 3), (-(f["idle_days"] or 0),), f.get("lane", ""), f["id"])  # priority, then most-stale first
+        return (rank, tuple(-int(x) for x in d.split("-")), f.get("lane", ""), id_key(f["id"]))
+    return (rank, PRIO_RANK.get(f.get("priority"), 3), (-(f["idle_days"] or 0),), f.get("lane", ""), id_key(f["id"]))  # priority, then most-stale first
 
 
 def waiting_reason(workdir):
@@ -757,7 +762,7 @@ def lane_registry(root, docs_dir, work_dir, prefixes, legacy_prefixes):
 def lane_ids(lane):
     """The feature ids a lane's page shows, the ones analyze_lane lists (collapsed ids are in no lane)."""
     reg = lane_registry(lane["root"], lane["docs_dir"], lane["work_dir"], lane.get("prefixes"), lane.get("legacy_prefixes"))
-    return sorted(reg["active"])
+    return sorted(reg["active"], key=id_key)
 
 
 def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, today, stale_days):
