@@ -23,7 +23,7 @@ description: "The said:architect skill."
 
 **New info for a feature that has its spec** (a handoff result, a scope change, a discovery mid-build, a debrief's decisions, "process X and update spec + tasks") -> do not bounce; it is a direct edit, not a new authoring. Read the source, list the deltas, edit only the lines they touch, in the form each file already has:
 
-- Spec: change the requirement's line, or add one with the next number; a number is never reused. A line that carries a recorded decision ends with `ruling: <id>`.
+- Spec: change the requirement's line (mended wording keeps the id, a requirement turned around gets a new one), or add one with the next number; a number is never reused. A line that carries a recorded decision ends with `ruling: <id>`.
 - Tasks: an uncommitted task is amended in place, its `### Decisions` and `### Acceptance`; for a committed one append a new task id.
 - The caller named the spec alone -> leave the log alone.
 
