@@ -130,14 +130,22 @@ class Feature:
         if again and (phase == "feature-review" or task and phase in ("build", "review")):
             return True
         for e in self.events:
+            if e["event"] == "check-failed" and e["task"]:  # more building, or the same check once more
+                again = phase == "build" and row.get("role") != "main" or phase == e["phase"] != "review"
+                if e["start"] and e["task"] == task and again and row["start"] >= e["start"]:
+                    return True
+                continue
             if not e["start"]:
                 continue
             if e["event"] == "reopened":
                 if (e["task"] == task and row["end"] > e["start"]) if e["task"] else row["start"] >= e["start"]:
                     return True
-            elif e["event"] == "check-failed" and not task and e["task"] == "" and e["phase"] == phase:
-                if row["start"] >= e["start"]:
+            elif e["event"] == "check-failed" and not task and row["start"] >= e["start"]:
+                if e["phase"] == phase:
                     return True
+                if phase == "qa" and e["phase"] not in PHASES:  # a red test unit: QA again, if it had run before
+                    if any(r.get("phase") == "qa" and not r.get("task") and r["start"] < e["start"] for r in self.rows):
+                        return True
         return False
 
     def group(self, row):

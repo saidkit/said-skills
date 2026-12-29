@@ -8,8 +8,13 @@ it out of the uncommitted files of this clone, and says in a few lines where the
 
 One line a span: a run of answers of one session or helper on one task and phase with one model. `cache_write_1h` is the
 part of `cache_write` kept for an hour. A line with null tokens and `result: lost` is a log that could not be read.
+A helper the session asks again keeps its task, or takes the one of the same feature that the message's summary names.
+A read of a task with a tries file failed when the same reviewer was asked again on that task. What the session does on
+the task between the end of such a read and the next read is a mend; after the first of them a builder asked again
+mends, and a reviewer asked again is in its next try.
 A line with `event` is work done twice or work that stood still: `reopened`, `added` (after the first gate),
-`check-failed` (`n`: which time; `phase`: which check), `builder-replaced`, `builder-stronger`, `held` (`end`: when
+`check-failed` (`n`: which time; `phase`: which check; from a red test unit, a tries file, or a FAIL verdict of a
+feature read, screen review, acceptance or QA report), `builder-replaced`, `builder-stronger`, `held` (`end`: when
 released) and `compaction`. `ref` names what it rests on: one `event` and `ref` is one line.
 The phase follows the process. Three things move a session to a feature or a task: a `said:` command that does work on
 it, a helper whose prompt runs `said:impl <task>`, and a said helper type or a build, mend or review title that names a
@@ -156,14 +161,54 @@ class Project:
             if not reads and re.search(r"(?m)^feature-review: verdict \| FAIL\b", text):  # an older record
                 reads = [digest(*re.findall(r"(?m)^feature-review: .*$", text))]
             out += [event("check-failed", fid, read, phase="feature-review", at=at) for read in reads]
-        for path in sorted(glob.glob(os.path.join(glob.escape(self.working), "round-*", "tries-*.txt"))):
-            task = os.path.basename(path)[len("tries-"):-len(".txt")].upper()
-            if self.ids.get(task, ("", ""))[0] == fid:
-                for n, tried in enumerate(filter(str.strip, text_of(path).split("\n")), 1):
-                    out.append(event("check-failed", fid, digest(task, str(n), tried), task, "review", n))
+        out += self.tried() + self.reports()
         for path in self.logs:
             out += self.log_events(path, gate)
         return out
+
+    def tried(self):
+        """The failed checks the tries files list, a line a try."""
+        out = []
+        for path in sorted(glob.glob(os.path.join(glob.escape(self.working), "round-*", "tries-*.txt"))):
+            task = os.path.basename(path)[len("tries-"):-len(".txt")].upper()
+            if self.ids.get(task, ("", ""))[0] == self.fid:
+                for n, tried in enumerate(filter(str.strip, text_of(path).split("\n")), 1):
+                    out.append(event("check-failed", self.fid, digest(task, str(n), tried), task, "review", n))
+        return out
+
+    def reports(self):
+        """The failed screen reviews, acceptances and QA runs the reports of the feature and of its tasks show. A QA
+        FAIL with a red test unit has its line from the gate record."""
+        out = {}
+        for phase, prefix in (("screens", "review-web-ux-"), ("accept", "accept-"), ("qa", "review-qa-")):
+            for path in sorted(glob.glob(os.path.join(glob.escape(self.working), prefix + "*.md"))):
+                name = os.path.basename(path)
+                of = re.sub(r"-F\d+$", "", name[len(prefix):-len(".md")]).upper()
+                feature, task = self.ids.get(of, ("", ""))
+                if feature != self.fid:
+                    continue
+                for at, text in history(path):
+                    if phase == "screens":
+                        head = re.match(r"---\n(.*?)\n---", text, re.S)
+                        if not head or not re.search(r"(?m)^verdict:\s*FAIL\b", head.group(1)):
+                            continue
+                        dated = re.search(r"(?m)^timestamp:\s*(\S+)", head.group(1))
+                        try:
+                            found = [(digest(name, head.group(1)), when(dated.group(1)))]
+                        except (AttributeError, ValueError):
+                            found = [(digest(name, head.group(1)), at)]
+                    elif phase == "accept":
+                        sections = [s.strip() for s in re.split(r"(?m)^## ", text) if s.startswith("Accept verdict")]
+                        found = [(digest(name, str(n), s), at) for n, s in enumerate(sections)
+                                 if re.search(r"(?m)^- Verdict:\s*FAIL\b", s)]
+                    else:
+                        if (not re.search(r"(?m)^- Verdict:\s*FAIL\b", text)
+                                or re.search(r"(?m)^- Quality gates:\s*FAIL\b", text)):
+                            continue
+                        found = [(digest(name, *re.findall(r"(?m)^(?:- Store: .*|\|.*\| FAIL \|.*)$", text)), at)]
+                    for ref, seen in found:
+                        out.setdefault(ref, event("check-failed", self.fid, ref, task, phase, at=seen))
+        return list(out.values())
 
     def blocks(self, text):
         """[(task or "", block)] of a task log, a block a `## ` heading."""
@@ -245,8 +290,19 @@ class Log:
                     idle = self.waited(d, idle, turns, asked)
                 except (ValueError, KeyError, TypeError, AttributeError):
                     self.bad += 1
+        self.clip([i[2] for i in self.items if i[0] == "turn"])
         self.known, self.unread, self.keys = bool(self.times), len(self.lost), set(turns)
         self.tokens = total(turns.values())
+
+    @staticmethod
+    def clip(turns):
+        """A wait for the operator ends where the next work of the same log begins."""
+        starts = sorted(t["start"] for t in turns)
+        for one in turns:
+            n = bisect.bisect_right(starts, one["end"] - one["wait"])
+            if one["wait"] and n < len(starts) and starts[n] < one["end"]:
+                one["wait"] = max(0, one["wait"] - (one["end"] - starts[n]))
+                one["end"] = starts[n]
 
     def record(self, d, helper, turns, asked):
         kind = d.get("type")
@@ -279,6 +335,8 @@ class Log:
                 self.items.append(("skill", t, given["skill"][5:], str(given.get("args", ""))))
             elif name in ("Agent", "Task"):
                 self.items.append(("agent", t, b["id"], given))
+            elif name == "SendMessage":
+                self.items.append(("send", t, str(given.get("to", "")), str(given.get("summary", "")), b.get("id")))
             elif name in ("Write", "Edit"):
                 self.items.append(("file", t, str(given.get("file_path", ""))))
             elif name == "AskUserQuestion":
@@ -465,6 +523,8 @@ def main_spans(log, project):
             at = re.search(r"/(features|working)/([A-Za-z]+-?\d+(?:-[A-Z0-9]+)*)(?=[./])", item[2])
             if at and not wrote and at.group(2).upper() in project.ids:
                 wrote = (project.ids[at.group(2).upper()][0], "spec" if at.group(1) == "features" else "scope")
+        elif item[0] == "send":
+            continue  # read with the helper it was sent to
         elif item[0] == "compact":
             compacts.append(dict(state, at=item[1], ref=item[2]))
             open_.append(compacts[-1])
@@ -520,9 +580,57 @@ def outcome(project, task, otherwise):
     return "done" if task in project.done else "held" if task in project.held else otherwise
 
 
-def session_lines(project, machine, path, missed, old):
+def asked_again(sends, names, own, label, project):
+    """[(when asked or None, label, turns)] of a helper: its turns cut where the session asked it again after it had
+    ended its turn."""
+    turns = sorted((i[2] for i in own.items if i[0] == "turn"), key=lambda t: t["start"])
+    out = [(None, label, [])]
+    pending = sorted((t, summary) for t, to, summary in sends if to in names)
+    for turn in turns:
+        while pending and pending[0][0] <= turn["start"]:
+            at, summary = pending.pop(0)
+            if out[-1][2] and out[-1][2][-1].get("ended"):
+                found = project.named(summary)
+                has = out[-1][1]["task"] and out[-1][1]["phase"] in TASKED  # a check of the whole feature stays one
+                moved = has and found and found[1] and found[0] == out[-1][1]["feature"]
+                moved = moved and found[1] != out[-1][1]["task"]
+                out.append((at, dict(out[-1][1], task=found[1], tries=1) if moved else out[-1][1], []))
+        out[-1][2].append(turn)
+    return [leg for leg in out if leg[2]]
+
+
+def mended(turns, legs, tried):
+    """What was done again after a failed check, marked in place. `legs`: [(agent, role, when asked or started, asked
+    again, label, turns)] of the helpers, `tried`: the tasks with a tries file. A read failed when its own reviewer was
+    asked again on the task: after a pass nobody asks. Returns {task: when its check first failed}."""
+    reads = {}  # task: [(end or None, start, agent)] of its reads
+    for agent, role, at, _, label, own in legs:
+        if role == "reviewer" and label["task"] in tried:
+            reads.setdefault(label["task"], []).append((own[-1]["end"] if own[-1].get("ended") else None, at, agent))
+    failed, stretches = {}, []
+    for task, found in reads.items():
+        ended = [(end, agent) for end, _, agent in found if end is not None]
+        ends = [end for end, agent in ended if any(a == agent and at >= end for _, at, a in found)]
+        if ended:  # no reviewer was asked again: the first read is the nearest known time
+            failed[task] = min(ends or [end for end, _ in ended])
+        stretches += [(task, end, min(at for _, at, _ in found if at >= end)) for end in ends]
+    for _, role, at, again, label, _ in legs:
+        if not again or label["task"] not in failed or at < failed[label["task"]]:
+            continue
+        if role == "reviewer":
+            label["tries"] = max(label["tries"], 2)
+        elif label["phase"] == "build":
+            label["phase"] = "mend"
+    for one in turns:
+        if any(one["task"] == task and end <= one["turn"]["start"] < start for task, end, start in stretches):
+            one["phase"] = "mend"
+    return failed
+
+
+def session_lines(project, machine, path, missed, old, tried):
     """(the lines of one session and its helpers that belong to the feature, {(session, agent): the tokens its log holds},
-    its events). `old` is what the file holds already."""
+    its events, its builders, {task: when the check of a task in `tried` first failed}). `old` is what the file holds
+    already, `tried` the tasks with a tries file."""
     session = os.path.basename(path)[:-len(".jsonl")]
     log = Log(path)
     had = {r.get("agent"): r for r in old if r["session"] == session and r.get("agent") and r.get("in") is not None}
@@ -540,16 +648,10 @@ def session_lines(project, machine, path, missed, old):
                                 agent=agent))
     if not log.known or (log.unread and not turns):
         missed["logs in an unknown form"] += 1
-        return [gap(project, machine, session, "", "main", {}, log.lost or log.times)], held, events, started
+        return [gap(project, machine, session, "", "main", {}, log.lost or log.times)], held, events, started, {}
     for one in compacts:
         compacted(one, one["ref"], one["at"])
-    out, spans = [], runs(turns)
-    for n, span in enumerate(spans):
-        feature, task = span["key"][:2]
-        if feature == project.fid:
-            last = "unfinished" if n == len(spans) - 1 and not log.ended else "done"
-            out.append(line(project, machine, session, "", "main", span["key"],
-                            outcome(project, task, "unfinished") if task else last, span))
+    out = []
     if log.unread and any(t["feature"] == project.fid for t in turns):
         out.append(gap(project, machine, session, "", "main", {}, log.lost))
     folder = os.path.join(glob.escape(path[:-len(".jsonl")]), "subagents", "**")
@@ -601,6 +703,11 @@ def session_lines(project, machine, path, missed, old):
         finished = info.get("finished", own.ended)
         found.append((min(own.times), agent, role, real, label, own, finished, os.path.getmtime(stem + ".jsonl")))
     ordinal, builders, tries = {}, {}, {}
+    sends = [(i[1], i[2], i[3]) for i in log.items if i[0] == "send" and i[4] not in log.errors]
+    named_as = {i[2]: i[3].get("name") for i in log.items if i[0] == "agent"}
+    began = {i[2]: i[1] for i in log.items if i[0] == "agent"}
+    calls = {os.path.basename(stem)[len("agent-"):]: info.get("toolUseId") for stem, info in helpers.items()}
+    legs = []  # (agent, role, when asked, label, turns) of the helpers read
     for _, agent, role, real, label, _, _, _ in sorted(found, key=lambda f: f[:2]):
         group = (label["task"], label["phase"], role)
         if real:
@@ -622,9 +729,28 @@ def session_lines(project, machine, path, missed, old):
             turns_ = [i[2] for i in own.items if i[0] == "turn"]
             started.append((task, turns_[0]["start"], max(t["end"] for t in turns_), session, agent,
                              turns_[0]["model"], label["phase"]))
-        labelled = [{"feature": project.fid, "task": task, "phase": label["phase"], "tries": tries[agent], "turn": i[2]}
-                    for i in own.items if i[0] == "turn"]
-        out += [line(project, machine, session, agent, role, s["key"], result, s) for s in runs(labelled)]
+        names = {agent, named_as.get(calls[agent])} - {None, ""}
+        first = dict(label, feature=project.fid, tries=tries[agent])
+        for at, mine, turns_of in asked_again(sends, names, own, first, project):
+            moved = role == "builder" and mine["task"] != task and result != "unfinished"
+            legs.append((agent, role, outcome(project, mine["task"], "unfinished") if moved else result,
+                         began.get(calls[agent]) if at is None else at, at is not None, dict(mine), turns_of))
+    failed = mended(turns, [(agent, role, at, again, mine, own) for agent, role, _, at, again, mine, own in legs], tried)
+    by_agent = {}
+    for agent, role, result, _, _, mine, turns_of in legs:
+        by_agent.setdefault((agent, role), []).extend(
+            (result, dict({k: mine[k] for k in ("feature", "task", "phase", "tries")}, turn=t)) for t in turns_of)
+    for (agent, role), labelled in by_agent.items():
+        results = {(one["task"], one["phase"], one["tries"]): result for result, one in labelled}
+        out += [line(project, machine, session, agent, role, s["key"], results[s["key"][1:4]], s)
+                for s in runs([one for _, one in labelled])]
+    spans = runs(turns)
+    for n, span in enumerate(spans):
+        feature, task = span["key"][:2]
+        if feature == project.fid:
+            last = "unfinished" if n == len(spans) - 1 and not log.ended else "done"
+            out.append(line(project, machine, session, "", "main", span["key"],
+                            outcome(project, task, "unfinished") if task else last, span))
     gone = [a for a in had if a not in agents]
     missed["helper logs gone, their lines kept"] += len(gone)
     unmatched = [i for i in log.items if i[0] == "agent" and i[2] not in seen and i[2] not in log.errors
@@ -633,7 +759,7 @@ def session_lines(project, machine, path, missed, old):
         label, role, _ = spawned[item[2]]
         missed["helper logs not read"] += 1
         out.append(gap(project, machine, session, hashed(item[2]), role, label, [item[1]]))
-    return out, held, events, started
+    return out, held, events, started, failed
 
 
 def replaced(fid, builders):
@@ -746,7 +872,8 @@ def merged_events(old, new):
     ordered_ = sorted(out.values(), key=lambda e: (e["start"], e["event"], e["ref"]))
     failed = {}
     for one in ordered_:
-        if one["event"] == "check-failed" and one["start"]:  # a try of a task keeps its place in the tries file
+        tried = one["task"] and one["phase"] == "review"  # a try of a task keeps its place in the tries file
+        if one["event"] == "check-failed" and one["start"] and not tried:
             group = (one["task"], one["phase"])
             failed[group] = one["n"] = failed.get(group, 0) + 1
     return ordered_
@@ -859,11 +986,16 @@ def main(argv=None):
     machine = "m-" + hashlib.sha256(str(uuid.getnode()).encode()).hexdigest()[:6]
     new, seen, held, happened, builders = [], set(), {}, [], []
     profile = os.path.abspath(a.profile)
+    tried = {e["task"] for e in events + project.tried()
+             if e["event"] == "check-failed" and e["task"] and e["phase"] == "review"}
+    failed = {}
     for path in candidates(project, profile, {r["session"] for r in old}):
         seen.add(os.path.basename(path)[:-6])
         try:
-            lines, tokens, found, helpers = session_lines(project, machine, path, missed, old)
+            lines, tokens, found, helpers, ended = session_lines(project, machine, path, missed, old, tried)
             builders += helpers
+            for task, at in ended.items():
+                failed[task] = min(failed.get(task, at), at)
             new += lines
             happened += found
             held.update(tokens)
@@ -874,6 +1006,9 @@ def main(argv=None):
     checked = min((r["start"] for r in rows if r.get("phase") in ("feature-review", "qa") and not r.get("task")
                    and r["start"]), default="")
     events = merged_events(events, happened + replaced(fid, builders) + project.file_events(when(checked) if checked else None))
+    for one in events:  # a tries file has no times
+        if one["event"] == "check-failed" and not one["start"] and one["task"] in failed:
+            one["start"] = stamp(failed[one["task"]])
     said = ", ".join("%d %s" % (n, what) for what, n in missed.items() if n)
     if not os.path.isdir(os.path.join(profile, "projects")):
         said = ", ".join(filter(None, ["no logs in the profile", said]))
