@@ -2,6 +2,11 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [Unreleased]
+
+- **Changed:** a requirement has a full id, `REQ-<feature>-<NN>-<two to five words>`, for example `REQ-PROJ01-02-list-shows-the-owner`, in place of `R<n>`. `/said:architect` and `/said:add-task` give a new requirement such an id, the templates show it, and a requirement a feature brings into the spec of a unit keeps it there.
+- **Changed:** the check of `Covers:` and the feature reviewer's rows read the full id. A feature opened under `R<n>` is finished under `R<n>`.
+
 ## [1.2.0] - 2026-12-29
 
 - **Added:** `/said:report-spend <id>` shows where a feature's time and money went and what was done twice, as a page and a few lines, at any time. `/said:said` keeps the figures in `<docs-root>/features/<id>.spans.jsonl`, committed with each task, and the debrief links the page.
