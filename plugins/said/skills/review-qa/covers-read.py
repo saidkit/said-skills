@@ -8,7 +8,7 @@
 A task is a `## <id>: <title>` heading outside a code fence, the id letters, digits and hyphens in two or more
 segments, the last all digits; its Covers line is the first `**Covers:**` line
 before its first `### ` heading; its ids are separated by `, ` (`none` names none; an empty line is `malformed`). Each id resolves as:
-  R<digits>           a bullet of the feature spec's `## Requirements` that opens with the id
+  REQ-..., R<digits>  a bullet of the feature spec's `## Requirements` that opens with the id, the whole id compared
   WR-<10 digits>[-<digits>]  a line of --rulings: live (pending, landed), superseded, rejected, or missing
   @<digits>           an entry id of a --todo or --backlog file (read with the board's todo-md reader)
   DL-<id>, CL-<id>    a --ledger line whose first word is the id (after list, heading and bold marks)
@@ -39,7 +39,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL = "**Covers:**"
 STALE = ("superseded", "rejected", "missing", "malformed")
 LIVE_RULING = ("pending", "landed")
-REQUIREMENT = re.compile(r"(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?[*_`\[]{0,3}(R\d+)(?!\.?[A-Za-z0-9])", re.ASCII)  # a bullet at the margin
+REQUIREMENT = re.compile(r"(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?[*_`\[]{0,3}"
+                         r"(R\d+(?!\.?[A-Za-z0-9])|REQ(?:-[A-Za-z0-9]+)+(?![A-Za-z0-9-]|\.[A-Za-z0-9]))", re.ASCII)  # a bullet at the margin
 
 
 class ReadError(Exception):
@@ -204,7 +205,7 @@ class Stores(object):
         return {e["id"]: e for _p, _n, e in entries}
 
     def _requirements(self, args):
-        """The `R<n>` ids of the spec's bullets under `## Requirements`, None with no spec. The spec is the file the
+        """The `REQ-...` and `R<n>` ids of the spec's bullets under `## Requirements`, None with no spec. The spec is the file the
         `SAID.feature-spec:` key names for the feature (the last part of --working, else the log's stem), a slug
         after the id allowed when one file matches; without the key it is looked for beside the log."""
         log = os.path.abspath(args["task-file"])
@@ -323,7 +324,7 @@ def resolve(tok, st):
         if e["status"] == "superseded":
             return "superseded", "cite %s instead" % shown(e.get("arrow") or "its successor", 40)
         return "rejected", "the ruling was rejected"
-    if tok[0] == "R" and tok[1:].isascii() and tok[1:].isdigit():
+    if tok[0] == "R" and tok[1:].isascii() and tok[1:].isdigit() or tok.startswith("REQ-") and "#" not in tok:
         if st.requirements is None:
             return "unchecked", "no spec found"
         return ("live", "") if tok in st.requirements else ("missing", "the spec has no such requirement")

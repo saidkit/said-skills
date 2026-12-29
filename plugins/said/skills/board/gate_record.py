@@ -72,7 +72,7 @@ STATUSES = ("PASS", "EXPECTED", "FAIL")
 
 FR_MARKERS = ("reviewer-gate:", "verdict:", "goal:", "feature-review:", "feature review owed", "gate owed",
               "inspect owed", "store:", "gate-recompute:", "skill-doctor:", "round:", "matrix@", "operator-question-held")
-FR_LINE_CAP = 300  # the validator's longest row is under 200 characters
+FR_LINE_CAP = 300  # the validator's longest row is under 260 characters
 
 
 FR_DECISIONS = "Uncovered decisions"  # group 2: the decisions no Covers line names

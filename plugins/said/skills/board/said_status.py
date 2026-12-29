@@ -2203,7 +2203,7 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
         for g, cells in rows:
             if g == group:
                 ev = cells[_fr_evidence_at(group, cells)]
-                out.append("feature-review: %s | %s | %s | %s" % (group, _fr_clean(cells[0], 40), cells[-1], _fr_clean(ev, 80)))
+                out.append("feature-review: %s | %s | %s | %s" % (group, _fr_clean(cells[0], 120), cells[-1], _fr_clean(ev, 80)))
     return 0, out
 
 
