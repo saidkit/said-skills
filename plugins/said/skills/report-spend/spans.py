@@ -710,7 +710,8 @@ def session_lines(project, machine, path, missed, old, tried):
         finished = info.get("finished", own.ended)
         found.append((min(own.times), agent, role, real, label, own, finished, os.path.getmtime(stem + ".jsonl")))
     ordinal, builders, tries = {}, {}, {}
-    sends = [(i[1], i[2], i[3]) for i in log.items if i[0] == "send" and i[4] not in log.errors]
+    sends = [(i[1], i[2], i[3]) for one in [log] + [f[5] for f in found]  # a helper asks its own helpers
+             for i in one.items if i[0] == "send" and i[4] not in one.errors]
     named_as = {i[2]: i[3].get("name") for i in log.items if i[0] == "agent"}
     began = {i[2]: i[1] for i in log.items if i[0] == "agent"}
     calls = {os.path.basename(stem)[len("agent-"):]: info.get("toolUseId") for stem, info in helpers.items()}
@@ -740,8 +741,9 @@ def session_lines(project, machine, path, missed, old, tried):
         first = dict(label, feature=project.fid, tries=tries[agent])
         for at, mine, turns_of in asked_again(sends, names, own, first, project):
             moved = role == "builder" and mine["task"] != task and result != "unfinished"
+            asked = at or began.get(calls[agent]) or turns_of[0]["start"]  # a helper of a helper: its first answer
             legs.append((agent, role, outcome(project, mine["task"], "unfinished") if moved else result,
-                         began.get(calls[agent]) if at is None else at, at is not None, dict(mine), turns_of))
+                         asked, at is not None, dict(mine), turns_of))
     failed, fell = mended(turns, [(agent, role, at, again, mine, own) for agent, role, _, at, again, mine, own in legs],
                           tried)
     events += [event("check-failed", project.fid, digest(session, agent, stamp(at)), task, "review", at=end,
