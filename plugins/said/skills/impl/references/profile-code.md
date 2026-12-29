@@ -12,7 +12,7 @@ New behaviour never qualifies.
 
 ## tag
 Tag every changed callsite, **source code only**, in one of three forms; a line of the project's own rules goes before them:
-- `// <task-id>`: the task builds one requirement, or none.
+- `// <task-id>`: the task builds one requirement or none, or the line serves no single one.
 - `// <task-id> <requirement-id>`: it builds several, and this line serves that one; the id in full.
 - `// <task-id> -- <cause>`: a technical cause that no requirement names and the code does not show, at most ten words.
 
@@ -23,5 +23,5 @@ A longer reason goes into the task or a decision record. Tags written before sta
 Any other surface -> no parity walk; the lane's declared Checkers carry the contract check, and the parity bullet is `[N/A — non-visual surface]`.
 
 ## code-review
-On: Phase C spawns the generic read-only code-review over the task's diff. A new tag in none of the forms above is a soft finding.
+On: Phase C spawns the generic read-only code-review over the task's diff. Its prompt carries the forms of `tag` and the project's own line on comments, if any; a new tag that follows neither is a soft finding.
 `SAID.code-review: off` overrides — log `code-review SKIPPED — lane declares SAID.code-review: off`.
