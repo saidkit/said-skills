@@ -27,7 +27,7 @@ BLOCK + redirect if:
 
 ## A task's items
 
-A task does not repeat the requirement it builds. Its items are its own `### Acceptance` lines plus the acceptance lines, in the spec, of every requirement its `**Covers:**` names; a line `R2 as the spec states it` stands for R2's lines and is no item of its own. A covered requirement with no acceptance line of its own (an older spec: a Covers that points to a heading) gives its statement, or the criteria of § Acceptance Criteria that bear on it, as the item: a covered requirement never yields zero items. An item a task and its requirement both state is checked once, and in feature-mode the spec's lines are taken once for all tasks.
+A task does not repeat the requirement it builds. Its items are its own `### Acceptance` lines plus the acceptance lines, in the spec, of every requirement its `**Covers:**` names; a line `REQ-PROJ01-02-list-shows-the-owner as the spec states it` stands for the lines of `REQ-PROJ01-02-list-shows-the-owner` and is no item of its own. A covered requirement with no acceptance line of its own (an older spec: a Covers that points to a heading) gives its statement, or the criteria of § Acceptance Criteria that bear on it, as the item: a covered requirement never yields zero items. An item a task and its requirement both state is checked once, and in feature-mode the spec's lines are taken once for all tasks.
 
 - In task-mode and run-mode a requirement's line that waits for another open task covering it is left to the feature's own run: name it in the report, no verdict. A line no open task will bring is an item.
 - A Done task that has no `### Acceptance` line and covers no requirement has nothing to check: a remark that names it.

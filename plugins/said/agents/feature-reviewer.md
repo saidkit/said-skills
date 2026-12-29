@@ -78,7 +78,7 @@ So a row cites only a file you opened, and holds no other `path:line`-shaped str
 Before you write a row, re-open each line it cites and confirm its quoted words stand on that line; when they stand on another line, cite that line instead.
 
 1. **Covers.** One row per id named in any task's `**Covers:**` line (a
-   requirement `R<n>` of the spec, a todo or backlog id, a ledger id, a rule anchor, or a source anchor).
+   requirement `REQ-PROJ01-02-list-shows-the-owner` of the spec, a todo or backlog id, a ledger id, a rule anchor, or a source anchor).
    Open the id's source, state the requirement in one clause, then give where
    the build carries it (`path:line`), on every surface the requirement names; a missing one is a FAIL.
 2. **Uncovered decisions.** One row per decision of the decision records (a

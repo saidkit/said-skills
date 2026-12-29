@@ -49,7 +49,7 @@ Fill `docs/features/template.md`, its sections in its order; a section the lane 
 - **Purpose** — one short paragraph from §A: who is stuck, on what, what changes.
 - **Non-goals** — what the scope puts out, one line each.
 - **Sources** — at most five: the documents that rule the feature, each with why. The lane's decision ledger and the specs of sibling features go here when they rule the feature: the feature reader opens every file named here.
-- **Requirements** — `R1`, `R2`, ... One line each: the end state seen from outside, present tense, every surface where it shows (a screen, a command, an endpoint, a file format, a document), with the anchor of the rule that governs it (`<ux-spec>#<rule>`, never a paraphrase). Under it one to three `- [ ]` acceptance lines, each a thing to observe: what a user does and sees, what a caller sends and gets, a number with its limit. Every surface the requirement names is in one of them.
+- **Requirements** — each with an id `REQ-<feature>-<NN>-<two to five words>`, the feature id without its dash, `REQ-PROJ01-02-list-shows-the-owner`. The id is written in full wherever it is named; an acceptance line of it is `<id>.<n>`. Its number is never used again; mended wording leaves it as it is, a requirement turned around gets a new one. In the spec of a unit it stands under the same id. One line each: the end state seen from outside, present tense, every surface where it shows (a screen, a command, an endpoint, a file format, a document), with the anchor of the rule that governs it (`<ux-spec>#<rule>`, never a paraphrase). Under it one to three `- [ ]` acceptance lines, each a thing to observe: what a user does and sees, what a caller sends and gets, a number with its limit. Every surface the requirement names is in one of them.
 
 The requirements cover each of these the scope touches:
 
@@ -89,11 +89,11 @@ The file header: the title, a line that the log is append-only (never overwrite 
 Each task is `## <task-id>: <the outcome, in one line>` in the form of `docs/features/template-tasks.md`, no other `###` header; what does not apply is left out, never written empty. A template still in an older form (`Files`, `Priority`, `Refs`, `### Problem`, `### Approach`) -> write the form below. **Never write what the builder finds by reading the code:** a list of files to change or to read, a way of building, a step, a signature.
 
 - **Status:** `Todo (YYYY-MM-DD)`.
-- **Covers:** the line right after the status: the requirements it builds, `R1, R3`, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. Nothing covered -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
+- **Covers:** the line right after the status: the requirements it builds, `REQ-PROJ01-01-list-has-a-search, REQ-PROJ01-02-list-shows-the-owner`, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. Nothing covered -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
 - **Blocked-on question (optional field):** emit `**Blocked-on question:** <id>` as a FIELD (a peer of Status, never a `###` section) when the task depends on an operator question the scope left open (a §D item he let stand, or a choice of behaviour where a wrong guess is costly to undo: data lost, money, other people see it; never a name, Contract 3); the id is the §D item's, else the next `Q-<n>` free in every open feature of the lane. It follows that dependency, never a guess; `### Why` holds the question and its options, one line each, `- <id>-A: <option>`, one marked `(recommended)`; the task is held until the question is lifted.
 - **Why:** what is wrong or missing today, and for whom; for a bug, its cause, if known.
 - **Decisions (optional section):** only what is already decided and the code does not show, each with its source: the operator's decisions of §D, a boundary that must not be crossed, what is left to another task, a source outside the repo the builder must read. A code sample only when the sample is itself the decision (a config literal, a folder layout). Nothing decided -> no section.
-- **Acceptance:** `- [ ]` lines, each a thing to observe that names the surface where it shows, one for every surface the task changes, citing anchors. The lines of the covered requirement are not repeated: `accept` reads them with these. They say it all -> one line, `- [ ] R2 as the spec states it.`; the task builds a part -> the line says which.
+- **Acceptance:** `- [ ]` lines, each a thing to observe that names the surface where it shows, one for every surface the task changes, citing anchors. The lines of the covered requirement are not repeated: `accept` reads them with these. They say it all -> one line, `- [ ] REQ-PROJ01-02-list-shows-the-owner as the spec states it.`; the task builds a part -> the line says which.
   - Where it applies: the rule ids the shape must satisfy; for a wire method that is new or changed, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. A check only this feature needs is a line here. No general "gates green" line.
 
 ## Step 4 — Self-test
@@ -101,13 +101,13 @@ Each task is `## <task-id>: <the outcome, in one line>` in the form of `docs/fea
 Answer the three from the two files, not from memory:
 
 1. **Does each piece of the scope have a requirement?** Walk §B and §C: every piece, boundary and constraint is in a requirement or a non-goal.
-2. **Does each requirement have acceptance lines a stranger can check, and a task that covers it?** Every `R<n>` is in a `**Covers:**` line; every id a task covers is in the spec.
+2. **Does each requirement have acceptance lines a stranger can check, and a task that covers it?** Every requirement is in a `**Covers:**` line; every id a task covers is in the spec.
 3. **Is every surface checked?** Every surface a requirement names is in one of its acceptance lines, and each task says what to observe on the surfaces it changes.
 
 Run `ls` on every path the two files name: it exists, or the line says the task creates it. A **no** -> add the missing line and test again. Still no because the scope does not say: BLOCK and report "scope.md is silent on `<gap>`. Need a scope update before `/said:impl`."
 
 ## Step 5 — Report
 
-Both files are written by now. Report once and end: the spec's path with its requirement count, the log's path with its tasks (`<id>: <title>`, covers), a task held on a question, a gap you filled from a source and which one, a name or a behaviour you chose.
+Both files are written by now. Report once and end: the spec's path with its requirement count, the log's path with its tasks (`<id>: <title>`, covers), a task held on a question, a gap you filled from a source and which one, a name or a behaviour you chose; a requirement named to the operator is said in words.
 
 Next step for the operator: "Run `/said:impl <feature-id>` to drive every `Status: Todo` task in order, or `/said:impl <task-id>` for one."
