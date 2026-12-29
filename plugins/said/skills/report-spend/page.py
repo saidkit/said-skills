@@ -132,6 +132,9 @@ class Feature:
         for e in self.events:
             if e["event"] == "check-failed" and e["task"]:  # more building, or the same check once more
                 again = phase == "build" and row.get("role") != "main" or phase == e["phase"] != "review"
+                if e["phase"] == "review" and any(r["session"] == row["session"] and r.get("task") == task
+                                                  and r["start"] < e["start"] for r in self.rows if r["start"]):
+                    continue  # the session that saw the read has marked its mends
                 if e["start"] and e["task"] == task and again and row["start"] >= e["start"]:
                     return True
                 continue

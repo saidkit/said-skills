@@ -10,9 +10,9 @@ One line a span: a run of answers of one session or helper on one task and phase
 part of `cache_write` kept for an hour. A line with null tokens and `result: lost` is a log that could not be read.
 `damaged` on a line: that many records of its log could not be read.
 A helper the session asks again keeps its task, or takes the one of the same feature that the message's summary names.
-A read of a task with a tries file failed when the same reviewer was asked again on that task. What the session does on
-the task between the end of such a read and the next read is a mend; after the first of them a builder asked again
-mends, and a reviewer asked again is in its next try.
+A read of a task failed when the same reviewer was asked again on that task. What the session does on the task between
+the end of such a read and the next read is a mend; after the first of them a reviewer asked again is in its next try,
+and a builder asked again mends if a read of the task follows. For a task with no tries file each such code review is a failed check of its own.
 A line with `event` is work done twice or work that stood still: `reopened`, `added` (after the first gate),
 `check-failed` (`n`: which time; `phase`: which check; from a red test unit, a tries file, or a FAIL verdict of a
 feature read, screen review, acceptance or QA report), `builder-replaced`, `builder-stronger`, `held` (`end`: when
@@ -603,29 +603,33 @@ def asked_again(sends, names, own, label, project):
 def mended(turns, legs, tried):
     """What was done again after a failed check, marked in place. `legs`: [(agent, role, when asked or started, asked
     again, label, turns)] of the helpers, `tried`: the tasks with a tries file. A read failed when its own reviewer was
-    asked again on the task: after a pass nobody asks. Returns {task: when its check first failed}."""
-    reads = {}  # task: [(end or None, start, agent)] of its reads
+    asked again on the task: the work went back, whatever word the read used. Returns ({task: when its check first failed}, [(task, agent,
+    start, end)] of the failed code reviews of the other tasks)."""
+    reads = {}  # task: [(end or None, start, agent, phase)] of its reads
     for agent, role, at, _, label, own in legs:
-        if role == "reviewer" and label["task"] in tried:
-            reads.setdefault(label["task"], []).append((own[-1]["end"] if own[-1].get("ended") else None, at, agent))
-    failed, stretches = {}, []
+        if role == "reviewer" and label["task"] and (label["phase"] in CHECKS or label["task"] in tried):
+            end = own[-1]["end"] if own[-1].get("ended") else None
+            reads.setdefault(label["task"], []).append((end, at, agent, label["phase"]))
+    failed, stretches, fell = {}, [], []
     for task, found in reads.items():
-        ended = [(end, agent) for end, _, agent in found if end is not None]
-        ends = [end for end, agent in ended if any(a == agent and at >= end for _, at, a in found)]
-        if ended:  # no reviewer was asked again: the first read is the nearest known time
-            failed[task] = min(ends or [end for end, _ in ended])
-        stretches += [(task, end, min(at for _, at, _ in found if at >= end)) for end in ends]
+        ended = [r for r in found if r[0] is not None]
+        asked = [r for r in ended if any(a == r[2] and at >= r[0] for _, at, a, _ in found)]
+        if asked or ended and task in tried:  # no reviewer was asked again: the first read is the nearest known time
+            failed[task] = min(r[0] for r in asked or ended)
+        stretches += [(task, end, min(at for _, at, _, _ in found if at >= end)) for end, _, _, _ in asked]
+        if task not in tried:
+            fell += [(task, agent, at, end) for end, at, agent, phase in asked if phase == "review"]
     for _, role, at, again, label, _ in legs:
         if not again or label["task"] not in failed or at < failed[label["task"]]:
             continue
         if role == "reviewer":
             label["tries"] = max(label["tries"], 2)
-        elif label["phase"] == "build":
+        elif label["phase"] == "build" and any(start > at for _, start, _, _ in reads[label["task"]]):
             label["phase"] = "mend"
     for one in turns:
         if any(one["task"] == task and end <= one["turn"]["start"] < start for task, end, start in stretches):
             one["phase"] = "mend"
-    return failed
+    return failed, fell
 
 
 def session_lines(project, machine, path, missed, old, tried):
@@ -738,7 +742,10 @@ def session_lines(project, machine, path, missed, old, tried):
             moved = role == "builder" and mine["task"] != task and result != "unfinished"
             legs.append((agent, role, outcome(project, mine["task"], "unfinished") if moved else result,
                          began.get(calls[agent]) if at is None else at, at is not None, dict(mine), turns_of))
-    failed = mended(turns, [(agent, role, at, again, mine, own) for agent, role, _, at, again, mine, own in legs], tried)
+    failed, fell = mended(turns, [(agent, role, at, again, mine, own) for agent, role, _, at, again, mine, own in legs],
+                          tried)
+    events += [event("check-failed", project.fid, digest(session, agent, stamp(at)), task, "review", at=end,
+                     session=session, agent=agent) for task, agent, at, end in fell]
     by_agent = {}
     for agent, role, result, _, _, mine, turns_of in legs:
         by_agent.setdefault((agent, role), []).extend(
@@ -878,7 +885,7 @@ def merged_events(old, new):
     ordered_ = sorted(out.values(), key=lambda e: (e["start"], e["event"], e["ref"]))
     failed = {}
     for one in ordered_:
-        tried = one["task"] and one["phase"] == "review"  # a try of a task keeps its place in the tries file
+        tried = one["task"] and one["phase"] == "review" and not one.get("session")  # it keeps its place in the tries file
         if one["event"] == "check-failed" and one["start"] and not tried:
             group = (one["task"], one["phase"])
             failed[group] = one["n"] = failed.get(group, 0) + 1
@@ -997,7 +1004,9 @@ def main(argv=None):
     new, seen, held, happened, builders = [], set(), {}, [], []
     profile = os.path.abspath(a.profile)
     tried = {e["task"] for e in events + project.tried()
-             if e["event"] == "check-failed" and e["task"] and e["phase"] == "review"}
+             if e["event"] == "check-failed" and e["task"] and e["phase"] == "review" and not e.get("session")}
+    events = [e for e in events  # a tries file replaces what the log showed
+              if not (e["event"] == "check-failed" and e.get("session") and e["task"] in tried)]
     failed = {}
     for path in candidates(project, profile, {r["session"] for r in old}):
         seen.add(os.path.basename(path)[:-6])
