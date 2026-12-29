@@ -1,6 +1,6 @@
 ---
 name: said
-description: "The said:said skill."
+description: "The said:said skill. Use on said!!."
 ---
 
 # said:said — Single-feature SAID orchestrator
@@ -29,7 +29,7 @@ A gate record's **build FAIL rows** are its `feature-review:` FAIL rows, the `ve
 
 ## Invocation
 
-Only by this command or the `said!!` macro, never on a general request to build, plan or orchestrate.
+Only by this command or the word `said!!` (`said!! <directive>`, `<directive> as said!!`), never on a general request to build, plan or orchestrate.
 
 - `/said:said <feature-id>` — do the next thing for this feature, then emit the Output contract.
 - `/said:said <feature-id> status` — reconstruct and report the phase only; take no action.

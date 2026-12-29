@@ -1,6 +1,6 @@
 ---
 name: flow
-description: "The said:flow skill."
+description: "The said:flow skill. Use on flow!!."
 ---
 
 # said:flow — Multi-lane SAID orchestrator
@@ -27,7 +27,7 @@ In a subagent every operator question returns to the main context as data, `/sai
 
 ## Invocation
 
-Only by this command or the `flow!!` macro, never on a general request to build, plan or orchestrate.
+Only by this command or the word `flow!!` (`flow!! <directive>`, `<directive> as flow!!`), never on a general request to build, plan or orchestrate.
 
 - `/said:flow <feature-id>` — do the next thing.
 - `/said:flow <feature-id> plan` — author the lane DAG (Step 2), then stop.
