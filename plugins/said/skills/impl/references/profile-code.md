@@ -23,5 +23,5 @@ A longer reason goes into the task or a decision record. Tags written before sta
 Any other surface -> no parity walk; the lane's declared Checkers carry the contract check, and the parity bullet is `[N/A — non-visual surface]`.
 
 ## code-review
-On: Phase C spawns the generic read-only code-review over the task's diff. Its prompt carries the forms of `tag` and the project's own line on comments, if any; a new tag that follows neither is a soft finding.
+On: Phase C spawns the generic read-only code-review over the task's diff. Its prompt carries the forms of `tag` and the project's own line on comments, if any; where there is such a line, a new tag that breaks it is a soft finding, else one in none of the forms.
 `SAID.code-review: off` overrides — log `code-review SKIPPED — lane declares SAID.code-review: off`.
