@@ -35,8 +35,8 @@ check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or it
   A lane outside git has no diff to read: with no feature read on record it is a `remark:` line after `current`, never owed.
 round: writes this store's round row and the snapshot from the `matrix: ` lines of --matrix-from (covers-read.py
   output; `-` reads stdin). The same store replaces its own round; a moved store appends round n+1. Keys:
-  decisions, leaks, look, operator-min, rework-min, elapsed-min, tokens; a value is one token of printable ASCII
-  without a comma or a space; a key not given is `-`.
+  decisions, leaks, look; a value is one token of printable ASCII without a comma or a space; a key not given is
+  `-`.
 report: the Inspect report, derived from the record and the lane's store, never written: the store, the check line
   over every read, each owed line, then each read and the skill-doctor rows with a status and their rows. A read the
   check names, a run that left a unit out, a FAIL row, an open P1 or a moved store reads owed, never current. Exit 0
@@ -65,7 +65,7 @@ import unicodedata
 
 sys.dont_write_bytecode = True
 ROW_KINDS = ("gate-recompute: ", "skill-doctor: ", "feature-review: ")  # a line of a removed kind is read past
-ROUND_KEYS = ("decisions", "leaks", "look", "operator-min", "rework-min", "elapsed-min", "tokens")
+ROUND_KEYS = ("decisions", "leaks", "look")
 READS = ("gate-recompute", "matrix", "feature-review")
 STATUSES = ("PASS", "EXPECTED", "FAIL")
 
