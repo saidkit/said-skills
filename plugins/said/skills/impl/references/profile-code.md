@@ -11,12 +11,17 @@ Structural (declarative-test / no-test): pure folder moves, import retargeting, 
 New behaviour never qualifies.
 
 ## tag
-Tag every changed callsite `// <task-id>` (no suffix) — **source code only**.
+Tag every changed callsite, **source code only**, in one of three forms; a line of the project's own rules goes before them:
+- `// <task-id>`: the task builds one requirement, or none.
+- `// <task-id> <requirement-id>`: it builds several, and this line serves that one; the id in full.
+- `// <task-id> -- <cause>`: a technical cause that no requirement names and the code does not show, at most ten words.
+
+A longer reason goes into the task or a decision record. Tags written before stay as they are.
 
 ## parity
 `SAID.surface: web` -> at Phase C walk the migrated URL side-by-side with the reference URL, enumerate every visible difference, and close the parity bullet only on an empty diff; a non-empty diff returns to Phase B.
 Any other surface -> no parity walk; the lane's declared Checkers carry the contract check, and the parity bullet is `[N/A — non-visual surface]`.
 
 ## code-review
-On: Phase C spawns the generic read-only code-review over the task's diff.
+On: Phase C spawns the generic read-only code-review over the task's diff. A new tag in none of the forms above is a soft finding.
 `SAID.code-review: off` overrides — log `code-review SKIPPED — lane declares SAID.code-review: off`.

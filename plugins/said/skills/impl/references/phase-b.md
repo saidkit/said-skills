@@ -41,7 +41,7 @@ Phase B continues until all Acceptance `[ ]` bullets except the parity bullet ar
 
 ## Anti-patterns
 
-- **Reference comments, where the profile tags at all: `// <task-id>` only.** NOT `// <task-id>: <anything>`.
+- **Reference comments, where the profile tags at all: the forms of `profile.tag` only.** Never words on what the code does.
 - **Don't run on `Status: Done` tasks.** BLOCK; for follow-ups on COMMITTED Done tasks (`git log --all --grep <task-id>` non-empty), redirect to `/said:add-task`. Pre-commit Done tasks MAY be amended in place per template-tasks.md pre-commit carve-out, by the mid-flight rule below.
 - **Don't silently fold mid-flight scope additions.** When operator's message during any phase introduces a requirement the task does not state, classify it, say which it is, and go on:
    - **Within scope** (the Acceptance or a covered requirement implies it) -> proceed.
