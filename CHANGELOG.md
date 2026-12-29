@@ -2,6 +2,11 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.4.3] - 2026-12-29
+
+- **Changed:** the `supervisor` role decides a product choice the records leave open itself, when it can be redone later and does not change what the feature is or for whom. It takes the recommended option and shows it in its next report, and the `worker` role accepts it. Every other product choice waits for you.
+- **Fixed:** the board orders feature ids by number: the hundredth feature stands after the ninety-ninth.
+
 ## [1.4.2] - 2026-12-29
 
 - **Changed:** a text of the feature that only you approve, such as a privacy notice, is drafted and shown with the scope questions, not after the build.
