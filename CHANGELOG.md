@@ -2,6 +2,10 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.4.2] - 2026-12-29
+
+- **Changed:** a text of the feature that only you approve, such as a privacy notice, is drafted and shown with the scope questions, not after the build.
+
 ## [1.4.1] - 2026-12-29
 
 - **Changed:** `/said:accept` looks at an item itself before it asks you: with no recorded proof, the session runs the command or opens the page it can reach, records what it saw and reads that as the proof. Only what it cannot see waits for you.
