@@ -6,6 +6,7 @@ All notable changes to the SAID plugin are documented here. Format follows [Keep
 
 - **Changed:** a requirement has a full id, `REQ-<feature>-<NN>-<two to five words>`, for example `REQ-PROJ01-02-list-shows-the-owner`, in place of `R<n>`. `/said:architect` and `/said:add-task` give a new requirement such an id, the templates show it, and a requirement a feature brings into the spec of a unit keeps it there.
 - **Changed:** the check of `Covers:` and the feature reviewer's rows read the full id. A feature opened under `R<n>` is finished under `R<n>`.
+- **Added:** `covers-read.py --base <commit before the feature>` names every full requirement id in the changed files that no spec defines, with the nearest defined one, and refuses nothing.
 
 ## [1.2.0] - 2026-12-29
 
