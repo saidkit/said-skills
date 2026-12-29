@@ -2,6 +2,11 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.4.0] - 2026-12-29
+
+- **Changed:** a comment in code that points to the work has one of three forms: the task's id; the id and the full id of the requirement the line serves, when the task builds several; the id and a technical cause of at most ten words that no requirement names. `/said:impl` writes them and its code review names another form as a soft finding. A line of your project's own rules goes before this; older comments stay as they are.
+- **Changed:** `said!!` and `flow!!` call `/said:said` and `/said:flow` with no macro block. If you pasted the two blocks into a `CLAUDE.md`, delete them after the update. The macro file holds `task-comments!!` alone, with the three forms above.
+
 ## [1.3.0] - 2026-12-29
 
 - **Changed:** a requirement has a full id, `REQ-<feature>-<NN>-<two to five words>`, for example `REQ-PROJ01-02-list-shows-the-owner`, in place of `R<n>`. `/said:architect` and `/said:add-task` give a new requirement such an id, and a requirement a feature brings into the spec of a unit keeps it there.
