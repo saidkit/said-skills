@@ -826,13 +826,15 @@ def of_project(data, project):
 
 def candidates(project, profile, known):
     """The session logs that may hold work on the feature: of this project's folders, new enough, naming both."""
-    above, home = set(), os.path.expanduser("~")
+    above, beside, home = set(), set(), os.path.expanduser("~")
     for root in project.roots:
         path = root
         while path not in (home, os.path.dirname(path)):
             above.add(slug(path))
+            if os.path.exists(os.path.join(path, ".git")):  # folders beside a repository that holds the lane
+                beside.add(slug(path) + "-")
             path = os.path.dirname(path)
-    below = tuple(slug(r) + "-" for r in project.roots)
+    below = tuple(beside | {slug(r) + "-" for r in project.roots})
     ids = {project.fid.encode()} | {t.encode() for t, (f, _) in project.ids.items() if f == project.fid}
     for folder in sorted(glob.glob(os.path.join(glob.escape(profile), "projects", "*"))):
         name = os.path.basename(folder)
