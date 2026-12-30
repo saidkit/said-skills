@@ -155,6 +155,7 @@ Write `docs/working/<feature-id>/accept-<id>.md` (run-mode: `accept-<feature-id>
 - Manual: <pending> pending, <pass-confirmed>/<total-manual> PASS, <fail> FAIL
 - Not-read rows: <total> (<pass> PASS, <pending> MANUAL-PENDING, <fail> FAIL) | none
 - Remarks: <n>, <source: what it should read> | none
+- Requirements: proven <n>; refuted <n>: <ids>; not proven <n>: <id> (<why>), ... | none
 - Verdict: PASS | FAIL | MANUAL-PENDING | PASS (nothing to accept)
 ```
 
@@ -164,6 +165,12 @@ Aggregate verdict rules:
 - **FAIL** — ≥1 item FAIL.
 - **MANUAL-PENDING** — no FAIL but ≥1 manual unresolved.
 - **PASS (nothing to accept)** — no AC item and no not-read row; it is a PASS for debrief and for a run close.
+
+**The requirements, in three lists** (feature-mode, a spec with `Breaks when:` lines). Every requirement of the spec stands in one of them, from what this run has checked:
+
+- **Proven:** its items are PASS or REMARK, and the outcome its `Breaks when:` line names was tried and did not come: by a passing test that names the id, opened and seen to try that outcome, or by one short command of this run.
+- **Refuted:** an item of it is FAIL on what the product does, or the outcome came: that is a FAIL item with the `Breaks when:` line as its source.
+- **Not proven:** every other one, with the reason (no test names it, its test does not try the outcome, a check is `owed:`, an item waits for the operator's mark). It refuses nothing, holds nothing and opens no task.
 
 Gate effect for `/said:debrief`:
 

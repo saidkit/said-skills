@@ -49,7 +49,7 @@ Fill `docs/features/template.md`, its sections in its order; a section the lane 
 - **Purpose** — one short paragraph from §A: who is stuck, on what, what changes.
 - **Non-goals** — what the scope puts out, one line each.
 - **Sources** — at most five: the documents that rule the feature, each with why. The lane's decision ledger and the specs of sibling features go here when they rule the feature: the feature reader opens every file named here.
-- **Requirements** — each with an id `REQ-<feature>-<NN>-<two to five words>`, the feature id without its dash, `REQ-PROJ01-02-list-shows-the-owner`. The id is written in full wherever it is named; an acceptance line of it is `<id>.<n>`. A message to the operator says it in words, with the id where he needs it. Its number is never used again; mended wording leaves it as it is, a requirement turned around gets a new one. In the spec of a unit it stands under the same id. An id it had outside is kept beside it, unchanged: `REQ-PROJ01-03-list-exports-to-excel (FR-12)`. One line each: the end state seen from outside, present tense, every surface where it shows (a screen, a command, an endpoint, a file format, a document), with the anchor of the rule that governs it (`<ux-spec>#<rule>`, never a paraphrase). Under it one to three `- [ ]` acceptance lines, each a thing to observe: what a user does and sees, what a caller sends and gets, a number with its limit. Every surface the requirement names is in one of them.
+- **Requirements** — each with an id `REQ-<feature>-<NN>-<two to five words>`, the feature id without its dash, `REQ-PROJ01-02-list-shows-the-owner`. The id is written in full wherever it is named; an acceptance line of it is `<id>.<n>`. A message to the operator says it in words, with the id where he needs it. Its number is never used again; mended wording leaves it as it is, a requirement turned around gets a new one. In the spec of a unit it stands under the same id. An id it had outside is kept beside it, unchanged: `REQ-PROJ01-03-list-exports-to-excel (FR-12)`. One line each: the end state seen from outside, present tense, every surface where it shows (a screen, a command, an endpoint, a file format, a document), with the anchor of the rule that governs it (`<ux-spec>#<rule>`, never a paraphrase). Under it first the line `- Breaks when: <...>` (**How it breaks**), then one to three `- [ ]` acceptance lines, each a thing to observe: what a user does and sees, what a caller sends and gets, a number with its limit. Every surface the requirement names is in one of them.
 
 The requirements cover each of these the scope touches:
 
@@ -57,6 +57,8 @@ The requirements cover each of these the scope touches:
 - every surface where a changed value shows, those that show it today included: find them in the code, not in the scope alone;
 - every endpoint, file format or other contract with another lane or feature: its name and the document that holds its shape, never the shape itself;
 - a public surface another feature consumes and this one must keep.
+
+**How it breaks.** The `Breaks when:` line says, in at most 40 words, what a user, a caller or the operator sees, gets or loses when the requirement does not hold: the outcome for that person, never the fault in the code. Write the outcome that a build with green tests would most likely let through, not the acceptance lines turned round. Look for it where they do not: another person's data or another door to it, a second or late press, a slow or missing script, a failed neighbour, another build or setting, an older page the change also reaches.
 
 **An inner document is no requirement.** What a document that only the project's builders and agents read (a `CLAUDE.md`, a roadmap, a decision record, a rule registry, a checklist) must say goes into a task, its `### Decisions` and `### Acceptance`, never into the spec, unless changing it is what the feature is for. A document its users or its operator work by (a privacy page, an email, a runbook) is a surface of the product: what it must say is a requirement.
 
@@ -103,7 +105,7 @@ Each task is `## <task-id>: <the outcome, in one line>` in the form of `docs/fea
 Answer the three from the two files, not from memory:
 
 1. **Does each piece of the scope have a requirement?** Walk §B and §C: every piece, boundary and constraint is in a requirement or a non-goal, or, for an inner document, in a task.
-2. **Does each requirement have acceptance lines a stranger can check, and a task that covers it?** Every requirement is in a `**Covers:**` line; every id a task covers is in the spec.
+2. **Does each requirement have its `Breaks when:` line, acceptance lines a stranger can check, and a task that covers it?** Every requirement is in a `**Covers:**` line; every id a task covers is in the spec.
 3. **Is every surface checked?** Every surface a requirement names is in one of its acceptance lines, and each task says what to observe on the surfaces it changes.
 
 Run `ls` on every path the two files name: it exists, or the line says the task creates it. A **no** -> add the missing line and test again. Still no because the scope does not say: BLOCK and report "scope.md is silent on `<gap>`. Need a scope update before `/said:impl`."
