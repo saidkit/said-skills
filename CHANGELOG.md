@@ -2,6 +2,10 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.4.5] - 2026-12-30
+
+- **Changed:** the code reviewer of a task reads the change and its tests, and runs only a short check of a defect it already suspects. It no longer builds a copy of the project, walks the site or runs the full tests, which the task's quality gate and the feature's own gates do.
+
 ## [1.4.4] - 2026-12-30
 
 - **Fixed:** a rule or a decision added after the one full read of a feature no longer blocks its recheck. `/said:review-feature` files the recheck, where it used to refuse it for a missing row.
