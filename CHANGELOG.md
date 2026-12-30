@@ -2,6 +2,14 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.4.6] - 2026-12-30
+
+- **Added:** each requirement says how it breaks: one line, `Breaks when:`, with what a user, a caller or the operator sees when it does not hold. `/said:architect` and `/said:add-task` write it before the build, also where your spec template has no such line. A spec without these lines is read and finished as it is.
+- **Added:** `/said:impl` writes a test that tries to bring that outcome about. The test carries the requirement's full id and finds by itself what it must cover.
+- **Added:** `/said:accept` puts each requirement of a feature into one of three lists: proven, refuted, or not proven with the reason. "Not proven" refuses nothing and holds nothing; the closing message of `/said:debrief` names it.
+- **Changed:** what a document that only your builders and agents read must say (a `CLAUDE.md`, a roadmap, a decision record, a checklist) is no requirement of a feature, unless changing it is what the feature is for: `/said:architect` puts it into a task. A stale line of such a document is a remark in `/said:review-feature` and `/said:accept`, never a failure.
+- **Changed:** drafts for texts that only you approve are shown once, at the close: one line each, with a link to the exact words.
+
 ## [1.4.5] - 2026-12-30
 
 - **Changed:** the code reviewer of a task reads the change and its tests, and runs only a short check of a defect it already suspects. It no longer builds a copy of the project, walks the site or runs the full tests, which the task's quality gate and the feature's own gates do.
