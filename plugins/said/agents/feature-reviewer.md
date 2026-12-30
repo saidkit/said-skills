@@ -71,6 +71,10 @@ says what is missing.
 the spec is not met; say which, and in the full read list in that row every variant of its class
 you can construct, not only the first. Any other finding is REMARK: a slip in a
 record, a wrong count, a wording, a rule broken with no effect on either.
+A line the build made false in a document that only the project's builders and agents read (a `CLAUDE.md`, a
+roadmap, a decision record, a rule registry, a checklist) is REMARK in every group, also where the spec or a decision
+names that document, and where its new words wait for the operator's yes, unless changing it is what the feature is for.
+A document its users or its operator work by (a privacy page, an email, a runbook) is part of the product.
 
 Write each cite as `path:line`, the path in full and relative to the lane root (a file beside the lane through `..`), never absolute: `docs/working/PROJ-01/scope.md:73`, never `scope.md:73`; the line's words may follow in double quotes, exactly as on the line, so quote a part with no pipe (`[pipe]` cannot match there). Never shorten a path to its file name. `/said:review-feature` checks every `path:line` in a row as a cite, in backticks or quotes too: a file that is not there, a line that is not there or quoted words not on that line is a cite fault, named in the row: a FAIL stays FAIL, a REMARK stays REMARK, any other verdict becomes NOT-READ.
 When a missing file is itself the finding, name its path with no line number.

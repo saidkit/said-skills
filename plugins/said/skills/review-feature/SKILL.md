@@ -51,7 +51,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lan
 
 - **Exit 0:** the rows are written; its verdict line reads `feature-review: verdict | <PASS or FAIL> | not-read=<N>`. End with `review-feature: PASS, not-read=<N>` or `review-feature: FAIL, not-read=<N>`.
 - **A `left out:` line:** report it; it refuses nothing.
-- **Exit 0 with `remark:` lines:** each is a finding that does not block. Fix it at once or leave it: never a task, never a question, never a reason to read again.
+- **Exit 0 with `remark:` lines:** each is a finding that does not block. Fix it at once or leave it: never a task, never a question, never a reason to read again. In a text the operator guards (an ADR, a `CLAUDE.md`, a rule registry, a template) change nothing: write the file, its present line and the new words into `<SAID.working:>/guarded-drafts.md`, unless they are drafted already; `/said:debrief` shows them to him once.
 - **Exit 1:** nothing written; the writer printed its `feature review owed: <why>` line, or the reply had no verdict line; re-spawn the reviewer once with the same brief plus one last line, `Your last reply was refused by the row writer: <that line>. Keep the Output rules exactly.`, then this step; a second exit 1 ends with `review-feature: owed: <that line>`.
 - **Exit 2:** an `error:` line; end with `review-feature: error: <that line>`.
 

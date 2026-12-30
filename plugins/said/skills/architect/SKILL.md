@@ -58,6 +58,8 @@ The requirements cover each of these the scope touches:
 - every endpoint, file format or other contract with another lane or feature: its name and the document that holds its shape, never the shape itself;
 - a public surface another feature consumes and this one must keep.
 
+**An inner document is no requirement.** What a document that only the project's builders and agents read (a `CLAUDE.md`, a roadmap, a decision record, a rule registry, a checklist) must say goes into a task, its `### Decisions` and `### Acceptance`, never into the spec, unless changing it is what the feature is for. A document its users or its operator work by (a privacy page, an email, a runbook) is a surface of the product: what it must say is a requirement.
+
 Leave out how it is built: file paths, signatures, order of work, folder trees, status. No section of the spec or of a task cites a `docs/working/` path or a line of a talk: that folder is transient. An operator's answer is cited `(operator, <date>)`, or by its decision id. A requirement carries no date and no source but a decision id and the anchor of its rule: a fact from outside stands there as a plain fact, and who gave it, and when, in the task's `### Decisions`.
 
 **An outline exists (`uxtoc`).** When the feature bears a surface (not `**Surface:** none`) and `docs/working/<feature>/toc.md` exists, read it as input, as you read `scope.md`, and add one acceptance line per unit (each `## <unit> <ID> — ...` section) under the requirement it belongs to: the unit's designed elements are present or accounted for. The line cites the durable UX spec the unit cites, never the `toc.md` path. Into the front matter of each durable unit folded this way write `last-revised: <feature-id>`. No outline, or `none`: no such line.
@@ -100,7 +102,7 @@ Each task is `## <task-id>: <the outcome, in one line>` in the form of `docs/fea
 
 Answer the three from the two files, not from memory:
 
-1. **Does each piece of the scope have a requirement?** Walk §B and §C: every piece, boundary and constraint is in a requirement or a non-goal.
+1. **Does each piece of the scope have a requirement?** Walk §B and §C: every piece, boundary and constraint is in a requirement or a non-goal, or, for an inner document, in a task.
 2. **Does each requirement have acceptance lines a stranger can check, and a task that covers it?** Every requirement is in a `**Covers:**` line; every id a task covers is in the spec.
 3. **Is every surface checked?** Every surface a requirement names is in one of its acceptance lines, and each task says what to observe on the surfaces it changes.
 
