@@ -8,21 +8,21 @@ description: "The said:install skill. Use on /said:install, or when the user ask
 ## Contract
 
 - **What was there stays.** Only new files, and new lines in `CLAUDE.md`. Never replace, empty, move or remove a file of the project.
-- **All or nothing from the starter.** Until the starter is at hand (Step 2) write nothing in the folder.
+- **All or nothing from the starter.** Until the starter is at hand (Step 2) write nothing in the folder; only a root above lanes needs none.
 - **Facts from files, choices from the operator.** A value the files give is written and told. What they do not give goes into one message at the end, each with a recommendation; the rest does not wait for it.
 - **It stops at the lane.** Install no dependencies, run none of the project's commands, commit nothing, push nothing.
-- **Values of an existing lane block belong to `/said:setup`.** Never change them here.
+- **Values of an existing lane block belong to `/said:setup`.** Never change them here, but for the open values of a block this run wrote.
 
 ## Invocation
 
-`/said:install [<folder>] [<starter>]`, or the same in words. Default folder: the current one. `/said:setup --fix` calls it for what a lane lacks: then do Steps 1 to 4, hand back the list of what was written, with the starter's release, and end.
+`/said:install [<folder>] [<starter>]`, or the same in words. Default folder: the current one. `/said:setup --fix` calls it for what a lane lacks: then do Steps 1 to 4, hand back the list of what was written, with the starter's release, the open values and the rules not brought, and end.
 
 ## Step 1, what the folder is
 
-- **New:** absent, empty, or holding only notes and git files (`README.md`, `LICENSE`, `.gitignore`): it gets the whole starter.
+- **New:** absent, empty, or holding only notes and git files (`README.md`, `LICENSE`, `.gitignore`, a `CLAUDE.md` with no `## Lane`; what the system or an editor leaves does not count): it gets the whole starter.
 - **A project:** it has work of its own and its `CLAUDE.md` has no `## Lane`: it gets the lane block, the rules section and the first documents.
 - **A lane:** it gets only the first documents it lacks. None lacking: say so, point at `/said:setup`, write nothing.
-- **A root above lanes** (no block of its own, subfolders with a `## Lane`): it gets a block with `none` for mounts, surface and commands and the `SAID.lanes:` line that `/said:setup` prints, and no documents.
+- **A root above lanes** (no block of its own, subfolders with a `## Lane`): it gets the block and the sections of **A project** and no documents. Its mounts, surface and commands are `none`, its reviewers `[]`, its profile `work`, its commit rule `Commits follow each lane's own R-COMMIT-01`; `SAID.lanes:` is the line the checker prints (Step 4). It needs no starter: skip Step 2, `SAID.version` is the lowest of its lanes', the other keys have the form its lanes write.
 
 ## Step 2, the starter
 
@@ -30,7 +30,7 @@ description: "The said:install skill. Use on /said:install, or when the user ask
    - `said-astro` a content site, `said-next` a web application, `said-ts` or `said-py` an API or MCP server, `said-swift` a Mac or iOS application, `said-claude` Claude Code plugins, `said-lane-doc` texts.
    - None fits: the nearest, told as the nearest. A new folder and no word on its kind: ask that one question, with a recommendation where his words lean to one.
 2. **Where from.** A git checkout `<starter>/` in one of the three folders above `<folder>`; else `GIT_TERMINAL_PROMPT=0 git clone --depth 1 https://github.com/saidkit/said-<stack>` into a folder `mktemp -d` makes. Neither works: give the cause as git printed it, name the starters of the list when his is not one, ask for a path, end. `<src>` below is the checkout or the clone.
-3. **What of it.** The committed files of its main branch, never the checkout's edits: `<ref>` is `origin/HEAD` where it resolves, else `HEAD`. Read a file with `git -C <src> show <ref>:<path>`. Its release is the `SAID.starter:` value of its `CLAUDE.md` at `<ref>`; keep it and the commit for the answer.
+3. **What of it.** The committed files of its main branch, never the checkout's edits: `<ref>` is the first that resolves of `origin/HEAD`, `main`, `master`, `HEAD`. Read a file with `git -C <src> show <ref>:<path>`. Its release is the `SAID.starter:` value of its `CLAUDE.md` at `<ref>`; keep it and the commit for the answer.
 
 ## Step 3, write
 
@@ -40,8 +40,9 @@ description: "The said:install skill. Use on /said:install, or when the user ask
 git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | tar -xk -C <folder>
 ```
 
-`-k` keeps a file that is there. Then `git init` when the folder is inside no repo. Give the project its own name:
+`-k` keeps a file that is there; GNU tar then exits 2 and names it, which is no failure. Lines of the starter's `.gitignore` that a kept one lacks go into the answer. Then `git init` when the folder is inside no repo. Give the project its own name:
 
+- A `CLAUDE.md` that was there: copy it aside before the command, and after it add at its end each `## ` section of the starter's that it has no heading for; his own rules stand where the two differ. Rules of the starter that his `## Earned rules` lacks are a choice for Step 5.
 - `SAID.lane` is the folder's name; every other key, both stamps too, stays as the starter has it.
 - Every other place where the starter names itself takes the project's name: titles, the package in its manifest and lockfile, the application's name, an image tag. The starter's decision records stay as they are.
 - A `README.md` the starter brought says what the project is, in the operator's words or as one TODO line; what it tells of getting and renaming the starter goes, its first commands stay.
@@ -53,7 +54,7 @@ git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | t
 - **`## Lane`** in `CLAUDE.md`: the starter's key lines with this project's values. The lane is the folder's name. Mounts are the folders of its code and its tests; the command is one that exists here and checks the work, the one CI runs first of all; the docs root is its own docs folder. Id shape and ADR prefix follow the specs, tasks and decision records it has, else `<FEAT>-<NN>-<NN>` and `ADR-<NAME>-*`; a ticket number in a commit is neither. `SAID.version` is the starter's; no `SAID.starter` line, its stack was not made from one. Surface, profile and reviewers are the starter's where the project is of that kind.
 - **`## Earned rules`** after it, with one line: `- **R-COMMIT-01** - Commits follow the process's rule R-PROCESS-COMMIT -> CLAUDE.md#process`.
 - **`## Claude Code Reminders`**, with one line: `- Before each implementation step, re-read ## Earned rules and name the ids you apply.`
-- They go at the end of the `CLAUDE.md` that is there. None there: a new one with a title, one line on the project and, when it has an `AGENTS.md`, the line `@AGENTS.md`.
+- A section or an `R-COMMIT-01` line it has already stays, and none is added. The new ones go at the end of the `CLAUDE.md` that is there. None there: a new one with a title, one line on the project and, when it has an `AGENTS.md`, the line `@AGENTS.md`.
 - **The first documents**, below.
 
 **A lane.** Only the first documents, by the paths of its own keys.
@@ -78,4 +79,4 @@ In plain words, in this order:
 2. The starter, why this one, where it was taken from, its release and commit.
 3. What was written, and what was there and was kept: say when a kept file holds nothing the skills can run. In a new project also what is still the starter's: its `LICENSE`, its example code, its release rule (`R-RELEASE-01`).
 4. The first command (dependencies), not run, and the first step: `/said:scope-grill` for an idea.
-5. Last, what waits for him, in one message: each open value as the exact line, with a recommendation; then, where **The process step** of `../setup/SKILL.md` offers a process, that offer: the file and the exact lines. On his answer write his values, and hand the process to `/said:setup --fix`.
+5. Last, what waits for him, in one message: each open value as the exact line, with a recommendation; then, where **The process step** of `../setup/SKILL.md` offers a process, that offer: the file and the exact lines. On his answer write his values, and hand the process to `/said:setup --fix` with his answer, not to be asked again.
