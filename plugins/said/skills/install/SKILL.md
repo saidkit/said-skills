@@ -22,7 +22,7 @@ description: "The said:install skill. Use on /said:install, or when the user ask
 - **New:** absent, empty, or holding only notes and git files (`README.md`, `LICENSE`, `.gitignore`, a `CLAUDE.md` with no `## Lane`; what the system or an editor leaves does not count): it gets the whole starter.
 - **A project:** it has work of its own and its `CLAUDE.md` has no `## Lane`: it gets the lane block, the rules section and the first documents.
 - **A lane:** it gets only the first documents it lacks. None lacking: say so, point at `/said:setup`, write nothing.
-- **A root above lanes** (no block of its own, subfolders with a `## Lane`): it gets what **A project** gets, from the starter most of its lanes were made from, else `said-lane-doc`. Its mounts, surface and commands are `none`, its reviewers `[]`, its profile `work`, its commit rule `Commits follow each lane's own R-COMMIT-01`; `SAID.lanes:` is the line the checker prints (Step 4). The other keys have the form its lanes write.
+- **A root above lanes** (no block of its own, subfolders with a `## Lane`): it gets what **A project** gets, from the starter he named, else one its lanes were made from, else any of the list that can be had: only its documents are used. Its mounts, surface and commands are `none`, its reviewers `[]`, its profile `work`, its commit rule `Commits follow each lane's own R-COMMIT-01`; `SAID.lanes:` is the line the checker prints (Step 4). The other keys have the form its lanes write.
 
 ## Step 2, the starter
 
@@ -63,7 +63,8 @@ git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | t
 
 - `features/template.md`, `features/template-tasks.md`, `working/.gitkeep`, `adr/template.md`, and `adr/README.md` with an empty list.
 - `qa/feature-qa-checklist.md`, and with a surface the files of the starter's `ux/` its reviewer and skills read. A row or line stays only if it is true here today: its command exists (the starter's own command becomes this project's), the code already keeps its rule, no record that was not brought stands behind it. A rule the project does not keep yet is not brought: name it in the answer. Keep the count in an `SC-HEADER` equal to its rows.
-- With surface `none`, `ux/.gitkeep`: the folder for rules to come. A file that a kept row reads comes too. A document the starter lacks comes from another starter of the list.
+- With surface `none` and no `ux/` folder, `ux/.gitkeep`.
+- A file that a kept row reads comes too. A document the starter lacks comes from another starter of the list, got as in Step 2 and named in the answer; none can be had: name the document as missing.
 - Never bring the starter's decision records, its `conventions.md` or a process file.
 
 ## Step 4, check
