@@ -264,7 +264,7 @@ def brief(fid, root, working, base, head, ref, records, doc, mounts=(), no_lane=
     if decs:
         lines.append("decision ids (one Covers or Uncovered decisions row each): %s" % ", ".join(decs))
     if doc:
-        lines.append("surface: doc")
+        lines += ["surface: doc", "checker-id of the reply: doc-editorial"]
     if no_lane:
         lines.append("lane diff: none (--base is a commit of a mount repo only; the lane's own changes are not in this read)")
     else:
