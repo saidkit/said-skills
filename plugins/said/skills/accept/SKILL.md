@@ -124,7 +124,7 @@ In classification order (mechanical -> recorded-probe -> manual):
 4. **Verdict of an item:**
    - **PASS** — the assertion holds.
    - **FAIL** — the product is or behaves otherwise than the item says, or a test or a build it names fails (a red older than the feature aside).
-   - **REMARK** — the behaviour holds and only a wording or a number of the item, the spec, a log or a report differs: name the line and what it should read. It never refuses; the line is corrected after the run, or left.
+   - **REMARK** — the behaviour holds and only a wording or a number of the item, the spec, a log or a report differs: name the line and what it should read. It never refuses; the line is corrected after the run, or left. A stale line of a document that only the project's builders and agents read (a `CLAUDE.md`, a roadmap, a decision record, a checklist) is a remark too, a draft that waits for the operator's yes included, unless changing that document is what the feature is for.
    - A check that is there and never ran is no verdict: run it, or the item reads FAIL `owed: <why it did not run>`. One whose command or artifact is not there is a manual item (Phase A step 2) and reads MANUAL-PENDING, as only a manual item does.
 
 5. **Evidence format** (one-line summary + embedded command for re-run):
