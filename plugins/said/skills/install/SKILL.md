@@ -8,21 +8,21 @@ description: "The said:install skill. Use on /said:install, or when the user ask
 ## Contract
 
 - **What was there stays.** Only new files, and new lines in `CLAUDE.md`. Never replace, empty, move or remove a file of the project.
-- **All or nothing from the starter.** Until the starter is at hand (Step 2) write nothing in the folder; only a root above lanes needs none.
+- **All or nothing from the starter.** Until the starter is at hand (Step 2) write nothing in the folder.
 - **Facts from files, choices from the operator.** A value the files give is written and told. What they do not give goes into one message at the end, each with a recommendation; the rest does not wait for it.
 - **It stops at the lane.** Install no dependencies, run none of the project's commands, commit nothing, push nothing.
 - **Values of an existing lane block belong to `/said:setup`.** Never change them here, but for the open values of a block this run wrote.
 
 ## Invocation
 
-`/said:install [<folder>] [<starter>]`, or the same in words. Default folder: the current one. `/said:setup --fix` calls it for what a lane lacks: then do Steps 1 to 4, hand back the list of what was written, with the starter's release, the open values and the rules not brought, and end.
+`/said:install [<folder>] [<starter>]`, or the same in words. Default folder: the current one. `/said:setup --fix` calls it for what a lane lacks: then do Steps 1 to 4, hand back the list of what was written and what was kept, the starter, why this one, its place, release and commit, the open values and the rules not brought, and end.
 
 ## Step 1, what the folder is
 
 - **New:** absent, empty, or holding only notes and git files (`README.md`, `LICENSE`, `.gitignore`, a `CLAUDE.md` with no `## Lane`; what the system or an editor leaves does not count): it gets the whole starter.
 - **A project:** it has work of its own and its `CLAUDE.md` has no `## Lane`: it gets the lane block, the rules section and the first documents.
 - **A lane:** it gets only the first documents it lacks. None lacking: say so, point at `/said:setup`, write nothing.
-- **A root above lanes** (no block of its own, subfolders with a `## Lane`): it gets the block and the sections of **A project** and no documents. Its mounts, surface and commands are `none`, its reviewers `[]`, its profile `work`, its commit rule `Commits follow each lane's own R-COMMIT-01`; `SAID.lanes:` is the line the checker prints (Step 4). It needs no starter: skip Step 2, `SAID.version` is the lowest of its lanes', the other keys have the form its lanes write.
+- **A root above lanes** (no block of its own, subfolders with a `## Lane`): it gets what **A project** gets, from the starter most of its lanes were made from, else `said-lane-doc`. Its mounts, surface and commands are `none`, its reviewers `[]`, its profile `work`, its commit rule `Commits follow each lane's own R-COMMIT-01`; `SAID.lanes:` is the line the checker prints (Step 4). The other keys have the form its lanes write.
 
 ## Step 2, the starter
 
@@ -63,6 +63,7 @@ git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | t
 
 - `features/template.md`, `features/template-tasks.md`, `working/.gitkeep`, `adr/template.md`, and `adr/README.md` with an empty list.
 - `qa/feature-qa-checklist.md`, and with a surface the files of the starter's `ux/` its reviewer and skills read. A row or line stays only if it is true here today: its command exists (the starter's own command becomes this project's), the code already keeps its rule, no record that was not brought stands behind it. A rule the project does not keep yet is not brought: name it in the answer. Keep the count in an `SC-HEADER` equal to its rows.
+- With surface `none`, `ux/.gitkeep`: the folder for rules to come. A file that a kept row reads comes too. A document the starter lacks comes from another starter of the list.
 - Never bring the starter's decision records, its `conventions.md` or a process file.
 
 ## Step 4, check
