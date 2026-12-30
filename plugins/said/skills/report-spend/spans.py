@@ -152,16 +152,23 @@ class Project:
         """The events the gate record, the tries files and the task log show. `checked`: when the logs show the first
         check of the whole feature, or None."""
         out, fid, gate = [], self.fid, checked
+        reds, known = [], {}  # FAIL rows, and the ids an EXPECTED row of the same store and unit holds
         for at, text in history(os.path.join(self.working, "gate-%s.md" % fid)):
             if re.search(r"(?m)^(gate-recompute|feature-review):", text):
                 gate = min(gate or at, at)
             store = text.split("\n", 1)[0]
-            for unit in re.findall(r"(?m)^gate-recompute: (\S+) exit=\d+ FAIL\b", text):
-                out.append(event("check-failed", fid, digest(store, unit), phase=unit, at=at))
+            for unit, verdict, ids in re.findall(r"(?m)^gate-recompute: (\S+) exit=\d+ (FAIL|EXPECTED)\b(.*)$", text):
+                if verdict == "FAIL":
+                    reds.append((at, store, unit, set(ids.split())))
+                else:
+                    known.setdefault((store, unit), set()).update(ids.split())
             reads = [v[:12] for v in re.findall(r"(?m)^fr-target: \S+ (\S+) FAIL\b", text)]
             if not reads and re.search(r"(?m)^feature-review: verdict \| FAIL\b", text):  # an older record
                 reads = [digest(*re.findall(r"(?m)^feature-review: .*$", text))]
             out += [event("check-failed", fid, read, phase="feature-review", at=at) for read in reads]
+        # a red old_red.py turned into EXPECTED was there before the feature: every id of the row is known at its store
+        out += [event("check-failed", fid, digest(store, unit), phase=unit, at=at)
+                for at, store, unit, ids in reds if not ids or not ids <= known.get((store, unit), set())]
         out += self.tried() + self.reports()
         for path in self.logs:
             out += self.log_events(path, gate)
