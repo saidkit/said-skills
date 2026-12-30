@@ -246,9 +246,21 @@ def check_voice(artifact_roots, rules, sev_exclaim, sev_lexicon):
     return out
 
 
+def git_top(folder):
+    """The nearest parent holding `.git` (a folder, or the file of a worktree), else None; no git process."""
+    folder = os.path.abspath(folder)
+    while not os.path.exists(os.path.join(folder, ".git")):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+    return folder
+
+
 def check_dangling(artifact_roots, repo_root, sev):
     """dangling-ref (C4) — a local path cited by an artifact that does not exist on disk."""
     out = []
+    top = git_top(repo_root)
     for path in _iter_files(artifact_roots):
         text = _read(path)
         cites = set()
@@ -261,11 +273,13 @@ def check_dangling(artifact_roots, repo_root, sev):
                 continue
             if not LOCAL_PATH.match(ref_clean):
                 continue
-            # resolve against repo-root and against the citing file's dir
+            # resolve against repo-root, the citing file's dir and the git top folder
             candidates = [
                 os.path.join(repo_root, ref_clean),
                 os.path.normpath(os.path.join(os.path.dirname(path), ref_clean)),
             ]
+            if top:
+                candidates.append(os.path.join(top, ref_clean))
             if any(os.path.exists(c) for c in candidates):
                 continue
             out.append(Finding(
