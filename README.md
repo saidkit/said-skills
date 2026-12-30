@@ -8,7 +8,7 @@ SAID workflow drives a feature through its phases — **Scope → Act → Inspec
 
 ## 1. The engine — the `said` plugin
 
-Stack-agnostic. **21 skills + 11 agents** that run the phase chain (`said:scope-refine` → `said:architect` → `said:impl` → `said:debrief`, plus the inter-phases gates and helpers). The engine carries the *method* — it hardcodes nothing about your stack. Commands, ADRs, and rule labels all resolve from your repo at runtime. Full skill catalogue: [`plugins/said/README.md`](plugins/said/README.md).
+Stack-agnostic. **22 skills + 11 agents** that run the phase chain (`said:scope-refine` → `said:architect` → `said:impl` → `said:debrief`, plus the inter-phases gates and helpers). The engine carries the *method* — it hardcodes nothing about your stack. Commands, ADRs, and rule labels all resolve from your repo at runtime. Full skill catalogue: [`plugins/said/README.md`](plugins/said/README.md).
 
 ## 2. The starters — batteries for your stack
 
@@ -45,7 +45,7 @@ claude plugin install said@saidkit
 
 Or in an active Claude Code session: `/plugin marketplace add saidkit/said-skills` → `/plugin install said@saidkit` → `/reload-plugins`.
 
-For your project, clone a per-stack **starter** (or fill the binding by hand — see the [adoption guide](guides/adoption-guide.md)); a `saidkit` scaffolding CLI is on the roadmap.
+For your project run `/said:install` in its folder: a new folder becomes a project made from a per-stack **starter**, a project with files gets what the skills need (or fill the binding by hand, see the [adoption guide](guides/adoption-guide.md)).
 
 Skills are then invoked as `said:scope-refine`, `said:architect`, `said:impl`, `said:debrief`, etc.
 
@@ -63,7 +63,7 @@ said/                                 (engine repo + marketplace-of-one)
 ├── .claude-plugin/marketplace.json
 ├── plugins/said/                     the engine
 │   ├── .claude-plugin/plugin.json
-│   ├── skills/                       21 skills (bare verbs under said:)
+│   ├── skills/                       22 skills (bare verbs under said:)
 │   ├── agents/                       11 agent files
 │   └── README.md
 ├── starters/                         per-stack kits (contract + roadmap)

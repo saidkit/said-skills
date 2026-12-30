@@ -2,7 +2,7 @@
 
 The SAID skills are deliberately project-agnostic: they carry the _methodology_, not your project's specifics. To make them work in your repo you supply a thin **binding layer** once. This guide is that one-time setup. Budget ~30 minutes.
 
-> **Tip:** a [starter](../starters/README.md) for your stack pre-fills everything below. Use this guide when no starter fits yet, or to understand exactly what a starter provides. Home: https://saidkit.dev.
+> **Tip:** `/said:install` does all of this for you, in a new folder or in a project that is there. A [starter](../starters/README.md) for your stack pre-fills everything below. Use this guide when no starter fits yet, or to understand exactly what a starter provides. Home: https://saidkit.dev.
 
 ## Why a binding layer
 
@@ -172,5 +172,5 @@ Your development process (how work is planned, built, checked and closed) is one
 
 ## What ships generic vs what you own
 
-- **Ships generic (don't edit in the plugin):** the said:* skills + agents (currently 21 skills + 11 agents) -- all placeholder-driven. The plugin ships no project files; scaffolding comes from your starter.
+- **Ships generic (don't edit in the plugin):** the said:* skills + agents (currently 22 skills + 11 agents) -- all placeholder-driven. The plugin ships no project files; scaffolding comes from your starter, which `/said:install` brings.
 - **You own (per project):** the `## Lane` block, your `## Earned rules`, your ADRs / UX-specs / rule registry / grammar, the filled checklists, your docs layout -- all yours; the plugin ships none of it.

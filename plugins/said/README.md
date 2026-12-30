@@ -13,6 +13,7 @@ This is the **engine** (stack-agnostic). Pair it with a per-stack **starter** fo
 | **Inspect** | `said:review-feature` (the sources read against the build once, then only the open findings), `said:review-ux` (the screens, once a feature, on a lane with an agent-form Checker), `said:review-qa`, `said:accept` (acceptance contract) | the feature-reviewer's verdict and its rows in the gate record; pass/fail reports |
 | **Debrief** | `said:debrief` | the short close: false spec lines, decisions, lessons |
 | **Helper** | `said:triage` | read-only root-cause investigation |
+| **Set up** | `said:install`, `said:setup` | `install` makes a folder a lane: a new project from a starter, or the lane block and first documents for a project that is there; `setup` checks a lane and repairs its configuration |
 | **Observe** | `said:board` (web page by default, `--cli` terminal, `--json` data) | read-only board — where every feature sits in the phase chain, what's stalled or waiting, and the exact command that advances it |
 | **Report** | `said:report-spend` | where a feature's time and money went and what was done twice, as a page and a few lines, at any time |
 | **Manage** | `said:backlog` | the backlog, on your plain ask in chat: add an entry with its notes or idea document, reword, tick or cancel one, remove one an agent added, set its priority, promote it to a lane's feature (plan, one yes), lint or migrate the file, answer questions about it; an agent's proposal waits for your yes; written through one engine; never a todo line |
@@ -51,7 +52,7 @@ A scope reads as rules `CLAUDE.md` and the paths the lane declares in its `## La
 ## Quick start
 
 1. Install the plugin (see the [marketplace README](../../README.md)).
-2. Set up the repo: clone a [starter](../../starters/README.md) for your stack (scaffolding pre-filled), or supply the binding by hand per the [adoption guide](../../guides/adoption-guide.md). **The skills need this scaffolding to be useful.**
+2. Set up the repo: `/said:install` in its folder takes a [starter](../../starters/README.md) for your stack, or supply the binding by hand per the [adoption guide](../../guides/adoption-guide.md). **The skills need this scaffolding to be useful.**
 3. Start a feature: `/said:scope-grill <your idea>` (or `/said:scope-refine <handoff-doc>`), then walk the chain.
 
 ## Working practice
