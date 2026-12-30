@@ -2,6 +2,10 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.4.4] - 2026-12-30
+
+- **Fixed:** a rule or a decision added after the one full read of a feature no longer blocks its recheck. `/said:review-feature` files the recheck, where it used to refuse it for a missing row.
+
 ## [1.4.3] - 2026-12-29
 
 - **Changed:** the `supervisor` role decides a product choice the records leave open itself, when it can be redone later and does not change what the feature is or for whom. It takes the recommended option and shows it in its next report, and the `worker` role accepts it. Every other product choice waits for you.
