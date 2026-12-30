@@ -29,7 +29,7 @@ description: "The said:install skill. Use on /said:install, or when the user ask
 1. **Which.** The one the operator named; a lane's own `SAID.starter:`; else by what the files or his words say:
    - `said-astro` a content site, `said-next` a web application, `said-ts` or `said-py` an API or MCP server, `said-swift` a Mac or iOS application, `said-claude` Claude Code plugins, `said-lane-doc` texts.
    - None fits: the nearest, told as the nearest. A new folder and no word on its kind: ask that one question, with a recommendation where his words lean to one.
-2. **Where from.** A git checkout `<starter>/` in one of the three folders above `<folder>`; else `GIT_TERMINAL_PROMPT=0 git clone --depth 1 https://github.com/saidkit/<starter>` into a folder `mktemp -d` makes. Neither works: give the cause as git printed it, name the starters of the list when his is not one, ask for a path, end. `<src>` below is the checkout or the clone.
+2. **Where from.** A git checkout `<starter>/` in one of the three folders above `<folder>`; else `GIT_TERMINAL_PROMPT=0 git clone --depth 1 https://github.com/saidkit/said-<stack>` into a folder `mktemp -d` makes. Neither works: give the cause as git printed it, name the starters of the list when his is not one, ask for a path, end. `<src>` below is the checkout or the clone.
 3. **What of it.** The committed files of its main branch, never the checkout's edits: `<ref>` is `origin/HEAD` where it resolves, else `HEAD`. Read a file with `git -C <src> show <ref>:<path>`. Its release is the `SAID.starter:` value of its `CLAUDE.md` at `<ref>`; keep it and the commit for the answer.
 
 ## Step 3, write
