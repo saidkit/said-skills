@@ -22,6 +22,7 @@ Procedure:
    - Parity gaps — DEFERRED to the Phase C check `per profile.parity`; don't pre-tune.
 
 2. **Build each unit until its check passes.** New behaviour gets its test in the same unit; the order of the two is yours, and no test has to be seen failing first. Where tests live and what may be mocked are the lane's `## Earned rules`: apply the ids briefed for this unit (Contract rule 3), never a convention recalled from memory.
+   - **While you build, run `<typecheck>` and only the tests of what changed, by file.** The full test set and the lane's quality checks run once, in main, at the close. Build the product only when a test or a look at the screen needs it.
    - **A covered requirement with a `Breaks when:` line** gets a test that tries to bring that outcome about and finds that it does not come. The task that builds the part it can come through writes it. The test carries the requirement's full id, in its name or in the comment above it, and lists by itself what it must cover (every page with a form, every collection that holds an address) from the running product or the schema, never from a list typed by hand. What no test can reach is named in the close report.
    - **A repaired fault is looked for everywhere else** before the unit closes: search the code for the same fault. A copy that the Acceptance or a covered requirement reaches is repaired here; every other one becomes a task of its own (`/said:add-task <feature-id> bug`; an arm returns it as an owed item), never only a note or a line in the report.
 
