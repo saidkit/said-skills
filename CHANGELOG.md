@@ -2,6 +2,13 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.6.0] - 2026-12-31
+
+- **Changed:** `/said:install` gives a new project one name of its own. `SAID.lane` is one short word, and the same word in capitals stands in the names of its decision records and task ids: `shop` gives `ADR-SHOP-001`. The starter's own records, `ADR-<STARTER>-S01` and on, keep their names. Two lanes under one root never get the same word.
+- **Added:** `/said:setup` blocks a lane whose `SAID.adr-prefix:` still has the starter's name, and says how to mend it. It renames nothing by itself: the rename touches the names of your records, so it is done by hand. The upgrade notes of the starters say how. A lane with no `SAID.starter:` line is not checked.
+- **Changed:** a rule that `/said:impl` finds in a task of a project made from a starter goes into a record of the project's own, which names the starter's record it departs from. The starter's record is never edited, so the next upgrade does not overwrite the rule.
+- **Changed:** when a fault can be mended in ways that give a different product, `/said:impl` lists every such mend as an option of its question, also the ones it would not pick itself.
+
 ## [1.5.0] - 2026-12-31
 
 - **Added:** `/said:install` makes a folder a lane. A new folder gets a whole starter with the project's own name. A project that has files gets the lane block, the rules section and the first documents; nothing that was there is replaced. What the files do not tell is asked in one message at the end, each with a recommendation. It installs no dependencies and commits nothing.
