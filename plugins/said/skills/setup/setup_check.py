@@ -615,6 +615,17 @@ def check_lane_paths(lane_root, key, val, keys):
     return ("unresolvable", "BLOCKER", "%s: %s; scope-refine stops on it" % (key, "; ".join(bad)))
 
 
+def has_starter_name(prefix, starter, lane_ids):
+    """True when an ADR prefix holds ADR-<name>- for the lane's own records. `name` is the starter's id without a
+    leading said- and lane- (said-lane-doc gives DOC); ADR-<name>-S* names the starter's records. A name that is
+    also a right id of a lane (`lane_ids`) is never held against it."""
+    m = re.match(r"[\"'`*\s]*said-(?:lane-)?([a-z][a-z0-9-]*)", (starter or "").lower())
+    if not m or m.group(1) in lane_ids:
+        return False
+    return bool(re.search(r"(?<![\w-])adr-%s(?!\w)(?!-(?!n+\b)[a-z])" % re.escape(m.group(1)),
+                          cut_aside(prefix or "").lower()))
+
+
 def check_lane(lane_root, schema, claude_md=None):
     """Evaluate the lane at lane_root against schema. Return a list of findings:
     dicts {item, verdict, severity, remediation}. verdict in ok/stale/missing/unresolvable."""
@@ -679,6 +690,9 @@ def check_lane(lane_root, schema, claude_md=None):
             problem = ("unresolvable", ax.get("severity_if_below", "ADVISORY"),
                        "declared %s: %s is below the floor %d -- %s"
                        % (ax["key"], cut_aside(val.strip()), ax["floor"], ax["remediation_if_below"]))
+        if present and ax.get("value") == "lane-prefix" and has_starter_name(
+                val, axis_value(keys, "SAID.starter"), ax["lane_ids"]):
+            problem = ("stale", ax["severity_if_starter_name"], ax["remediation_if_starter_name"])
         if problem:
             findings.append({"item": ax["key"], "verdict": problem[0], "severity": problem[1], "remediation": problem[2]})
         elif present:
