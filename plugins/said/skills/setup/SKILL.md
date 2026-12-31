@@ -152,7 +152,8 @@ A `## Process` BLOCKER means the project runs no process. `--fix` offers to swit
   import nor the process file without the operator's yes.
 - **Propose only** , a genuine choice the schema cannot settle (which `surface` medium? which
   `reviewers` for a surface-bearing lane? a `SAID.lanes:` registry in another shape: state its
-  one-line form, never write it; a `SAID.adr-prefix` that has the starter's name: its records are renamed with it). State the proposal with its options and stop; write
+  one-line form, never write it; a `SAID.adr-prefix` that has the starter's name: its records
+  are renamed with it, by hand, never by this form). State the proposal with its options and stop; write
   nothing until the operator confirms.
 
 Apply a default ONLY where the schema's remediation states one unambiguously; otherwise propose.

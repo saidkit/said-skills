@@ -72,9 +72,9 @@ git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | t
 ## Step 4, check
 
 - `python3 ${CLAUDE_SKILL_DIR}/../setup/setup_check.py --root <folder>`: mend what this run wrote until no BLOCKER and no STALE is left but the process and the open choices.
-- In the new files look for the starter's name, a path that is not there and a command that is not there: only the `SAID.starter` stamp and a new project's decision records may hold one.
+- In the new files look for the starter's name, a path that is not there and a command that is not there: only the `SAID.starter` stamp, a new project's decision records and the lines that name them may hold one.
 - A `CLAUDE.md` that was there differs from its copy only by added lines. Every other file that was there is as it was.
-- No `<LANE>` is left in the folder.
+- No `<LANE>` is left in the folder, but in the starter's own records.
 
 ## Step 5, the answer
 
