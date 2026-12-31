@@ -2,6 +2,16 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.5.0] - 2026-12-31
+
+- **Added:** `/said:install` makes a folder a lane. A new folder gets a whole starter with the project's own name. A project that has files gets the lane block, the rules section and the first documents; nothing that was there is replaced. What the files do not tell is asked in one message at the end, each with a recommendation. It installs no dependencies and commits nothing.
+- **Changed:** while a task is built, `/said:impl` runs the type check and only the tests of what changed. The full test set and the quality checks run once, at the close of the task.
+- **Changed:** a gate record that the close of a task wrote goes into that task's commit.
+- **Fixed:** `/said:report-spend` finds a session that was started in a folder beside the repository, and no longer counts a test that was red before the feature as a failed check.
+- **Fixed:** `doc-gate` accepts a path written from the top folder of the git repository; it used to report it as a dangling reference.
+- **Fixed:** on a document lane `/said:review-feature` tells the reviewer which checker its reply is for.
+- **Removed:** the `said-work` starter is no longer in the list of starters.
+
 ## [1.4.6] - 2026-12-30
 
 - **Added:** each requirement says how it breaks: one line, `Breaks when:`, with what a user, a caller or the operator sees when it does not hold. `/said:architect` and `/said:add-task` write it before the build, also where your spec template has no such line. A spec without these lines is read and finished as it is.
