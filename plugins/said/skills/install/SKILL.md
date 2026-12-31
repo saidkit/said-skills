@@ -43,7 +43,8 @@ git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | t
 `-k` keeps a file that is there; GNU tar then exits 2 and names it, which is no failure. Lines of the starter's `.gitignore` that a kept one lacks go into the answer. Then `git init` when the folder is inside no repo. Give the project its own name:
 
 - A `CLAUDE.md` that was there: copy it aside before the command, and after it add at its end each `## ` section of the starter's that it has no heading for; his own rules stand where the two differ. Rules of the starter that his `## Earned rules` lacks are a choice for Step 5.
-- `SAID.lane` is the folder's name; every other key, both stamps too, stays as the starter has it.
+- `SAID.lane` is the folder's name, and the lane gets its id (next line). Every other key, both stamps too, stays as the starter has it.
+- **The id of the lane** says what the lane is in its project, `WEB`, `BE`, `APP`; never the starter's name and never a feature's. Take it from his words, else the token of this folder in the `SAID.lanes:` of the root above, else from what the project is. Write it for `<LANE>` everywhere: the block, the templates, the list of ADRs. A starter of an older release has its own name in those places: put the id there, but leave its own records, `ADR-<STARTER>-S<NN>`, and the lines that name them.
 - Every other place where the starter names itself takes the project's name: titles, the package in its manifest and lockfile, the application's name, an image tag. The starter's decision records stay as they are.
 - A `README.md` the starter brought says what the project is, in the operator's words or as one TODO line; what it tells of getting and renaming the starter goes, its first commands stay.
 - A `<placeholder>`, in the block or another file: fill it when his words give it. One left in the block is a choice for Step 5; the examples in the templates stay.
@@ -65,6 +66,7 @@ git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | t
 - `qa/feature-qa-checklist.md`, and with a surface the files of the starter's `ux/` its reviewer and skills read. A row or line stays only if it is true here today: its command exists (the starter's own command becomes this project's), the code already keeps its rule, no record that was not brought stands behind it. A rule the project does not keep yet is not brought: name it in the answer. Keep the count in an `SC-HEADER` equal to its rows.
 - With surface `none` and no `ux/` folder, `ux/.gitkeep`.
 - A file that a kept row reads comes too. A document the starter lacks comes from another starter of the list, got as in Step 2 and named in the answer; none can be had: name the document as missing.
+- `<LANE>` in them is the id in the block's `SAID.adr-prefix:`, and their task ids have the form of its `SAID.id-shape:`; what they tell of STARTER ADRs is left out, none was brought.
 - Never bring the starter's decision records, its `conventions.md` or a process file.
 
 ## Step 4, check
@@ -72,6 +74,7 @@ git -C <src> archive <ref> -- . ':(exclude)CHANGELOG.md' ':(exclude)upgrade' | t
 - `python3 ${CLAUDE_SKILL_DIR}/../setup/setup_check.py --root <folder>`: mend what this run wrote until no BLOCKER and no STALE is left but the process and the open choices.
 - In the new files look for the starter's name, a path that is not there and a command that is not there: only the `SAID.starter` stamp and a new project's decision records may hold one.
 - A `CLAUDE.md` that was there differs from its copy only by added lines. Every other file that was there is as it was.
+- No `<LANE>` is left in the folder.
 
 ## Step 5, the answer
 
@@ -79,6 +82,6 @@ In plain words, in this order:
 
 1. Whether work can start; if not, what is missing.
 2. The starter, why this one, where it was taken from, its release and commit.
-3. What was written, and what was there and was kept: say when a kept file holds nothing the skills can run. In a new project also what is still the starter's: its `LICENSE`, its example code, its release rule (`R-RELEASE-01`).
+3. What was written, and what was there and was kept: say when a kept file holds nothing the skills can run. In a new project also what is still the starter's: its `LICENSE`, its example code, its release rule (`R-RELEASE-01`). In a new project also the id of the lane, where it came from, and that it is cheap to change until the first record or task is written.
 4. The first command (dependencies), not run, and the first step: `/said:scope-grill` for an idea.
 5. Last, what waits for him, in one message: each open value as the exact line, with a recommendation; then, where **The process step** of `../setup/SKILL.md` offers a process, that offer: the file and the exact lines. On his answer write his values, and hand the process to `/said:setup --fix` with his answer, not to be asked again.
