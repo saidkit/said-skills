@@ -2,6 +2,77 @@
 
 All notable changes to the SAID plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com); the project uses semantic versioning.
 
+## [1.5.0] - 2026-12-31
+
+- **Added:** `/said:install` makes a folder a lane. A new folder gets a whole starter with the project's own name. A project that has files gets the lane block, the rules section and the first documents; nothing that was there is replaced. What the files do not tell is asked in one message at the end, each with a recommendation. It installs no dependencies and commits nothing.
+- **Changed:** while a task is built, `/said:impl` runs the type check and only the tests of what changed. The full test set and the quality checks run once, at the close of the task.
+- **Changed:** a gate record that the close of a task wrote goes into that task's commit.
+- **Fixed:** `/said:report-spend` finds a session that was started in a folder beside the repository, and no longer counts a test that was red before the feature as a failed check.
+- **Fixed:** `doc-gate` accepts a path written from the top folder of the git repository; it used to report it as a dangling reference.
+- **Fixed:** on a document lane `/said:review-feature` tells the reviewer which checker its reply is for.
+- **Removed:** the `said-work` starter is no longer in the list of starters.
+
+## [1.4.6] - 2026-12-30
+
+- **Added:** each requirement says how it breaks: one line, `Breaks when:`, with what a user, a caller or the operator sees when it does not hold. `/said:architect` and `/said:add-task` write it before the build, also where your spec template has no such line. A spec without these lines is read and finished as it is.
+- **Added:** `/said:impl` writes a test that tries to bring that outcome about. The test carries the requirement's full id and finds by itself what it must cover.
+- **Added:** `/said:accept` puts each requirement of a feature into one of three lists: proven, refuted, or not proven with the reason. "Not proven" refuses nothing and holds nothing; the closing message of `/said:debrief` names it.
+- **Changed:** what a document that only your builders and agents read must say (a `CLAUDE.md`, a roadmap, a decision record, a checklist) is no requirement of a feature, unless changing it is what the feature is for: `/said:architect` puts it into a task. A stale line of such a document is a remark in `/said:review-feature` and `/said:accept`, never a failure.
+- **Changed:** drafts for texts that only you approve are shown once, at the close: one line each, with a link to the exact words.
+
+## [1.4.5] - 2026-12-30
+
+- **Changed:** the code reviewer of a task reads the change and its tests, and runs only a short check of a defect it already suspects. It no longer builds a copy of the project, walks the site or runs the full tests, which the task's quality gate and the feature's own gates do.
+
+## [1.4.4] - 2026-12-30
+
+- **Fixed:** a rule or a decision added after the one full read of a feature no longer blocks its recheck. `/said:review-feature` files the recheck, where it used to refuse it for a missing row.
+
+## [1.4.3] - 2026-12-29
+
+- **Changed:** the `supervisor` role decides a product choice the records leave open itself, when it can be redone later and does not change what the feature is or for whom. It takes the recommended option and shows it in its next report, and the `worker` role accepts it. Every other product choice waits for you.
+- **Fixed:** the board orders feature ids by number: the hundredth feature stands after the ninety-ninth.
+
+## [1.4.2] - 2026-12-29
+
+- **Changed:** a text of the feature that only you approve, such as a privacy notice, is drafted and shown with the scope questions, not after the build.
+
+## [1.4.1] - 2026-12-29
+
+- **Changed:** `/said:accept` looks at an item itself before it asks you: with no recorded proof, the session runs the command or opens the page it can reach, records what it saw and reads that as the proof. Only what it cannot see waits for you.
+- **Changed:** `/said:architect`, `/said:add-task` and `/said:impl` load the surface contract for every task with a surface shape. The condition on a shipped rule registry is gone; a missing registry is handled by the steps that follow, as before.
+- **Fixed:** check V3 of `upgrade/said-0.20.0.md` no longer passes a list of rulings files, which the script it calls does not take.
+
+## [1.4.0] - 2026-12-29
+
+- **Changed:** a comment in code that points to the work has one of three forms: the task's id; the id and the full id of the requirement the line serves, when the task builds several; the id and a technical cause of at most ten words that no requirement names. `/said:impl` writes them and its code review names another form as a soft finding. Where your project's own rules say otherwise, they win; older comments stay as they are.
+- **Changed:** `said!!` and `flow!!` call `/said:said` and `/said:flow` with no macro block. If you pasted the two blocks into a `CLAUDE.md`, delete them after the update. The macro file holds `task-comments!!` alone, with the three forms above.
+
+## [1.3.0] - 2026-12-29
+
+- **Changed:** a requirement has a full id, `REQ-<feature>-<NN>-<two to five words>`, for example `REQ-PROJ01-02-list-shows-the-owner`, in place of `R<n>`. `/said:architect` and `/said:add-task` give a new requirement such an id, and a requirement a feature brings into the spec of a unit keeps it there.
+- **Changed:** the check of `Covers:` and the feature reviewer's rows read the full id. A feature opened under `R<n>` is finished under `R<n>`.
+- **Added:** `covers-read.py --base <commit before the feature>` names every full requirement id in the changed files that no spec defines, with the nearest defined one, and refuses nothing.
+
+## [1.2.0] - 2026-12-29
+
+- **Added:** `/said:report-spend <id>` shows where a feature's time and money went and what was done twice, as a page and a few lines, at any time. `/said:said` keeps the figures in `<docs-root>/features/<id>.spans.jsonl`, committed with each task, and the debrief links the page.
+- **Removed:** the gate record's `round:` line no longer has `operator-min`, `rework-min`, `elapsed-min` or `tokens`, and `gate_record.py round` refuses them. A record written before still reads.
+
+## [1.1.0] - 2026-12-28
+
+- **Changed:** `/said:said` no longer writes the tasks of a feature in your main session. A fresh helper on Sonnet builds each task, two side by side when they are independent; the main session starts it, has the work reviewed by another helper, closes and commits. Opus builds only for a reason stated before the start, or after two failed tries. The helpers start with the Agent tool; the Workflow tool is no longer used. `/said:impl <task-id>` typed by you, and a one-line change, are built in your session as before.
+- **Fixed:** the review of a helper's task gets its new files and the changes in a linked docs repo too, and a file that was already changed before the task started stays out of its commit.
+- **Upgrade:** no playbook; a lane has nothing it must do.
+
+## [1.0.2] - 2026-12-27
+
+- **Removed:** `/said:impl <task-id> ahead`. A task that waits on your answer is built once, after the answer. `review-qa/built_ahead.py` is gone, and `review-qa/hold-gate.py` no longer reads which option was built. If a task built ahead is still open, answered or not, close it or take its build back before you update: from this release on nothing checks that the option built is the one you chose. A lane whose commit rule names the `ahead` form can drop those words; left there, they do nothing.
+- **Changed:** `/said:scope-settle` and the supervisor role call `/magic:advise`, no longer `/think:advise`: update `magic` to 0.19.0 first. Without it a `scope-settle` round that has to call it stops and says so; the supervisor gives its own recommendation.
+- **Changed:** from the third look of a feature's review on, `/said:review-ux` is a recheck: it looks only at the places that failed and at what their fixes changed. A fault there fails the screen when it is the old one, when a fix made it, when it breaks a line of the spec or when it keeps a visitor from the screen's main action. Any other is a soft flag: it opens no task and no new look, and the closing message lists it. A soft flag that is a real defect gets a line in the lane's todo file at the debrief.
+- **Changed:** the descriptions of skills and agents are their names. `backlog` and `precedent` keep one sentence and what starts them. The plugin adds about 800 tokens to a session, before about 8,000. The other skills are meant to start by their command, a macro or another skill: a plain "grill this idea" or "check my lane" may no longer start `scope-grill` or `setup`.
+- **Upgrade:** no playbook; a lane has nothing it must do.
+
 ## [1.0.1] - 2026-12-27
 
 - **Added:** `/said:setup` names the process a project runs, the file its `## Process` section imports. A project that runs none (no section, a TODO, a commented import, an import of a missing file) is a BLOCKER, and the check exits 1; `/said:setup --fix` offers to switch a process on and writes the line only on your yes; with no process file to copy it says what is needed and writes nothing. A coordination lane is not reported (`none` for mounts, surface and commands, and other lanes in `SAID.lanes:`). A doc lane (`SAID.profile: doc`) is asked for none, mounted in a project or not. A project new from a starter gets the BLOCKER at its first `/said:setup` and the offer with `--fix`. Upgrade: playbook `upgrade/said-1.0.1.md` (rollout `said-1.0.1`): a project with no live import in `## Process` adds one, such as `@docs/process-said.md`, and the file it names, from a starter that ships it or your own.

@@ -1,14 +1,13 @@
 ---
 name: scope-card-writer
-description: >
-  Writes one card a section of some rule documents: what later work the section's rules apply to. Sees no handoff. Invoked only by /said:scope-rules on a lane that declares SAID.scope-index. NOT for direct use, or for a lane without that key.
+description: "The said:scope-card-writer agent."
 tools: Read, Write, Bash
 model: sonnet
 ---
 
 ## Contract
 
-- Input: the task's portion.tsv, sections.tsv, section-items.tsv and pieces.tsv, and the rule documents of the portion; no handoff.
+- Input, from `/said:scope-rules` only: the task's portion.tsv, sections.tsv, section-items.tsv and pieces.tsv, and the rule documents of the portion; no handoff.
 - Returns: cards.tsv, one row a section, `<section id> TAB <kind> TAB <line> TAB <quote place> TAB <quote>`, kind `rule` or `no-rule`; last message `cards <count>`.
 - Rule: the one file you return is cards.tsv, every row in that shape; scratch files, if any, go inside the portion folder only; nothing under `/tmp`.
 

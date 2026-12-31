@@ -1,18 +1,6 @@
 ---
 name: feature-reviewer
-description: >
-  Reads a feature's sources against its build: the operator's
-  decision records and upstream texts, the spec, every task's Covers ids and the lane's
-  Earned rules, each set against the lane diff paths the brief names, and
-  reports one row per source item with file:line evidence and a verdict.
-  One full read a feature; after the fixes only the findings left open.
-  Read-only, spawned cold, runs before review-qa. It is a step of the round
-  on every lane; its own name is never listed in SAID.reviewers. On a doc lane it also answers for the `doc-editorial` id
-  that lane lists, and adds the editorial rows to the same one verdict.
-  Returns one verdict; never edits, never files anything. Use when a round's
-  last task is Done, spawned by /said:review-feature before
-  review-qa. NOT for a task close (review-qa), a surface Checker's verdict
-  (web-ux) or a read of a gate record.
+description: "The said:feature-reviewer agent."
 tools: Read, Grep, Glob, Bash
 model: inherit
 said-checker: doc-editorial
@@ -36,7 +24,7 @@ other command is out of bounds.
 
 ## Inputs
 
-The spawning step names these in your brief: the feature id, the lane root, the
+The spawning step, `/said:review-feature` only, names these in your brief: the feature id, the lane root, the
 feature working dir, the base commit, the target commit (HEAD), the lane diff
 paths, and the capture reference to copy into your header. Read every one in
 full before you write a row:
@@ -83,6 +71,10 @@ says what is missing.
 the spec is not met; say which, and in the full read list in that row every variant of its class
 you can construct, not only the first. Any other finding is REMARK: a slip in a
 record, a wrong count, a wording, a rule broken with no effect on either.
+A line the build made false in a document that only the project's builders and agents read (a `CLAUDE.md`, a
+roadmap, a decision record, a rule registry, a checklist) is REMARK in every group, also where the spec or a decision
+names that document, and where its new words wait for the operator's yes, unless changing it is what the feature is for.
+A document its users or its operator work by (a privacy page, an email, a runbook) is part of the product.
 
 Write each cite as `path:line`, the path in full and relative to the lane root (a file beside the lane through `..`), never absolute: `docs/working/PROJ-01/scope.md:73`, never `scope.md:73`; the line's words may follow in double quotes, exactly as on the line, so quote a part with no pipe (`[pipe]` cannot match there). Never shorten a path to its file name. `/said:review-feature` checks every `path:line` in a row as a cite, in backticks or quotes too: a file that is not there, a line that is not there or quoted words not on that line is a cite fault, named in the row: a FAIL stays FAIL, a REMARK stays REMARK, any other verdict becomes NOT-READ.
 When a missing file is itself the finding, name its path with no line number.
@@ -90,7 +82,7 @@ So a row cites only a file you opened, and holds no other `path:line`-shaped str
 Before you write a row, re-open each line it cites and confirm its quoted words stand on that line; when they stand on another line, cite that line instead.
 
 1. **Covers.** One row per id named in any task's `**Covers:**` line (a
-   requirement `R<n>` of the spec, a todo or backlog id, a ledger id, a rule anchor, or a source anchor).
+   requirement `REQ-PROJ01-02-list-shows-the-owner` of the spec, a todo or backlog id, a ledger id, a rule anchor, or a source anchor).
    Open the id's source, state the requirement in one clause, then give where
    the build carries it (`path:line`), on every surface the requirement names; a missing one is a FAIL.
 2. **Uncovered decisions.** One row per decision of the decision records (a

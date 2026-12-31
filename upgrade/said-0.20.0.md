@@ -89,16 +89,16 @@ fi
 ```
 
 **V3 -- the gate over the lane's task logs.** Expect `exit 0`. Exit 1 lists each hold with its reason (an old
-spelling, a lift citing a turn, a ruling with no Provenance); exit 2 is a marker with no rulings list.
+spelling, a lift citing a turn, a ruling with no Provenance).
 
 ```bash
 SAID_PLUGIN="${SAID_PLUGIN:?set to the installed said plugin directory}"
 LANE="${LANE:-.}"
 shopt -s nullglob
-logs=("$LANE"/docs/features/*.tasks.md); lists=("$LANE"/docs/working/*/rulings.md)
+logs=("$LANE"/docs/features/*.tasks.md)
 if [ ${#logs[@]} -eq 0 ]; then echo "no task logs"; else
   python3 "$SAID_PLUGIN/skills/review-qa/hold-gate.py" check --tasks "${logs[@]}" \
-    ${lists[@]:+--rulings "${lists[@]}"} --root "$LANE" | grep -E '^\s*\[(HOLD|CONFIG)\]|^(PASS|HOLD|CONFIG)'
+    --root "$LANE" | grep -E '^\s*\[(HOLD|CONFIG)\]|^(PASS|HOLD|CONFIG)'
   echo "exit ${PIPESTATUS[0]}"
 fi
 ```

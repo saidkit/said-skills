@@ -1,21 +1,6 @@
 ---
 name: review-qa
-description: >
-  SAID Inspect — implementation-hygiene verification gate that runs between
-  Act (`/said:impl` close) and Debrief (`/said:debrief` entry).
-  Verifies (a) quality gates clean, (b) every row of
-  `docs/qa/feature-qa-checklist.md` that names a command. Project-agnostic in command
-  invocation — resolves commands at runtime, primary from the `## Lane`
-  `SAID.commands:` key (in `CLAUDE.md`), then `Makefile` -> `package.json` ->
-  operator-prompt as fallback (same chain as `/said:impl` Step 0 #8).
-  Read-only by contract; never edits code, specs, or tasks.
-  Sibling skill `/said:accept` covers behavioral contract (AC items) —
-  this skill covers hygiene only.
-  Triggered ONLY by the explicit command "/said:review-qa
-  <task-id|feature-id>", or its run form "/said:review-qa <feature-id>
-  fast-track F<NN>". NOT for spec authoring (`/said:architect`,
-  Act's Architect step). NOT for implementation (`/said:impl`, Act's impl step). NOT for AC
-  verification (`/said:accept`, sibling).
+description: "The said:review-qa skill."
 ---
 
 # Feature Review-QA — Implementation Hygiene Verification Gate
@@ -100,10 +85,10 @@ Run `python3 <skill-dir>/qa_checks.py <feature-id> --root <lane-root>`: task-mod
    - A row the `doc-editorial` Checker covers gets no row here: `/said:review-feature` judges it once a feature.
 
 4. **The record's writes, where step 1 wrote a record.**
-   - **The Covers read, one run per review:** run `<skill-dir>/covers-read.py --task-file <tasks log> --root <lane-root> --working <SAID.working:> --rulings <SAID.working:>/rulings.md` (an id of a missing list reads `unchecked`) and write its output to `<SAID.working:>/covers-<feature-id>.txt`. Exit 2 is a remark, `covers not read: <the error>`, with no round for it. An `id:` line that does not read `live` is a remark, never a row and never a FAIL.
+   - **The Covers read, one run per review:** run `<skill-dir>/covers-read.py --task-file <tasks log> --root <lane-root> --working <SAID.working:> --rulings <SAID.working:>/rulings.md --base <the commit before the feature, one --base per repo>` (an id of a missing list reads `unchecked`) and write its output to `<SAID.working:>/covers-<feature-id>.txt`. Exit 2 is a remark, `covers not read: <the error>`, with no round for it. An `id:` line that does not read `live` is a remark, never a row and never a FAIL.
    - **Its stores:** add `--todo <SAID.docs-root>todo.md` and `--backlog <SAID.docs-root>backlog.md` where each exists and `--ledger <file>` for each decision-ledger file the feature spec (`SAID.feature-spec:`) cites under `## Sources` (an older spec: `## Context to load`). The `matrix:` lines cover every task of the log, in run-mode too, so the round's snapshot below is feature-wide.
    - **The round's verdict in the matrix:** the Covers read adds `--reviewer <SAID.working:>/review-feature-<feature-id>.md` (on a doc lane `review-doc-editorial-<feature-id>.md`) when that file's `target-sha:` is the lane's HEAD, so each `matrix:` line's reviewer column reads the round's verdict.
-   - **The round:** run `python3 <skill-dir>/../board/gate_record.py round --root <lane-root> --record <record> --matrix-from <SAID.working:>/covers-<feature-id>.txt`, adding `--set <key>=<value>` for each figure the round has on record (`decisions`, `leaks`, `look`, `operator-min`, `rework-min`, `elapsed-min`, `tokens`; one token each, no comma or space; a figure not on record stays `-`): the same store replaces its round, a moved store appends the next. Exit 1 or 2 is a remark with its `refused:` or `error:` line: the round is a figure, not a check.
+   - **The round:** run `python3 <skill-dir>/../board/gate_record.py round --root <lane-root> --record <record> --matrix-from <SAID.working:>/covers-<feature-id>.txt`, adding `--set <key>=<value>` for each figure the round has on record (`decisions`, `leaks`, `look`; one token each, no comma or space; a figure not on record stays `-`): the same store replaces its round, a moved store appends the next. Exit 1 or 2 is a remark with its `refused:` or `error:` line: the round is a figure, not a check.
    - **The sign-off:** run `gate_record.py check --root <lane-root> --record <record> --reads gate-recompute`: `current` is a PASS row `inspect/<feature-id>`, `Inspect owed: gate-recompute` a FAIL row, `gate owed` (the code changed after step 1) means rerun step 1, exit 2 is a HALT naming its `error:` line.
 
 5. **Report rows, one line each with the command embedded.** Print the full table; the report file gets the rows that are not PASS, or `none`:

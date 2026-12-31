@@ -1,19 +1,6 @@
 ---
 name: accept
-description: >
-  SAID Inspect — Acceptance Criteria verification gate that runs between
-  Act (`/said:impl` close) and Debrief (`/said:debrief` entry).
-  Verifies the behavioral contract a feature/task committed to: did the
-  `### Acceptance` items / spec § Acceptance Criteria actually pass? Read-only
-  by contract; never edits code, specs, or tasks. Sibling skill
-  `/said:review-qa` covers implementation hygiene (quality gates and
-  the QA checklist) — this skill covers behavioral contract only.
-  Triggered ONLY by the explicit command "/said:accept
-  <task-id|feature-id> [--feature-only]", or its run form "/said:accept
-  <feature-id> fast-track F<NN>". NOT for spec authoring (that's
-  `/said:architect`, Act's Architect step). NOT for implementation (that's
-  `/said:impl`, Act's impl step). NOT for hygiene (that's `/said:review-qa`,
-  sibling).
+description: "The said:accept skill."
 ---
 
 # Feature Accept — Behavioral Contract Verification Gate
@@ -40,7 +27,7 @@ BLOCK + redirect if:
 
 ## A task's items
 
-A task does not repeat the requirement it builds. Its items are its own `### Acceptance` lines plus the acceptance lines, in the spec, of every requirement its `**Covers:**` names; a line `R2 as the spec states it` stands for R2's lines and is no item of its own. A covered requirement with no acceptance line of its own (an older spec: a Covers that points to a heading) gives its statement, or the criteria of § Acceptance Criteria that bear on it, as the item: a covered requirement never yields zero items. An item a task and its requirement both state is checked once, and in feature-mode the spec's lines are taken once for all tasks.
+A task does not repeat the requirement it builds. Its items are its own `### Acceptance` lines plus the acceptance lines, in the spec, of every requirement its `**Covers:**` names; a line `REQ-PROJ01-02-list-shows-the-owner as the spec states it` stands for the lines of `REQ-PROJ01-02-list-shows-the-owner` and is no item of its own. A covered requirement with no acceptance line of its own (an older spec: a Covers that points to a heading) gives its statement, or the criteria of § Acceptance Criteria that bear on it, as the item: a covered requirement never yields zero items. An item a task and its requirement both state is checked once, and in feature-mode the spec's lines are taken once for all tasks.
 
 - In task-mode and run-mode a requirement's line that waits for another open task covering it is left to the feature's own run: name it in the report, no verdict. A line no open task will bring is an item.
 - A Done task that has no `### Acceptance` line and covers no requirement has nothing to check: a remark that names it.
@@ -100,7 +87,7 @@ Above the gate-reader threshold, steps 1 and 2 start from the gate reader's prop
 2. **Classify each item:**
    - **Mechanical** — code/data assertion: file presence (`exists path/x`, `deleted`), grep result (`returns 0 results`, `N matches`), endpoint contract (`responds with shape Y`), schema validation, test count delta (`Tests 575 -> 578`), ADR rule conformance (when the rule has a mechanical assertion).
    - **Recorded-probe** — verified against a recorded probe artifact under `docs/working/<feature-id>/` (a Playwright snapshot for a `web` surface; a wire-capture JSON for `api`/`mcp`/`cli`; an editorial verdict `review-doc-editorial-*.md` for a `doc` surface). Evidence read, NOT re-executed (default; see Anti-patterns).
-   - **Manual** — operator must eyeball; no mechanical assertion + no recorded probe. Subjective operator eyeball — e.g. a visual surface's side-by-side "looks-identical" check, "operator confirms theme matches mock", production-build visual checks.
+   - **Manual** — operator must eyeball: no mechanical assertion, no recorded probe, and nothing the session can run or open itself shows it. Subjective operator eyeball — e.g. a visual surface's side-by-side "looks-identical" check, "operator confirms theme matches mock", production-build visual checks.
 
    **Evidence-source must resolve (no self-grading; downgrade-only).** A `mechanical` or `recorded-probe` label counts ONLY if its **evidence-source resolves** to a real assertion/artifact -- a `mechanical` row's command/grep main composed from the AC item actually runs, a `recorded-probe` row's artifact actually exists under `docs/working/<feature-id>/`. If it does not resolve, the row is forced to **`manual` -> `MANUAL-PENDING`** (which holds the merge): the builder **cannot self-grade** its own work to a passing mechanical verdict. **Downgrade-only** -- a row may be reclassified toward MORE review (`mechanical` / `recorded-probe` -> `manual`), never upgraded to self-gradable without a resolving evidence-source. A row whose evidence-source DOES resolve stays as classified (**not over-blocked** -- the negative control). An `[N/A]` is judged by step 4. Autonomy never lifts this: a self-grade attempt still forces `manual` and holds the merge.
 
@@ -137,7 +124,7 @@ In classification order (mechanical -> recorded-probe -> manual):
 4. **Verdict of an item:**
    - **PASS** — the assertion holds.
    - **FAIL** — the product is or behaves otherwise than the item says, or a test or a build it names fails (a red older than the feature aside).
-   - **REMARK** — the behaviour holds and only a wording or a number of the item, the spec, a log or a report differs: name the line and what it should read. It never refuses; the line is corrected after the run, or left.
+   - **REMARK** — the behaviour holds and only a wording or a number of the item, the spec, a log or a report differs: name the line and what it should read. It never refuses; the line is corrected after the run, or left. A stale line of a document that only the project's builders and agents read (a `CLAUDE.md`, a roadmap, a decision record, a checklist) is a remark too, a draft that waits for the operator's yes included, unless changing that document is what the feature is for.
    - A check that is there and never ran is no verdict: run it, or the item reads FAIL `owed: <why it did not run>`. One whose command or artifact is not there is a manual item (Phase A step 2) and reads MANUAL-PENDING, as only a manual item does.
 
 5. **Evidence format** (one-line summary + embedded command for re-run):
@@ -168,6 +155,7 @@ Write `docs/working/<feature-id>/accept-<id>.md` (run-mode: `accept-<feature-id>
 - Manual: <pending> pending, <pass-confirmed>/<total-manual> PASS, <fail> FAIL
 - Not-read rows: <total> (<pass> PASS, <pending> MANUAL-PENDING, <fail> FAIL) | none
 - Remarks: <n>, <source: what it should read> | none
+- Requirements: proven <n>; refuted <n>: <ids>; not proven <n>: <id> (<why>), ... | none
 - Verdict: PASS | FAIL | MANUAL-PENDING | PASS (nothing to accept)
 ```
 
@@ -177,6 +165,12 @@ Aggregate verdict rules:
 - **FAIL** — ≥1 item FAIL.
 - **MANUAL-PENDING** — no FAIL but ≥1 manual unresolved.
 - **PASS (nothing to accept)** — no AC item and no not-read row; it is a PASS for debrief and for a run close.
+
+**The requirements, in three lists** (feature-mode, a spec with `Breaks when:` lines). Every requirement of the spec stands in one of them, from what this run has checked:
+
+- **Proven:** its items are PASS or REMARK, and the outcome its `Breaks when:` line names was tried and did not come: by a passing test that names the id, opened and seen to try that outcome, or by one short command of this run.
+- **Refuted:** an item of it is FAIL on what the product does, or the outcome came: that is a FAIL item with the `Breaks when:` line as its source.
+- **Not proven:** every other one, with the reason (no test names it, its test does not try the outcome, a check is `owed:`, an item waits for the operator's mark). It refuses nothing, holds nothing and opens no task.
 
 Gate effect for `/said:debrief`:
 
@@ -189,6 +183,6 @@ Gate effect for `/said:debrief`:
 ## Anti-patterns
 
 - **Don't auto-promote MANUAL-PENDING -> PASS.** Operator marks inline. Auto-promotion defeats the gate.
-- **Don't synthesize probe scripts from AC text.** If an AC item could theoretically be automated (e.g., "kebab shows Disable / Enable / Remove") but no recorded probe exists, classify as manual. Auto-generating probe code (e.g. Playwright, for a `web` surface) from prose is error-prone and out of scope.
+- **Don't synthesize probe scripts from AC text.** If an AC item could theoretically be automated (e.g., "kebab shows Disable / Enable / Remove") but no recorded probe exists, the session looks once itself (a command, the page in a browser it has), records what it saw under the working folder and reads that as the probe; what it cannot see so stays manual. Auto-generating probe code (e.g. Playwright, for a `web` surface) from prose is error-prone and out of scope.
 - **Don't extract task-IDs from prose.** Require explicit input. No `/said:accept "the recent stuff"` ambiguity.
 - **Don't interpret AC text creatively.** If a bullet's assertion is ambiguous, mark it manual and let the operator resolve. Don't synthesize "what the spec really meant."

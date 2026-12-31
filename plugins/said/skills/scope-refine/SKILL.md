@@ -1,18 +1,6 @@
 ---
 name: scope-refine
-description: >
-  SAID/Scope Case 1 - refines a substantive technical handoff (handoff doc OR
-  current branch state) into a `scope.md` for Act's Architect step. Resolves
-  input from operator argument, runs the attack on the handoff and the rule
-  check and takes the judge's draft (`/said:scope-rules`, which starts
-  `said:scope-attacker`), has `said:scope-refiner` add the code audit, the
-  probe and the precedent findings beside that draft, joins the two by script,
-  and relays section D to the operator: settled by `/said:scope-settle` under
-  an autonomy grant, else as written with that skill offered.
-  Triggered ONLY by the explicit command "/said:scope-refine
-  [<handoff-path>] [probe-procedure=<path>] [scope-hint=<dirs>]
-  [grant=<words>] [budget=<usd>]".
-  NOT for thin-input ideation - that's `/said:scope-grill` Case 2.
+description: "The said:scope-refine skill."
 ---
 
 # Feature Scope Refine - Scope Case 1: Handoff or Branch-State Refinement

@@ -1,14 +1,6 @@
 ---
 name: backlog
-description: >
-  SAID backlog manager - writes the workspace backlog file (<docs-root>backlog.md) through its engine and answers questions
-  about it: add an entry, add a note, reword, tick, cancel, remove or prioritize one, promote it to a feature, lint or
-  migrate the file, or write the authors of a file at the current one (the backlog, or a todo file). Use when the operator
-  asks in plain words, in any language, to put something in the backlog or change it ("put this in the backlog"), asks
-  what it holds ("do I have a backlog idea on this?"), says yes to an entry he was shown, or types "/said:backlog ...".
-  Fires on his own message, or on an ask another session passes on (a draft for his yes); never on an agent's own finding.
-  NOT for the board page - that's "/said:board backlog". NOT for a feature's tasks - that's "/said:add-task". NOT for a
-  lane todo line or a todo.md file - only a migrate touches one, to bring it to the current format or write its authors.
+description: 'Writes the workspace backlog file and answers questions about it. Use when the user asks in plain words, in any language, to add, change, prioritize, close, promote or look up a backlog entry ("put this in the backlog", "do I have a backlog idea on this?"), to check or migrate the file or a todo file, says yes to an entry he was shown, or types "/said:backlog ..."; also for such an ask passed on by another session. Never on an agent''s own finding.'
 ---
 
 # said:backlog - the backlog manager

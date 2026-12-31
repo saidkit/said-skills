@@ -1,17 +1,6 @@
 ---
 name: scope-rules
-description: >
-  SAID/Scope, the attack and the rule check of one handoff: a script
-  prepares the lane's rule sections; an agent attacks the handoff; with the
-  lane key `SAID.scope-index` two pickers pick sections through the one card
-  build, without it every rule section is dealt into parts; one judge a
-  bundle gives every rule unit and every decision a verdict row with the
-  rule's own words; a script checks the table, the reading and the draft.
-  Invoked only by /said:scope-refine, through the Skill tool, as
-  "/said:scope-rules <handoff-path> work=<folder> mounts=<mounts.md>".
-  NOT for direct use: a thin idea goes to /said:scope-grill, a handoff to
-  /said:scope-refine; NOT the code audit or the probe (scope-refine runs
-  those).
+description: "The said:scope-rules skill."
 ---
 
 # said:scope-rules — the attack, the rule check and the draft
@@ -24,7 +13,9 @@ description: >
 4. **Few turns.** Every Bash step below is one Bash call; join its commands with `&&`, except a step written with `;` to print an exit code (Step 3.4). Read no file in this context; the scripts print what you need.
 5. **The judge's files are not touched.** A failed check goes back to its judge once, the whole call again; a second failure stops the run with the faults.
 
-`$RULES` stands for the words `python3 -I -B "${CLAUDE_SKILL_DIR}/scope_rules.py"`: write them out in every command. Run every command from the lane root. `$H` is the handoff path from the lane root, `$WORK` the absolute work folder (given, outside the lane), `$M` the mounts manifest path (given as `mounts=`).
+Invoked only by `/said:scope-refine`, as `/said:scope-rules <handoff-path> work=<folder> mounts=<mounts.md>`.
+
+`$RULES` stands for the words `python3 -I -B "${CLAUDE_SKILL_DIR}/scope_rules.py"`: write them out in every command. Run every command from the lane root. `$H` is the handoff path from the lane root, `$WORK` the absolute work folder (given as `work=`, outside the lane), `$M` the mounts manifest path (given as `mounts=`).
 
 ## Step 1: Prepare
 

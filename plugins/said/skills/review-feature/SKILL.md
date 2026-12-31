@@ -1,13 +1,6 @@
 ---
 name: review-feature
-description: >
-  SAID Inspect, its first read: the feature-reviewer's one full read of a feature's sources against its build, then
-  a recheck of its open findings only, at the Act->Inspect boundary and before `review-qa`. Checks that the gate record reads the read owed, builds
-  the brief, spawns the `said:feature-reviewer` agent cold, files its verdict and writes its rows into the feature's
-  gate record through the bundled scripts. Triggered ONLY by the explicit command
-  "/said:review-feature <feature-id> --base <rev> [--mount-base <mount>=<rev>]... [--docs-base <rev>] --capture-ref <file|none> [--ledger <file>]... [--root <lane-root>]",
-  issued by `said` and `flow` at Inspect or by the operator. NOT for a task close (that is `/said:review-qa`), NOT
-  for reading a gate record (`review-qa` and `accept` read it).
+description: "The said:review-feature skill."
 ---
 
 # review-feature: the feature-reviewer's read
@@ -58,7 +51,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/review_feature.py file <feature-id> --root <lan
 
 - **Exit 0:** the rows are written; its verdict line reads `feature-review: verdict | <PASS or FAIL> | not-read=<N>`. End with `review-feature: PASS, not-read=<N>` or `review-feature: FAIL, not-read=<N>`.
 - **A `left out:` line:** report it; it refuses nothing.
-- **Exit 0 with `remark:` lines:** each is a finding that does not block. Fix it at once or leave it: never a task, never a question, never a reason to read again.
+- **Exit 0 with `remark:` lines:** each is a finding that does not block. Fix it at once or leave it: never a task, never a question, never a reason to read again. In a text the operator guards (an ADR, a `CLAUDE.md`, a rule registry, a template) change nothing: write the file, its present line and the new words into `<SAID.working:>/guarded-drafts.md`, unless they are drafted already; `/said:debrief` shows them to him once.
 - **Exit 1:** nothing written; the writer printed its `feature review owed: <why>` line, or the reply had no verdict line; re-spawn the reviewer once with the same brief plus one last line, `Your last reply was refused by the row writer: <that line>. Keep the Output rules exactly.`, then this step; a second exit 1 ends with `review-feature: owed: <that line>`.
 - **Exit 2:** an `error:` line; end with `review-feature: error: <that line>`.
 

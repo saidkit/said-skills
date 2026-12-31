@@ -1,14 +1,6 @@
 ---
 name: board
-description: >
-  SAID board, the one observe skill: where every feature sits in the SAID phase chain
-  (Scope -> Act -> Inspect -> Debrief -> Closed), what is stalled or waiting, and the command
-  that advances each, derived from on-disk artifacts; beside it the backlog board and the lane todo
-  board. The local web page is the default surface; `--cli` prints the terminal board and `--json`
-  the data. Triggered ONLY by "/said:board [backlog | todo] [<feature-id>] [--cli | --json] [--lanes]
-  [--stale] [stop] [--port N] [--lane ...] [--connect URL]".
-  NOT for driving a phase; NOT root-cause tracing ("/said:triage"); NOT lane configuration
-  ("/said:setup").
+description: "The said:board skill."
 ---
 
 # said:board — the SAID board

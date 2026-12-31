@@ -1,23 +1,6 @@
 ---
 name: add-task
-description: >
-  SAID/Act, the Architect step — appends a new task entry to an existing
-  feature's append-only tasks log, in the form `/said:architect` writes, with
-  no question form: for tasks discovered mid-implementation, such as bugs
-  surfaced by code review or runtime, scope-creep additions, follow-ups from
-  close-of-task leak scans. A requirement the spec misses is added to the spec
-  in the same edit. Emits task IDs in the project's canonical shape — single-lane
-  `<PREFIX><NN>-<NN>` or per-lane `<PREFIX><NN>-<LANE>-<NN>` (2-digit
-  zero-padded task counter) via `lane=` flag. The id template is `SAID.id-shape:`;
-  the legal lane set is the declared `SAID.lanes:` registry, read when `lane=` is
-  given — never derived from example IDs.
-  Triggered ONLY by the explicit command "/said:add-task <feature-id>
-  [bug] [lane=<LANE>]", or its
-  fast-track forms "/said:add-task <feature-id> fast-track "<task ids>""
-  (open a run) and "/said:add-task <feature-id> fast-track F<NN> closed"
-  (record a run's close). NOT for INITIAL spec
-  + tasks creation — that's `/said:architect`. NOT for implementation
-  — that's `/said:impl`.
+description: "The said:add-task skill."
 ---
 
 # Feature Add Task — Act, the Architect step: append a task
@@ -52,7 +35,7 @@ No tasks log for the feature -> redirect: "No tasks file at `<path>` — this is
 
 ## Step 0.SC — Load the surface contract (SC-STUB v3)
 
-Run this ONLY when about to reason over a surface-shape rule — the shape vocabulary is the loaded registry's own `applies-to` values, never a list recalled without it. A structural, data-layer, or non-surface task skips it entirely. Then, only if this lane ships a rule registry:
+Run this ONLY when about to reason over a surface-shape rule — the shape vocabulary is the loaded registry's own `applies-to` values, never a list recalled without it. A structural, data-layer, or non-surface task skips it entirely. Otherwise:
 
 1. Registry path = key-grep `SAID.docs-root:` (scalar) on the `## Lane` block + `/ux/feature-ux-rules.md`. No `SAID.docs-root:` key -> HALT.
 2. Registry absent -> bearing-gated: a **surface-bearing** lane (`SAID.surface: <medium>`) FAILs with a named redirect (ship the surface contract) — it cannot proceed with a hollow gate; a `SAID.surface: none` lane SKIPs (proceed without one, never HALT, never invent a rule).
@@ -61,10 +44,11 @@ Run this ONLY when about to reason over a surface-shape rule — the shape vocab
 
 ## Step 1 — Check it against the spec
 
-- **Covered:** a requirement states it -> the task covers that `R<n>`. A bug is covered as a rule: the spec was right, the code is not.
+- **Covered:** a requirement states it -> the task covers that `REQ-PROJ01-02-list-shows-the-owner`. A bug is covered as a rule: the spec was right, the code is not.
 - **On a closed feature** a FAIL mark, and a wish a requirement covers in part, are covered.
-- **Missing:** no requirement states it. On a closed feature write nothing and return `no requirement states it: a new feature` to the caller. Else, on a wish of the operator's own, add the requirement to the spec with the next number (`- **R<n> - <end state>.**` and one to three `- [ ]` acceptance lines; in an older spec, a line in the form its requirements have) and cover it. A need an agent found waits for his yes when no record answers it: leave the spec as it is, append the task held on that question (below) with no `**Covers:**` for it, and put the exact requirement line into `### Why` and the report.
-- **Contradicts:** the task would make a stated requirement false -> write nothing, show both lines and, when no record answers it (`/said:precedent`, **Before an operator question**), ask the operator which stands. The operator's own words asking for the change are the answer: edit the requirement's line in place and go on. On a closed feature the wish is that word: append the task, and the run's close corrects the spec line.
+- **Missing:** no requirement states it. On a closed feature write nothing and return `no requirement states it: a new feature` to the caller. Else, on a wish of the operator's own, add the requirement to the spec with the next number (`- **REQ-<feature>-<NN>-<two to five words> - <end state>.**` the line `- Breaks when: <what a user or a caller sees when it does not hold, the case green tests would miss>`, and one to three `- [ ]` acceptance lines; a spec that uses `R<n>` gets the next `R<n>` as the id; in an older spec, a line in the form its requirements have) and cover it. A need an agent found waits for his yes when no record answers it: leave the spec as it is, append the task held on that question (below) with no `**Covers:**` for it, and put the exact requirement line into `### Why` and the report.
+- **A unit's requirement** the feature's spec does not list takes the next number of that feature.
+- **Contradicts:** the task would make a stated requirement false -> write nothing, show both lines and, when no record answers it (`/said:precedent`, **Before an operator question**), ask the operator which stands. The operator's own words asking for the change are the answer: put the new requirement with a new id, the next number, in place of the old line and go on. On a closed feature the wish is that word: append the task, and the run's close corrects the spec line.
 
 A choice only the operator can make that the task depends on does not stop the append: write the field `**Blocked-on question:** <id>`.
 
@@ -76,7 +60,7 @@ Append after a `---` separator:
 ## <new-task-id>: <the outcome, in one line>
 
 **Status:** Todo (YYYY-MM-DD)
-[optional] **Covers:** <R1, R3 and ledger ids>
+[optional] **Covers:** <REQ-PROJ01-01-list-has-a-search, REQ-PROJ01-02-list-shows-the-owner and ledger ids>
 [optional] **Fast-track:** F<NN>
 [optional] **Blocked-on question:** <id>
 
@@ -90,17 +74,17 @@ Append after a `---` separator:
 - [ ] <the surface, and what to observe there>
 ```
 
-- **Covers:** the line right after the status: the requirements it builds, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. In an older spec with no `R<n>` ids, cover the requirement by `<spec file>#<heading-id>`. No requirement built -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
+- **Covers:** the line right after the status: the requirements it builds, then the ids of the lane's ledgers where it keeps them (`DL-`, `CL-`, `@<ms>`, `<rules-file>#<rule-id>`, `<file>#<heading-id>`), separated by `, `. In an older spec with no ids, cover the requirement by `<spec file>#<heading-id>`. No requirement built -> no line. Never a bare `R-` id: that is an earned rule. Never mint an id.
 - **Fast-track:** when the feature has an open run (a block with an empty `closed:`), the new task joins it with this field.
 - **Blocked-on question:** only when no record answers it (`/said:precedent`, **Before an operator question**); a field, never a `###` section; the id is the scope's §D id, else the next `Q-<n>` free in every open feature of the lane, explicit and never inferred from prose; the question's own text goes into `### Why` and the report, with its options one line each, `- <id>-A: <option>`, one marked `(recommended)`. The task is held until a line in the log's `## Lifted holds` section lifts it (`/said:impl`, `phase-a.md` step 9).
 - **Decisions:** the operator's decisions, a boundary that must not be crossed, what is left out, a source outside the repo the builder must read. His name stands only after what he said; a conclusion of your own never carries it, and the report names it as yours. A way of building goes here only when the operator decided it; a code sample only when the sample is itself the decision.
 - **First real run:** a task that changes something that can run gets the line `- First real run: owed` in `### Decisions` (`/said:impl` Phase B makes the run), unless an earlier task of the same open run carries it.
-- **Surfaces:** the Acceptance has one line for every surface the task changes (a screen, a command, an endpoint, a file format, a document), the surfaces that show the same value today included: look for them in the code before you write. The lines of the covered requirement are not repeated: `accept` reads them with these; they say it all -> `- [ ] R2 as the spec states it.`
+- **Surfaces:** the Acceptance has one line for every surface the task changes (a screen, a command, an endpoint, a file format, a document), the surfaces that show the same value today included: look for them in the code before you write. The lines of the covered requirement are not repeated: `accept` reads them with these; they say it all -> `- [ ] REQ-PROJ01-02-list-shows-the-owner as the spec states it.`
 - **Acceptance** also carries what applies of: the rule ids the shape must satisfy; for a changed wire method, the response matches captured bytes; for a reshaped screen, the reference it must match; a public surface that must stay. No general "gates green" line.
 
 ## A task that fixes a gate FAIL
 
-One task for each failing row of a gate run, with all its defects; rows that fail for one defect share one task. The cause is named by its rows, never by a reading of why they failed: `### Why` carries one line `Gate FAIL: <gate> <row>` for each of them, in the same words each time. That is the gate (`review-feature`, `review-qa`, `review-ux`, `accept`, `debrief`, a run's `code-review`, `uat`), then the id of what failed: the feature-read row, the acceptance line (`R2.1`, `<task-id>.2`), the halt, the `uat` step; a `code-review` finding by its file and function; a rule or a checklist row, which can fail in many places, with its place (`UX-04 /app/users`, `R-QA-02 src/api.ts`); for a red command the test, file or lint rule with its file it names, and the command itself only when it names none. Count before the append:
+One task for each failing row of a gate run, with all its defects; rows that fail for one defect share one task. The cause is named by its rows, never by a reading of why they failed: `### Why` carries one line `Gate FAIL: <gate> <row>` for each of them, in the same words each time. That is the gate (`review-feature`, `review-qa`, `review-ux`, `accept`, `debrief`, a run's `code-review`, `uat`), then the id of what failed: the feature-read row, the acceptance line (`REQ-PROJ01-02-list-shows-the-owner.1`, `<task-id>.2`), the halt, the `uat` step; a `code-review` finding by its file and function; a rule or a checklist row, which can fail in many places, with its place (`UX-04 /app/users`, `R-QA-02 src/api.ts`); for a red command the test, file or lint rule with its file it names, and the command itself only when it names none. Count before the append:
 
 ```
 awk '{sub(/[ \t]+$/,"")} /^## /{t=$2;c=0} /^## Debrief close/{split("",n)} /^\*\*Status:\*\* Canceled/{c=1} /^Gate FAIL: /&&!c{print ++n[$0],t,$0}' <tasks log>

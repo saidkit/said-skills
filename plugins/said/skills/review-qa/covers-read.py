@@ -3,12 +3,12 @@
 
   covers-read.py --task-file <tasks.md> --root <lane-root> [--working <feature working dir>]
                  [--rulings <rulings.md>] [--todo <todo.md>]... [--backlog <backlog.md>]...
-                 [--ledger <ledger.md>]... [--reviewer <feature-review verdict.md>]
+                 [--ledger <ledger.md>]... [--reviewer <feature-review verdict.md>] [--base <rev>]...
 
 A task is a `## <id>: <title>` heading outside a code fence, the id letters, digits and hyphens in two or more
 segments, the last all digits; its Covers line is the first `**Covers:**` line
 before its first `### ` heading; its ids are separated by `, ` (`none` names none; an empty line is `malformed`). Each id resolves as:
-  R<digits>           a bullet of the feature spec's `## Requirements` that opens with the id
+  REQ-..., R<digits>  a bullet of the feature spec's `## Requirements` that opens with the id, the whole id compared
   WR-<10 digits>[-<digits>]  a line of --rulings: live (pending, landed), superseded, rejected, or missing
   @<digits>           an entry id of a --todo or --backlog file (read with the board's todo-md reader)
   DL-<id>, CL-<id>    a --ledger line whose first word is the id (after list, heading and bold marks)
@@ -26,12 +26,21 @@ Output, one line each, every text shown as printable ASCII and capped:
   id: <task> <id> <resolution> [<detail>]
   matrix: <task> | covers: <id>=<resolution>, ... | rules-applied: <line> | reviewer: <id>=<verdict>, ...
   summary: <n> tasks, <n> ids, <n> live, <n> stale, <n> unchecked
+  id: <file>:<line> <id> unknown nearest <defined id>   (before the summary, only with --base)
+With --base, the commit before the feature in the lane's repo or in the docs repo (one each), every full id
+`REQ-<origin>-<NN>-<words>` in the files changed since (uncommitted and untracked too) that no spec defines gets an
+`unknown` line. Defined: it opens a requirement bullet of a file of the `SAID.feature-spec:` folder (not a task log, not
+a template) or of <docs-root>specs/; a `dead-` or `retired-` one, where a spec names it. Silent: an id of an origin no
+spec has that is like no defined one, a file under `runs/`, the working folder, a lane whose specs hold no full id.
 A stale id (superseded, rejected, missing, malformed) is reported by its `id:` line and refuses nothing.
 Exit: 0, or 2 on a usage or read error.
 """
+import difflib
+import glob
 import importlib.util
 import os
 import re
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True  # read-only: no bytecode cache beside the scripts
@@ -39,7 +48,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL = "**Covers:**"
 STALE = ("superseded", "rejected", "missing", "malformed")
 LIVE_RULING = ("pending", "landed")
-REQUIREMENT = re.compile(r"(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?[*_`\[]{0,3}(R\d+)(?!\.?[A-Za-z0-9])", re.ASCII)  # a bullet at the margin
+REQUIREMENT = re.compile(r"(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?[*_`\[]{0,3}"
+                         r"(R\d+(?!\.?[A-Za-z0-9])|REQ(?:-[A-Za-z0-9]+)+(?![A-Za-z0-9-]|\.[A-Za-z0-9]))", re.ASCII)  # a bullet at the margin
+NAMED = re.compile(r"(?<![\w-])REQ(?:-[A-Za-z0-9]+)+", re.ASCII)
+FULL = re.compile(r"REQ-(.+?)-\d+-([A-Za-z].*)")  # origin, words
+LIKE = 0.85  # how near an id of an unknown origin is to a defined one to be a slip
 
 
 class ReadError(Exception):
@@ -180,6 +193,112 @@ def first_word(line):
     return s
 
 
+def requirement_ids(lines):
+    """The ids that open a bullet under a `## Requirements` heading, fences and comments skipped."""
+    ids, under, fences, comment = set(), False, Fences(), False
+    for ln in lines:
+        if comment:
+            comment = "-->" not in ln
+            continue
+        if fences.skip(ln):
+            continue
+        if ln.lstrip().startswith("<!--"):
+            comment = "-->" not in ln
+            continue
+        if ln.startswith("## "):
+            under = "requirements" in ln.lower().replace(":", " ").split()
+        m = under and REQUIREMENT.match(ln)
+        if m:
+            ids.add(m.group(1))
+    return ids
+
+
+def lane_key(root, name):
+    return (_sibling("gate_record").lane_key(root, name) or "").split(" #")[0].strip().strip("`'\"")
+
+
+def defined_ids(root):
+    """The full ids the lane's specs define."""
+    docs = os.path.join(root, lane_key(root, "docs-root") or "docs/")
+    paths = glob.glob(os.path.join(glob.escape(docs), "specs", "**", "*.md"), recursive=True)
+    key = lane_key(root, "feature-spec")
+    if key:
+        paths += glob.glob(os.path.join(glob.escape(root), key.replace("<id>", "*")))
+    ids, retired = set(), set()
+    for path in set(paths):
+        if path.endswith(".tasks.md") or os.path.basename(path).startswith("template") or not os.path.isfile(path):
+            continue
+        lines = read_lines(path)
+        ids.update(t for t in requirement_ids(lines) if FULL.fullmatch(t))
+        for ln in lines:
+            retired.update(t for t in NAMED.findall(ln) if FULL.fullmatch(t) and FULL.fullmatch(t).group(2).startswith(("dead-", "retired-")))
+    return ids | retired if ids else ids
+
+
+def git(tree, *args):
+    try:
+        return subprocess.run(["git", "-C", tree] + list(args), capture_output=True, stdin=subprocess.DEVNULL)
+    except OSError as e:
+        raise ReadError("cannot run git: %s" % shown(e, 120))
+
+
+def changed_files(root, bases):
+    """[(lane-relative name, path)] of the files changed since each base, in the repo that has it."""
+    rel = (lane_key(root, "docs-root") or "docs/").rstrip("/")
+    trees, seen = [], set()
+    for prefix, tree in (("", root), (rel + "/", os.path.realpath(os.path.join(root, rel)))):
+        top = git(tree, "rev-parse", "--show-toplevel").stdout.strip()
+        if top and top not in seen:
+            seen.add(top)
+            trees.append((prefix, tree))
+    out, found = [], set()
+    for prefix, tree in trees:
+        for base in bases:
+            if git(tree, "rev-parse", "--verify", "--quiet", "--end-of-options", base + "^{commit}").returncode:
+                continue
+            found.add(base)
+            for args in (("diff", "--name-only", "-z", "--relative", "--diff-filter=d", base, "--"),
+                         ("ls-files", "-z", "--others", "--exclude-standard")):
+                r = git(tree, *args)
+                if r.returncode:
+                    raise ReadError("git %s failed in %s" % (args[0], shown(tree, 200)))
+                out += [(prefix + n, os.path.join(tree, n)) for n in map(os.fsdecode, r.stdout.split(b"\0")) if n]
+    for base in bases:
+        if base not in found:
+            raise ReadError("--base %s is a commit of no repo of the lane" % shown(base, 60))
+    return sorted(set(out))
+
+
+def unknown_ids(root, working, bases):
+    """One `id:` line for each place that names a full id no spec defines."""
+    defined = defined_ids(root) if bases else set()
+    if not defined:
+        return []
+    key = lane_key(root, "working").split("<id>")[0]
+    skip = os.path.realpath(os.path.join(root, key)) if key else working
+    origins, ordered, near, out = {FULL.fullmatch(t).group(1) for t in defined}, sorted(defined), {}, []
+    for name, path in changed_files(root, bases):
+        real = os.path.realpath(path)
+        if os.path.islink(path) or not os.path.isfile(path) or "runs" in name.split("/")[:-1] \
+                or skip and real.startswith(skip + os.sep):
+            continue
+        with open(path, "rb") as fh:
+            data = fh.read()
+        if b"\0" in data or b"REQ-" not in data:
+            continue
+        for n, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
+            for tok in dict.fromkeys(NAMED.findall(line)):
+                m = FULL.fullmatch(tok)
+                if not m or tok in defined:
+                    continue
+                if tok not in near:
+                    near[tok] = difflib.get_close_matches(tok, ordered, 1, 0)[0]
+                if m.group(1) in origins or difflib.SequenceMatcher(None, tok, near[tok]).ratio() >= LIKE:
+                    out.append("id: %s:%d %s unknown nearest %s"
+                               % (shown(name, 200), n, shown(tok, 120), shown(near[tok], 120)))
+    return out
+
+
 class Stores(object):
     def __init__(self, args):
         self.root = os.path.realpath(os.path.abspath(args["root"]))
@@ -204,12 +323,12 @@ class Stores(object):
         return {e["id"]: e for _p, _n, e in entries}
 
     def _requirements(self, args):
-        """The `R<n>` ids of the spec's bullets under `## Requirements`, None with no spec. The spec is the file the
+        """The `REQ-...` and `R<n>` ids of the spec's bullets under `## Requirements`, None with no spec. The spec is the file the
         `SAID.feature-spec:` key names for the feature (the last part of --working, else the log's stem), a slug
         after the id allowed when one file matches; without the key it is looked for beside the log."""
         log = os.path.abspath(args["task-file"])
         fid = os.path.basename(self.working) if self.working else os.path.basename(log).split(".")[0]
-        key = (_sibling("gate_record").lane_key(self.root, "feature-spec") or "").split(" #")[0].strip().strip("`'\"")
+        key = lane_key(self.root, "feature-spec")
         spec = os.path.join(self.root, key.replace("<id>", fid)) if key else os.path.join(os.path.dirname(log), fid + ".md")
         if not os.path.isfile(spec):
             folder, stem = os.path.split(spec[:-len(".md")] if spec.endswith(".md") else spec)
@@ -218,22 +337,7 @@ class Stores(object):
             if len(near) != 1:
                 return None
             spec = os.path.join(folder, near[0])
-        ids, under, fences, comment = set(), False, Fences(), False
-        for ln in read_lines(spec):
-            if comment:
-                comment = "-->" not in ln
-                continue
-            if fences.skip(ln):
-                continue
-            if ln.lstrip().startswith("<!--"):
-                comment = "-->" not in ln
-                continue
-            if ln.startswith("## "):
-                under = "requirements" in ln.lower().replace(":", " ").split()
-            m = under and REQUIREMENT.match(ln)
-            if m:
-                ids.add(m.group(1))
-        return ids
+        return requirement_ids(read_lines(spec))
 
     def _line_ids(self, todos, backlogs):
         if not todos and not backlogs:
@@ -323,7 +427,7 @@ def resolve(tok, st):
         if e["status"] == "superseded":
             return "superseded", "cite %s instead" % shown(e.get("arrow") or "its successor", 40)
         return "rejected", "the ruling was rejected"
-    if tok[0] == "R" and tok[1:].isascii() and tok[1:].isdigit():
+    if tok[0] == "R" and tok[1:].isascii() and tok[1:].isdigit() or tok.startswith("REQ-") and "#" not in tok:
         if st.requirements is None:
             return "unchecked", "no spec found"
         return ("live", "") if tok in st.requirements else ("missing", "the spec has no such requirement")
@@ -367,7 +471,7 @@ def reviewer_rows(path):
 
 def parse_args(argv):
     args = {"task-file": None, "root": None, "working": None, "rulings": None, "reviewer": None,
-            "todo": [], "backlog": [], "ledger": []}
+            "todo": [], "backlog": [], "ledger": [], "base": []}
     i = 0
     while i < len(argv):
         k = argv[i]
@@ -416,9 +520,10 @@ def main(argv):
             reviewer = "not read" if rev is None else (", ".join(rcells) if rcells else "none")
             out.append("matrix: %s | covers: %s | rules-applied: %s | reviewer: %s"
                        % (shown(task, 40), cov, shown(rules, 200) if rules else "none", reviewer))
+        out += unknown_ids(st.root, st.working, args["base"])
         out.append("summary: %d tasks, %d ids, %d live, %d stale, %d unchecked"
                    % (len(found), n_ids, n_live, n_stale, n_unchecked))
-    except (ReadError, RULINGS.ConfigError) as e:
+    except (ReadError, RULINGS.ConfigError, OSError) as e:
         print("error: %s" % shown(e, 300))
         return 2
     print("\n".join(out))

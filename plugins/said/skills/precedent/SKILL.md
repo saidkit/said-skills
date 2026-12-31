@@ -1,7 +1,6 @@
 ---
 name: precedent
-description: |
-  Precedent/decision-record search. When to use: At the start of any `§D` walk, multi-question decision pass, or `scope.md` review; Before walking an agent-produced scope / decision-map / framing with the operator; When the operator asks in plain words, in any language, whether something was decided, planned or answered before ("did we decide this before?", "is this consistent with prior decisions?", "do we already have the answer?"); When you notice yourself about to propose a default without consulting precedent — STOP, run it, then propose; When the same type of question recurs across sessions (the meta-failure signal — precedent exists but isn't reachable from your usual research path). Also invocable directly via `/said:precedent` or `precedent!!`. Read-only; each run ends with a retrieval-status stop signal (coverage + goal), so it is loop-ready. NOT for writing or changing a decision record (it never edits); NOT for finding where code lives (`/said:triage`); NOT for spec authoring (`/said:architect`).
+description: 'Searches the project''s records for what was already decided, planned or answered, and changes nothing. Use it by yourself before you ask the user a question or propose a default, before a scope review, a pass over several decisions or showing the user an agent''s scope or framing, and when the same kind of question returns; when the user asks in plain words, in any language ("did we decide this before?", "do we already have the answer?"); or on "/said:precedent" or "precedent!!".'
 ---
 
 # said:precedent — precedent/decision-record search

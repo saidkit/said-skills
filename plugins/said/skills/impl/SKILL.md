@@ -1,14 +1,6 @@
 ---
 name: impl
-description: >
-  SAID/Act driver — drives one architected task from `Status: Todo`
-  to `Status: Done` through Phase A (Classify + Inventory), Phase B (Build
-  rule-by-rule), Phase C (Verify + close-of-task 5-step). Triggered ONLY
-  by the explicit command "/said:impl <task-id|feature-id> [<task-id> ...]"; a bare
-  feature-id runs whole-feature mode. Two SKILL-level fan-out forms
-  "/said:impl <task-id> arm" and "/said:impl <task-id> close" let `said:said` build
-  independent tasks concurrently (arms build, main decides). NOT for backlog
-  additions — that's `/said:add-task`. NOT for spec authoring — that's `/said:architect`.
+description: "The said:impl skill."
 ---
 
 # Feature Impl — Act: Per-Task Driver
@@ -25,7 +17,7 @@ Standing for the whole run — the head of this file is what a compaction re-att
 
 This skill drives an architected task from `Status: Todo` to `Status: Done` through three phases: Phase A classifies + inventories the work against the task's Acceptance checklist; Phase B implements rule-by-rule, each new behaviour with its test; Phase C verifies via the parity check + the quality gate + the close-of-task 5-step review, each `per profile.<slot>`. The Architect step is the input boundary (this skill reads what `/said:architect` produced); the output boundary is Phase C step 7: it commits, or hands off, as the lane's `R-COMMIT-01` rule says; push and merge stay the operator's, never auto-driven.
 
-The skill itself is the orchestrator — there is NO separate agent. You — the main agent — drive three sequential phases within ONE invocation. Each phase declares its stance up front so verification work and implementation don't blur. **No pause between phases, rules or tasks: report a line and go on.** Only an operator question waits, and it holds this task alone (`references/phase-b.md`, **Operator questions**).
+This skill starts no builder: whoever runs it, the operator's session on a typed `/said:impl <task-id>` or a helper `said:said` started, drives the three phases itself within ONE invocation (the `arm` form ends after Phase B). Each phase declares its stance up front so verification work and implementation don't blur. **No pause between phases, rules or tasks: report a line and go on.** Only an operator question waits, and it holds this task alone (`references/phase-b.md`, **Operator questions**).
 
 **Single-pass goal.** Multiple "Pass 1 / Pass 2 / Pass 3" entries in a closed task's `### Fix` block = failure mode. The whole point of conformance-fold Acceptance (the Architect step's settlement) + 3-phase driver is to make every task close single-pass. If you find yourself thinking "I'll defer X to a Pass 2" mid-Phase B — STOP. Either widen Phase B to satisfy X now, or split X into a new task via `/said:add-task`; X is an operator question only when it changes what the product does in a way no requirement states.
 
@@ -35,10 +27,9 @@ The user invokes:
 
 - `/said:impl <task-id>` — single-task run; feature-id auto-derived (see Step 0).
 - `/said:impl <task-id-1> <task-id-2> ...` — explicit batch; all task-ids must share one feature.
-- `/said:impl <feature-id>` — whole-feature mode: drives every `Status: Todo` task in file order, one after another; a task held by an operator question, and one that depends on it, is passed over, built ahead or not. Idempotent — re-running picks up at the next `Status: Todo` after closures.
-- `/said:impl <task-id> ahead` — builds one held task on its recommended option and leaves it held (`references/phase-a.md` step 9).
-- `/said:impl <task-id> arm` — **fan-out arm** (SKILL-level, issued only by `said:said`): Step 0 + Phase A + Phase B, no log write, no commit, returning a close block. See **Fan-out forms**.
-- `/said:impl <task-id> close` — **fan-out close** (main): apply an arm's returned close block, then run Phase C. See **Fan-out forms**.
+- `/said:impl <feature-id>` — whole-feature mode: drives every `Status: Todo` task in file order, one after another; a task held by an operator question, and one that depends on it, is passed over. Idempotent — re-running picks up at the next `Status: Todo` after closures.
+- `/said:impl <task-id> arm` — **the builder's form** (issued only by `said:said`, to a helper): Step 0 + Phase A + Phase B, no log write, no commit, returning a close block. See **Fan-out forms**.
+- `/said:impl <task-id> close` — **main's form**: check an arm's returned close block, then run Phase C on its work. See **Fan-out forms**.
 
 If a task ID doesn't resolve, batch task-ids don't share a feature, or a task is already `Status: Done` — BLOCK + redirect (`/said:add-task <feature-id>` for follow-ups, never amend closed tasks; `/said:architect` for new features).
 
@@ -54,7 +45,6 @@ Resolve inputs and ground in calibration sources before Phase A starts:
    - Single arg matching `^[A-Z]+-\d+(-[A-Za-z0-9]+)*$` (e.g., `<FEAT>-NN`, or a suffixed per-lane feature-id such as `PROJ-01-BE` / `PROJ-02-BE-widgets`) AND a tasks file resolves (bare `<arg>.tasks.md` OR slug-suffixed `<arg>-*.tasks.md` via the resolver below) -> **whole-feature mode**; build batch = every `Status: Todo` heading in file order. (The "AND a tasks file resolves" guard is load-bearing: a per-task id like `PROJ-01-FE-07` matches the shape but has no `PROJ-01-FE-07.tasks.md`, so it correctly falls through to the task regexes below.)
    - Args matching the canonical new-task regex `^([A-Z]+)(\d+)-.+$` -> feature-id = `${1}-${2}` (dash collapsed inside the feature segment is re-inserted to produce the feature-id); **single-task or explicit batch mode**.
    - Legacy fallback (projects pre-migration): args matching `^([A-Z]+-\d+)-.+$` -> feature-id is the leading captured segment. Post-migration projects won't trigger this path — their task IDs already match the canonical regex above.
-   - **Trailing `ahead` word**, after one task-id: the form of `references/phase-a.md` step 9; on a task with no unlifted `Blocked-on question` marker, its own or one it depends on, it is ignored and reported.
    - **Trailing `arm` / `close` word** (fan-out forms, issued only by `said:said`): a single task-id followed by `arm` or `close` selects the fan-out form (see **Fan-out forms**).
    - Resolve tasks file path from `SAID.task-log:` on the `## Lane` block; no key -> HALT (operator declares it), never glob-guess. If the declared file is absent, scan its dir for a slug-suffixed `<feature-id>*.tasks.md` match (slug-suffixed convention, e.g., `TEST-01-tests.tasks.md` for feature `TEST-01`); if exactly one match, use it; if multiple matches, ASK the operator which to use. Symmetric with the companion-spec fallback in step 2.
    - Verify every task arg has a `## <task-id>:` heading in the resolved tasks file. All args in a batch must share one feature.
@@ -94,7 +84,7 @@ Procedure: `Read ${CLAUDE_SKILL_DIR}/references/phase-c.md` (Contract rule 1) an
 
 ## Fan-out forms — `arm` and `close`
 
-Two SKILL-level forms let `said:said` build independent tasks of a feature side by side (arms build, main decides). Procedure: `Read ${CLAUDE_SKILL_DIR}/references/fan-out.md` when Step 0 #1 selects either form.
+Two forms by which `said:said` has a helper build a task and main close it (arms build, main decides). Procedure: `Read ${CLAUDE_SKILL_DIR}/references/fan-out.md` when Step 0 #1 selects either form.
 
 ## Step Final — Exit
 

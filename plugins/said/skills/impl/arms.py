@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""What each builder of a fan-out round changed, read from git and compared before the first close.
+"""What each builder of a round changed, read from git and compared before the first close.
 
-  arms.py start   --root <lane-root> --round <dir> --arm <task-id> --arm <task-id>...
+  arms.py start   --root <lane-root> --round <dir> --arm <task-id> [--arm <task-id>]...
   arms.py take    --root <lane-root> --round <dir> --arm <task-id> <file>...
   arms.py leave   --root <lane-root> --round <dir> --arm <task-id> <file>...
   arms.py compare --root <lane-root> --round <dir> [--listed <task-id>=<file>]... [--settled <file>]...
@@ -9,7 +9,8 @@
 The arms build in one tree, so git alone shows only what all of them changed. The round folder adds who: the state at the
 start, and each file's bytes when its arm took it and left it. It is main's scratch folder, new for each round.
 start (main, before the arms): keeps the commit of the lane's repo, of a mount that is its own repo and of a docs repo,
-  with every file already changed there, and writes each arm's start record `<dir>/task-start-<task-id>.txt`.
+  with every file already changed there, and writes each arm's start record `<dir>/task-start-<task-id>.txt`; a file of
+  the working folders is in that record alone, and is not compared; a span file is in neither.
 take (an arm, before it edits a file, each time it comes back to it): exit 1 and `taken: <file> (<why>)` when another arm
   took it or its bytes are not those of the start, or those this arm left; that file is not edited.
 leave (an arm, after its last edit of the file): keeps its bytes.
@@ -63,13 +64,15 @@ def state(path):
     return gate_record.entry(path, os.path.dirname(path)).split("\0")[1].strip().replace(" ", "+")
 
 
-def changed(root, tree, prefix, sha):
-    """The lane-relative paths of a tree that differ from the commit, tracked or not."""
+def changed(root, tree, prefix, sha, working=False):
+    """The lane-relative paths of a tree that differ from the commit, tracked or not; the working folders on request,
+    a span file never."""
     names = git(tree, "diff", "--name-only", "--no-renames", "--relative", "-z", sha).split("\0")
     names += git(tree, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
     work = (gate_record.lane_key(root, "working") or "").strip("`'\" ").split("<", 1)[0].rstrip("/")
     out = {os.path.normpath(os.path.join(prefix, n)) for n in names if n and not n.endswith("/")}
-    return {p for p in out if not (work and p.startswith(os.path.normpath(work) + os.sep))}
+    spans = gate_record.span_file(root)
+    return {p for p in out if not spans(p) and (working or not (work and p.startswith(os.path.normpath(work) + os.sep)))}
 
 
 def lane_paths(root, name):
@@ -106,16 +109,18 @@ def at_start(root, book, rel):
 
 
 def start(root, folder, arms):
-    if len(set(arms)) < 2 or not all(re.fullmatch(r"[A-Za-z0-9-]+", a) for a in arms):
-        raise Error("start needs two --arm task ids or more")
+    if not arms or len(set(arms)) < len(arms) or not all(re.fullmatch(r"[A-Za-z0-9-]+", a) for a in arms):
+        raise Error("start needs one --arm task id or more, each given once, of letters, digits and dashes")
     os.makedirs(folder, exist_ok=True)
     book, record = {"arms": arms, "trees": {}, "files": {}}, []
     for prefix, tree in trees(root).items():
         sha = book["trees"][prefix] = git(tree, "rev-parse", "HEAD").strip()
         record.append("%s %s" % (prefix or ".", sha))
         tracked = set(git(tree, "diff", "--name-only", "--no-renames", "--relative", "-z", sha).split("\0"))
-        for rel in sorted(changed(root, tree, prefix, sha)):
-            book["files"][rel] = state(os.path.join(root, rel))
+        compared = changed(root, tree, prefix, sha)
+        for rel in sorted(changed(root, tree, prefix, sha, working=True)):
+            if rel in compared:
+                book["files"][rel] = state(os.path.join(root, rel))
             record.append(("dirty " if os.path.relpath(rel, prefix or ".") in tracked else "") + rel)
     try:
         with open(os.path.join(folder, "round.json"), "x", encoding="utf-8") as fh:

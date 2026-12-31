@@ -1,21 +1,11 @@
 ---
 name: debrief
-description: >
-  SAID/Debrief driver — the short close of a feature, run once after every task
-  in `<feature>.tasks.md` is verified-closed and its Inspect gates passed. Checks
-  the gates once, corrects a spec line the build proved false, carries the
-  decisions into the spec (every decision of the rulings list that no spec line
-  names yet goes to the spec update), writes at most three lessons and the
-  `## Debrief close` line, and ends with at most three proposals, waiting for no
-  answer.
-  Triggered ONLY by the explicit command "/said:debrief <feature-id>". NOT for verification — that's
-  `/said:review-ux`, `/said:review-qa`, Inspect. NOT for spec authoring — that's `/said:architect`, Act's Architect step. NOT for adding tasks — that's
-  `/said:add-task`; a debrief proposes backlog entries at its close and never writes the backlog.
+description: "The said:debrief skill."
 ---
 
 # Debrief: the short close of a feature
 
-`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log and, for a real defect, one todo line. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit, also where a note in the log holds his order to write it at the debrief: his yes is his answer to the wording proposed. It keeps no working file, waits for no answer after step 1; what it wrote is committed as the lane's commit rule (`R-COMMIT-01`) says, by the operator where the lane has none.
+`/said:debrief <feature-id>` runs after Inspect: every task Done, then `/said:review-feature`, `/said:review-qa` and `/said:accept` passed. It writes the feature spec, the tasks log, by a script the span file and the report page (Step 3), and, for a real defect, one todo line; never the backlog. A document the operator owns (the lane `CLAUDE.md`, an ADR, a UX spec, another spec) gets a proposal, never an edit, also where a note in the log holds his order to write it at the debrief: his yes is his answer to the wording proposed. It keeps no working file but that page, waits for no answer after step 1; what it wrote, the page aside, is committed as the lane's commit rule (`R-COMMIT-01`) says, by the operator where the lane has none.
 
 ## Step 1 - Check once
 
@@ -53,11 +43,10 @@ Resolve the spec, the tasks log and the working folder from `SAID.feature-spec:`
    ```
 
    `caught:` counts three checks on trial, so the operator can decide each after ten features: the sums of the `Caught:` figures in the scope's `### Fix` lines, and the ids the matrix of `<SAID.working:>/covers-<feature-id>.txt` did not read `live` that were then put right. Zero is written as zero.
+3. **The report page.** Run `python3 ${CLAUDE_SKILL_DIR}/../report-spend/spans.py <feature-id> --root <lane-root> --page` (the script, not `/said:report-spend`); a later close makes the page anew. The span file is committed with the close. An error of the script never stops the close.
 
 ## Step 4 - The closing message
 
-First run `python3 ${CLAUDE_SKILL_DIR}/../review-qa/built_ahead.py list --root <lane-root>`: it names every task on the branch built ahead of an answer, of this feature and of any other. Exit 1: repeat its lines in the message, with `the merge waits for these answers`. Exit 2: say the merge waits until the command runs clean.
+One message: what closed, a link to the report page with its sum in one line (no page was made: the script's line instead), the `caught:` counts, the spec lines corrected, the decisions carried, the requirements that are not proven, each in a few plain words with what was not tried (the `Requirements:` line of the last `accept` report), whatever step 2 left open, the drafts of guarded texts, and at most three proposals, one line each. The drafts are every line of `<SAID.working:>/guarded-drafts.md`, and every other draft of this feature for a text the operator guards, that he has not answered, one line each: the file, what changes, and a link to the exact words, which the message does not repeat. They count toward no limit and hold nothing; on his yes each is applied as it stands. A proposal is a real defect (the product works wrongly, or a shipped text states something untrue), or a rule with two cases on record, with its target document and its worth: the tasks that went wrong without it, or what goes wrong if it stays. Do not wait for an answer and file no proposal anywhere; it is applied only on the operator's yes.
 
-One message: what closed, the `caught:` counts, the spec lines corrected, the decisions carried, whatever step 2 left open, and at most three proposals, one line each. A proposal is a real defect (the product works wrongly, or a shipped text states something untrue), or a rule with two cases on record, with its target document and its worth: the tasks that went wrong without it, or what goes wrong if it stays. Do not wait for an answer and file no proposal anywhere; it is applied only on the operator's yes.
-
-- **A real defect** also gets one plain line, every one of them and not only the three listed, at the end of the first section of the lane's `todo.md`, where that file exists: `- [ ] [<YYYY-MM-DD>] <statement> (from the <feature-id> debrief) ~@agent @<id>`. The words are one line of at most 285 characters less the author word (277 with ` ~@agent`), with no middle dot; the id is the Unix time in ms (13 digits), raised by one until the file does not hold it.
+- **A real defect**, one among the soft flags of the `review-ux` verdict included, also gets one plain line, every one of them and not only the three listed, at the end of the first section of the lane's `todo.md`, where that file exists: `- [ ] [<YYYY-MM-DD>] <statement> (from the <feature-id> debrief) ~@agent @<id>`. The words are one line of at most 285 characters less the author word (277 with ` ~@agent`), with no middle dot; the id is the Unix time in ms (13 digits), raised by one until the file does not hold it.

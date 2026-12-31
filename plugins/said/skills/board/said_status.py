@@ -580,12 +580,17 @@ def spec_priority(path):
         return ""
 
 
+def id_key(fid):
+    """Order ids by number: X-9, X-20, X-100."""
+    return [int(x) if i % 2 else x for i, x in enumerate(re.split(r"(\d+)", fid))]
+
+
 def _sortkey(f):
     rank = PHASE_RANK.get(f["phase"], 9)
     if f["phase"] == "Closed":  # most-recently-closed first
         d = f["last_activity"] or "0000-00-00"
-        return (rank, tuple(-int(x) for x in d.split("-")), f.get("lane", ""), f["id"])
-    return (rank, PRIO_RANK.get(f.get("priority"), 3), (-(f["idle_days"] or 0),), f.get("lane", ""), f["id"])  # priority, then most-stale first
+        return (rank, tuple(-int(x) for x in d.split("-")), f.get("lane", ""), id_key(f["id"]))
+    return (rank, PRIO_RANK.get(f.get("priority"), 3), (-(f["idle_days"] or 0),), f.get("lane", ""), id_key(f["id"]))  # priority, then most-stale first
 
 
 def waiting_reason(workdir):
@@ -757,7 +762,7 @@ def lane_registry(root, docs_dir, work_dir, prefixes, legacy_prefixes):
 def lane_ids(lane):
     """The feature ids a lane's page shows, the ones analyze_lane lists (collapsed ids are in no lane)."""
     reg = lane_registry(lane["root"], lane["docs_dir"], lane["work_dir"], lane.get("prefixes"), lane.get("legacy_prefixes"))
-    return sorted(reg["active"])
+    return sorted(reg["active"], key=id_key)
 
 
 def analyze_lane(name, root, docs_dir, work_dir, prefixes, legacy_prefixes, today, stale_days):
@@ -2170,14 +2175,15 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
     status but REMARK is filed NOT-READ. The verdict is what the rows say.
     record_cite(evidence) is True when every cite sits in a record (the task log, the spec, a working note) and
     one sits beyond the spec: the FAIL row is then written REMARK. cite_rows, when given, is the set of 1-based row
-    numbers whose cites are checked (a recheck); the other rows stand as filed. feature_review_output reads the file, the store and the records, then calls this."""
+    numbers whose cites are checked (a recheck); the other rows stand as filed, and no row is asked for an id: the full
+    read had one for each, so an id with none is newer than that read. feature_review_output reads the file, the store and the records, then calls this."""
     import gate_record
     verdict, rows, faults, stopped = _fr_scan(text, sha, workdir, verdict_path, doc, record_path)
     if not faults:
         n = dirty()
         if n:
             return _fr_owed("%d uncommitted file(s) of the feature" % n)
-    if not stopped:  # the rows after a scan-ending fault are unread: their ids are not counted
+    if not stopped and cite_rows is None:  # after a scan-ending fault rows are unread; a recheck adds none for a newer id
         missing = [r for r in rule_ids if not any(_fr_names(c[0], r) for g, c in rows if g == "Earned rules")]
         if missing:
             faults.append("Earned rules has no row for %s; each rule row names its rule id in its first cell"
@@ -2203,7 +2209,7 @@ def feature_review_check(text, sha, workdir, verdict_path="", rule_ids=(), decis
         for g, cells in rows:
             if g == group:
                 ev = cells[_fr_evidence_at(group, cells)]
-                out.append("feature-review: %s | %s | %s | %s" % (group, _fr_clean(cells[0], 40), cells[-1], _fr_clean(ev, 80)))
+                out.append("feature-review: %s | %s | %s | %s" % (group, _fr_clean(cells[0], 120), cells[-1], _fr_clean(ev, 80)))
     return 0, out
 
 

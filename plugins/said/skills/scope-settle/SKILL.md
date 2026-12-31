@@ -1,17 +1,6 @@
 ---
 name: scope-settle
-description: >
-  SAID/Scope - settles a list of open questions in rounds before the operator
-  reads them: each item is settled by the decision record (with its path:line),
-  a default taken and recorded, or an operator choice prepared with options, a
-  recommendation and, within the caller's budget, an experiment. One
-  invocation is one round; it returns one bulk, which asks the choices only and
-  which the operator answers in one line, and never waits. Triggered ONLY by the explicit command
-  "/said:scope-settle <artifact> [section=<heading>] [budget=<usd>]
-  [grant=<words>] [reply=<line> message-id=<id>]", or by a caller skill
-  (`/said:scope-refine`) invoking it. NOT for a record search alone
-  (`/said:precedent`), NOT for one decision (`/think:advise`), NOT for
-  ideation from a thin idea (`/said:scope-grill`).
+description: "The said:scope-settle skill."
 ---
 
 # said:scope-settle - settle open questions in rounds
@@ -22,7 +11,7 @@ description: >
 2. **One invocation is one round: never wait for the operator and never ask the operator.** Return the bulk to the caller; the caller shows it as written and holds the operator question.
 3. **No paid experiment without an estimate and a budget the caller passed.** No budget: free experiments only; a paid one is offered with its estimate, or named `not estimated`.
 4. **Consult the record before any default.** Compose `/said:precedent` before grouping; an item the record settles is settled, never asked.
-5. **Compose, never emulate.** The advise step invokes `/think:advise`; when it cannot run, stop the round with `scope-settle: stopped: think:advise unavailable`, never an inline imitation.
+5. **Compose, never emulate.** The advise step invokes `/magic:advise`; when it cannot run, stop the round with `scope-settle: stopped: magic:advise unavailable`, never an inline imitation.
 6. **The record is append-only.** Only `settle.py apply` writes `<stem>.settle.md`; never edit it. A cite names a file in the repo, never a scratchpad path; nothing transient is kept in the work folder.
 
 ## Inputs
@@ -40,7 +29,7 @@ description: >
 1. Run `$SETTLE round <record>`: `round: <N>` and `spent: <usd>`.
 2. Run `$SETTLE name <artifact>`: the transient file name. Its path is that name in this session's scratchpad.
 3. An item is open when the record holds no `item: <its text>` line, or the outcome above its last such line is `carried`. No item open -> Step 5.
-4. `reply=` given: when the transient file exists and its `base` is N, Step 2; else print `the bulk answered is from a lost or another session; a new bulk follows`, then Step 3: a choice item whose question already has an advise evidence record the lost build (base N) wrote in the work folder reuses it and cites it, the cost its brief reports counted in the round's spend. Never call `/think:advise` twice on one question in one round.
+4. `reply=` given: when the transient file exists and its `base` is N, Step 2; else print `the bulk answered is from a lost or another session; a new bulk follows`, then Step 3: a choice item whose question already has an advise evidence record the lost build (base N) wrote in the work folder reuses it and cites it, the cost its brief reports counted in the round's spend. Never call `/magic:advise` twice on one question in one round.
 5. No `reply=`: Step 3.
 
 ## Step 2 - Apply the reply
@@ -56,8 +45,8 @@ description: >
 2. Put every open item in exactly one group:
    - **settled**: a rule or a record answers it; give the answer and one `path:line` (one line, no range, no space in the path). Open the cited line and check it holds the words; a cite that does not hold moves the item to confirm or choice.
    - **confirm**: a default the record or the work makes plain, with one line of why; it is taken, not asked.
-   - **choice**: the operator's; options and a recommendation. Decide nothing. An item whose answer decides what the feature is, or for whom, is a choice even when it has a default.
-3. For each choice item with no grounded recommendation and no evidence record Step 1.4 reused, invoke `/think:advise` with the item and the budget left (`budget=` minus the `spent:` of Step 1.1 and this round's spend so far; none passed -> free experiments only). A proposal with no evidence on the very question the item asks, such as one `/said:precedent` makes for a gap or one from a likeness to what exists, is not a grounded recommendation, however openly it says so. Keep an advise evidence record in the work folder before citing it. A record written anywhere else is moved into the work folder first, and the item cites its path there. The round's spend is the sum of the costs `/think:advise` reports for this round. Its brief ends each call, not this skill: go on in the same turn.
+   - **choice**: the operator's; options and a recommendation. Decide nothing. An item whose answer decides what the feature is, or for whom, is a choice even when it has a default. So is a text the feature ships that only the operator approves (a privacy notice, terms, a price): never settled as "drafted later"; its recommendation is the drafted words in full.
+3. For each choice item with no grounded recommendation and no evidence record Step 1.4 reused, invoke `/magic:advise` with the item and the budget left (`budget=` minus the `spent:` of Step 1.1 and this round's spend so far; none passed -> free experiments only). A proposal with no evidence on the very question the item asks, such as one `/said:precedent` makes for a gap or one from a likeness to what exists, is not a grounded recommendation, however openly it says so. Keep an advise evidence record in the work folder before citing it. A record written anywhere else is moved into the work folder first, and the item cites its path there. The round's spend is the sum of the costs `/magic:advise` reports for this round. Its brief ends each call, not this skill: go on in the same turn.
 4. A paid experiment runs only within the budget left. Without a budget list it in the bulk as `paid: <experiment>, <low> to <high> USD`, or as `paid: <experiment>, not estimated`.
 5. Keep the round's spend in the transient file. Write it as `{"base": <N>, "spent": <usd>, "items": [...]}`, one object an item with the keys `n`, `group`, `label` (the item's text), `answer` (the answer, the default with its why, or the recommendation) and `cite` (for a settled item one `path:line`, else empty); and beside it `<name>.items.tsv`, one line an item: `<n><TAB><group><TAB><label><TAB><answer><TAB><cite>`. Write the section's heading to `<name>.heading.txt` there, whole and as it stands. Run `$SETTLE labels <artifact> --heading-file <that txt> <that tsv>`; exit 1 -> copy each label it names from the section word for word and run it again; a second exit 1, or exit 2, -> end with `scope-settle: stopped: <its first line>`.
 6. Every item settled: run Step 2 with `reply=ok` and `message-id=settled by the record`.

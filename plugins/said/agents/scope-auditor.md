@@ -1,16 +1,6 @@
 ---
 name: scope-auditor
-description: >
-  SAID Scope step per-dir codebase audit. Started by
-  said:scope-refiner at its Stage 2, one agent per in-scope dir:
-  reads the dir, finds what uses it from outside, and reports where
-  the code as it stands differs from the handoff's target shape and
-  from the contract clauses it was given. Every finding carries an id
-  and a path:line with the words of that line. Read-only. It holds no
-  rule of its own, and it decides nothing: a
-  divergence is reported, never resolved. Invoked only by
-  said:scope-refiner at its Stage 2. NOT for a review of the whole codebase
-  or for writing code.
+description: "The said:scope-auditor agent."
 tools: Read, Grep, Glob, Bash, Write
 ---
 
@@ -37,7 +27,7 @@ when the task names one. Where the dir differs from the target shape you
 do not pick a side: you report the difference and the spawner
 carries it to the operator.
 
-## Inputs (from the spawner)
+## Inputs (from the spawner, `said:scope-refiner` only)
 
 - **dir-path** — the dir to audit, from the repo root. Required.
 - **audit-id** — the prefix of your finding ids (`A1`, `A2`, ...).

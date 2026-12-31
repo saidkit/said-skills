@@ -1,12 +1,6 @@
 ---
 name: gate-reader
-description: >
-  Read-only reader for the SAID Inspect gate (accept) whose
-  session is above the lane's gate-reader threshold. Reads the feature's
-  records for the one step the gate hands it and returns proposed rows, each
-  with file:line evidence; the calling gate opens the cited lines, decides and
-  writes. Not a Checker: never named in SAID.reviewers, never runs a command,
-  never writes. Spawned only by the gate skill.
+description: "The said:gate-reader agent."
 tools: Read, Grep
 model: inherit
 ---

@@ -8,7 +8,7 @@ SAID workflow drives a feature through its phases — **Scope → Act → Inspec
 
 ## 1. The engine — the `said` plugin
 
-Stack-agnostic. **20 skills + 11 agents** that run the phase chain (`said:scope-refine` → `said:architect` → `said:impl` → `said:debrief`, plus the inter-phases gates and helpers). The engine carries the *method* — it hardcodes nothing about your stack. Commands, ADRs, and rule labels all resolve from your repo at runtime. Full skill catalogue: [`plugins/said/README.md`](plugins/said/README.md).
+Stack-agnostic. **22 skills + 11 agents** that run the phase chain (`said:scope-refine` → `said:architect` → `said:impl` → `said:debrief`, plus the inter-phases gates and helpers). The engine carries the *method* — it hardcodes nothing about your stack. Commands, ADRs, and rule labels all resolve from your repo at runtime. Full skill catalogue: [`plugins/said/README.md`](plugins/said/README.md).
 
 ## 2. The starters — batteries for your stack
 
@@ -45,7 +45,7 @@ claude plugin install said@saidkit
 
 Or in an active Claude Code session: `/plugin marketplace add saidkit/said-skills` → `/plugin install said@saidkit` → `/reload-plugins`.
 
-For your project, clone a per-stack **starter** (or fill the binding by hand — see the [adoption guide](guides/adoption-guide.md)); a `saidkit` scaffolding CLI is on the roadmap.
+For your project run `/said:install` in its folder: a new folder becomes a project made from a per-stack **starter**, a project with files gets what the skills need (or fill the binding by hand, see the [adoption guide](guides/adoption-guide.md)).
 
 Skills are then invoked as `said:scope-refine`, `said:architect`, `said:impl`, `said:debrief`, etc.
 
@@ -54,7 +54,7 @@ Skills are then invoked as `said:scope-refine`, `said:architect`, `said:impl`, `
 1. Install the engine.
 2. Apply a starter for your stack (or fill the binding by hand per the adoption guide).
 3. Walk the chain: `/said:scope-grill <idea>` → `/said:architect` → `/said:impl` → `/said:review-feature` → `/said:review-qa` → `/said:accept` → `/said:debrief`.
-   Or paste the macro block ([guides/operator-macros.md](guides/operator-macros.md)) and type `said!! <directive>` to run the whole chain.
+   Or type `said!! <directive>` to run the whole chain.
 
 ## What's in this repo
 
@@ -63,12 +63,12 @@ said/                                 (engine repo + marketplace-of-one)
 ├── .claude-plugin/marketplace.json
 ├── plugins/said/                     the engine
 │   ├── .claude-plugin/plugin.json
-│   ├── skills/                       20 skills (bare verbs under said:)
+│   ├── skills/                       22 skills (bare verbs under said:)
 │   ├── agents/                       11 agent files
 │   └── README.md
 ├── starters/                         per-stack kits (contract + roadmap)
 ├── guides/adoption-guide.md            fill the binding by hand (starter-free path)
-├── guides/CLAUDE.md                    the paste-in macro block (said!!, flow!!, task-comments!!)
+├── guides/CLAUDE.md                    the paste-in macro block (task-comments!!)
 ├── guides/operator-macros.md           how to install it
 ├── LICENSE                           MIT
 └── README.md

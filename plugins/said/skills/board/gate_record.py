@@ -20,7 +20,7 @@ and is rewritten as `store:` at the next write; `head: none` matches no store. A
 
 identity: `tree <sha256>` where the physical lane root is in git (see identity()), else `content <sha256>` over every file under
   the lane's `SAID.mounts:` (the lane root when `none` or absent), by relative path and bytes, leaving out the
-  `SAID.working:` tree, the record itself, feature specs and task logs, `.git` and `__pycache__`; a mount that is a file counts as that file; a
+  `SAID.working:` tree, the record itself, feature specs, task logs and span files, `.git` and `__pycache__`; a mount that is a file counts as that file; a
   symlink counts by its target text and is never followed. A mount that is missing, leaves the lane root or lies
   inside the working tree is a lane error.
   The dirty part counts every uncommitted file of those, whoever changed it: a verdict is never read past a change of
@@ -35,8 +35,8 @@ check: `current` (exit 0); `gate owed` (exit 1) when the record is absent, or it
   A lane outside git has no diff to read: with no feature read on record it is a `remark:` line after `current`, never owed.
 round: writes this store's round row and the snapshot from the `matrix: ` lines of --matrix-from (covers-read.py
   output; `-` reads stdin). The same store replaces its own round; a moved store appends round n+1. Keys:
-  decisions, leaks, look, operator-min, rework-min, elapsed-min, tokens; a value is one token of printable ASCII
-  without a comma or a space; a key not given is `-`.
+  decisions, leaks, look; a value is one token of printable ASCII without a comma or a space; a key not given is
+  `-`.
 report: the Inspect report, derived from the record and the lane's store, never written: the store, the check line
   over every read, each owed line, then each read and the skill-doctor rows with a status and their rows. A read the
   check names, a run that left a unit out, a FAIL row, an open P1 or a moved store reads owed, never current. Exit 0
@@ -65,14 +65,14 @@ import unicodedata
 
 sys.dont_write_bytecode = True
 ROW_KINDS = ("gate-recompute: ", "skill-doctor: ", "feature-review: ")  # a line of a removed kind is read past
-ROUND_KEYS = ("decisions", "leaks", "look", "operator-min", "rework-min", "elapsed-min", "tokens")
+ROUND_KEYS = ("decisions", "leaks", "look")
 READS = ("gate-recompute", "matrix", "feature-review")
 STATUSES = ("PASS", "EXPECTED", "FAIL")
 
 
 FR_MARKERS = ("reviewer-gate:", "verdict:", "goal:", "feature-review:", "feature review owed", "gate owed",
               "inspect owed", "store:", "gate-recompute:", "skill-doctor:", "round:", "matrix@", "operator-question-held")
-FR_LINE_CAP = 300  # the validator's longest row is under 200 characters
+FR_LINE_CAP = 300  # the validator's longest row is under 260 characters
 
 
 FR_DECISIONS = "Uncovered decisions"  # group 2: the decisions no Covers line names
@@ -311,7 +311,7 @@ def feature_of(token, known):
 
 
 def commits_of(phys, known):
-    """{repo folder relative to the lane: [(sha, its features, mentioned, paths, message, day)] newest first} for the lane's repo, each mount
+    """{repo folder relative to the lane: [(sha, its features, mentioned, paths)] newest first} for the lane's repo, each mount
     that is its own repo and a docs repo beside it. A commit belongs to the features its subject names in the scope
     `type(<id>):` or at its start, else to the first known id of the subject; every other id of its message is only mentioned. A git that fails
     names none."""
@@ -319,12 +319,11 @@ def commits_of(phys, known):
     out = {}
     for m in [""] + [m.strip("`'\"") for m in mount_list(lane_key(phys, "mounts")) if mount_repo(phys, m.strip("`'\""))] + docs:
         here = os.path.realpath(os.path.join(phys, m))
-        r = subprocess.run(["git", "-C", here if os.path.isdir(here) else os.path.dirname(here), "log", "--format=%x01%H%x02%cs%x02%B%x02",
+        r = subprocess.run(["git", "-C", here if os.path.isdir(here) else os.path.dirname(here), "log", "--format=%x01%H%x02%B%x02",
                             "--name-only", "--no-renames", "--relative", "-z"], capture_output=True)
         rows = out.setdefault(m, [])
         for chunk in (r.stdout if r.returncode == 0 else b"").split(b"\x01")[1:]:
             sha, _, rest = chunk.partition(b"\x02")
-            day, _, rest = rest.partition(b"\x02")
             text, _, names = rest.partition(b"\x02")
             text = text.decode("utf-8", "replace")
             subject = text.lstrip().split("\n", 1)[0]
@@ -334,8 +333,7 @@ def commits_of(phys, known):
             tokens = tokens or [t.group(0) for t in ANY_ID.finditer(subject) if feature_of(t.group(0), known) in known][:1]
             doers = {feature_of(t, known) for t in tokens}
             rows.append((sha.decode(), doers, {feature_of(t.group(0), known) for t in ANY_ID.finditer(text)} - doers,
-                         {os.path.normpath(os.path.join(m, os.fsdecode(x.lstrip(b"\n")))) for x in names.split(b"\0") if x.strip(b"\n")},
-                         text, day.decode()))
+                         {os.path.normpath(os.path.join(m, os.fsdecode(x.lstrip(b"\n")))) for x in names.split(b"\0") if x.strip(b"\n")}))
     return out
 
 
@@ -385,7 +383,7 @@ def whose(root, fid, changed=(), since=()):
             first = next((n for n, row in enumerate(rows) if row[0] in since), None)
             if first is None:
                 first = max((n + 1 for n, row in enumerate(rows) if fid in row[1]), default=0)
-            for n, (_sha, doers, named, paths, _text, _day) in enumerate(rows):
+            for n, (_sha, doers, named, paths) in enumerate(rows):
                 own |= paths if fid in doers else set()
                 mentioned |= paths if fid in named else set()
                 for other in (doers - {fid} if n < first else ()):
@@ -423,7 +421,9 @@ def left_out(root, workdir, fid, changed=(), since=()):
 def _dirty(root, workdir, fid, changed, since):
     phys = os.path.realpath(os.path.abspath(root))
     test = whose(phys, fid, changed, since)
-    rels = [e.split("\0")[0] for e in git_dirty(phys, ["."], os.path.realpath(workdir), set(), lane_leave(lane_scope(phys)))]
+    nested, spans = lane_leave(lane_scope(phys)), span_file(phys)
+    rels = [e.split("\0")[0] for e in git_dirty(phys, ["."], os.path.realpath(workdir), set(),
+                                                 lambda rel: nested(rel) or spans(rel))]
     return [(r, test(r)) for r in rels]
 
 
@@ -440,14 +440,25 @@ def digest(entries):
     return h.hexdigest()
 
 
+SPAN_PATHSPEC = ":(exclude,glob)**/features/*.spans.jsonl"  # no reviewer's diff holds it
+
+
+def span_file(phys):
+    """A test on a lane-relative path: True for a span file, `<docs-root>/features/<id>.spans.jsonl`."""
+    docs = (lane_key(phys, "docs-root") or "docs/").strip().strip("`'\"")
+    home = os.path.normpath(os.path.join(docs, "features"))
+    return lambda rel: os.path.dirname(rel) == home and rel.endswith(".spans.jsonl")
+
+
 def feature_file(phys):
-    """A test on a lane-relative path: True for a feature spec or task log the lane's keys name."""
+    """A test on a lane-relative path: True for a feature spec or task log the lane's keys name, or a span file."""
     shapes = []
     for key in ("feature-spec", "task-log"):
         value = (lane_key(phys, key) or "").strip().strip("`'\"")
         if value:
             shapes.append(re.compile("[^/]+".join(re.escape(p) for p in os.path.normpath(value).split("<id>"))))
-    return lambda rel: any(m.fullmatch(rel) for m in shapes)
+    spans = span_file(phys)
+    return lambda rel: spans(rel) or any(m.fullmatch(rel) for m in shapes)
 
 
 def claude_sections(phys, names, text=None):
@@ -513,8 +524,8 @@ def tree_entries(phys, mounts, skip, own, leave, rev="HEAD"):
 def identity(root, record=None, rev="HEAD"):
     """The store identity of the lane at root. In git it is `tree <sha256>` over the files of each `SAID.mounts:` path
     at HEAD (a linked mount or one that is its own repo by its HEAD tree), the `## Lane` block and CHANGELOG.md, plus
-    `dirty <sha256>` when any of them differs from HEAD. The record, the working dir, feature specs and task logs and any other commit
-    never count. With rev, the same over that commit, with no dirty part."""
+    `dirty <sha256>` when any of them differs from HEAD. The record, the working dir, feature specs, task logs, span files and any other
+    commit never count. With rev, the same over that commit, with no dirty part."""
     phys = os.path.realpath(os.path.abspath(root))
     sha = git_sha(phys)
     working = (lane_key(phys, "working") or "").strip().strip("`'\"")
@@ -621,7 +632,7 @@ def lane_scope(root):
 
 def lane_pathspec(scope):
     """The git pathspec of the lane's own paths, relative to the lane root."""
-    return ["."] + [":(exclude,literal)%s" % x for x in scope]
+    return [".", SPAN_PATHSPEC] + [":(exclude,literal)%s" % x for x in scope]
 
 
 def lane_leave(scope):
@@ -657,8 +668,9 @@ def docs_rel(phys, docs, key, fid):
 
 
 def docs_pathspec(phys, docs, fid):
-    """The docs diff's pathspec: the docs root minus the SAID.working: root and the feature's own task log."""
-    out = ["."]
+    """The docs diff's pathspec: the docs root minus the SAID.working: root, the feature's own task log and the span
+    files."""
+    out = [".", SPAN_PATHSPEC]
     for key in ("working", "task-log"):
         rel = docs_rel(phys, docs, key, fid)
         if rel:
@@ -923,7 +935,6 @@ ALL = re.compile(r"^[ \t*-]*(?:(?:%s)\b[^\w\n]*){0,2}(?:%s\s+)?(both|all|everyth
                  r"(?:\s+(?:of\s+them|\d|two|three|два|две|три|(?:the\s+)?questions|"
                  r"вопрос\w*|пункт\w*))*(?:\s+(?:as\s+(?:you\s+)?(?:recommend\w*|advised?)|recommended|(?:как|по)\s+\w*рекоменд\w*))?"
                  r"(?:\s+(?:%s|[a-hа-е]))?%s*\s*(?=[,.;:!()\n-]|$|\b(?:but|except|besides|кроме|но)\b)" % (YES, TO, YES, CLOSE), re.I | re.M)
-NO = re.compile(r"\b(?:no|нет)\b", re.I)  # in a match of ALL: a no to all, which picks no option
 BETWEEN = re.compile(r"[\s,/&+(#]*(?:(?:and|и)\s+)?[(#]?", re.I)
 EXCEPT = re.compile(r"but\b|\W*(?:but\s+not|но\s+не)\b|.*?\b(?:except|besides|кроме)\b", re.I)
 # a question named in the words round a yes to all (`_Shown.left_out`): an ordinal, a time and no question, the words that may
@@ -938,45 +949,10 @@ PUT_OFF = re.compile(r"\?|\b(?:not|never|\w+n['\u2019]t|wait|hold|later|skip|def
 # `a, b`, or one `yes` a line: one answer a question, in the order shown
 IN_ORDER = re.compile(r"\W*[a-hа-е](?:[\s,;/]+[a-hа-е])+\W*|\s*(?:%s|[a-hа-е])[.,;]?(?:\s*\n\s*(?:%s|[a-hа-е])[.,;]?)+\s*" % (YES, YES), re.I)
 
-# the option an answer names (`_Shown.choice`): a yes, a word that decides nothing, a word that leaves the answer open
-SURE = re.compile(r"(?:yes|yep|yeah|ok|okay|sure|fine|agreed?|take|go\s+ahead|recommend(?:ed)?|да|ага|ок|окей|хорошо|беру|бер[её]м|согласен|согласна|"
-                  r"давай(?:те)?|рекоменд\w*)\b", re.I)
+# words that say nothing of an answer beside them
 FILLER = re.compile(r"(?:i['\u2019](?:ll|d)|i|we|let['\u2019]?s|do|proceed|go|with|choose|pick|want|prefer|use|option|variant|choice|answer|my|is|it|then|and|"
                     r"please|thanks|to|on|for|as|you|advised?|на|по|со?|и|вариант\w*|выбираю|выбор|хочу|пусть|будет|мой|ответ|как|"
                     r"пожалуйста|спасибо|вопрос\w*|пункт\w*|бери(?:те)?|возьми(?:те)?|делай(?:те)?)\b", re.I)
-LEAD_IN = re.compile(r"(?:(?:%s|%s)[\s,:]*)*" % (SURE.pattern, FILLER.pattern), re.I)
-DOUBT = (r"\b(?:no|not|none|neither|never|dont|\w+n['\u2019]t|wait|if|unless|maybe|perhaps|or|нет|не|ни|если|или|может|стой|погоди|"
-         r"подожди)\b")
-# what may follow the option's name: the end, a mark, a word of courtesy, or the number of the question it answers
-ENDS = re.compile(CLOSE + r"*(?:\s*[(\[]\s*(?:recommended|рекоменд\w*)\s*[)\]])?(?:\s*(?:$|[,;!)\n]|[.:](?:\s|$))|\s+[-\u2013\u2014]\s|\s+(?:is\s+)?(?:ok|yes|good|fine|please|instead|then|да|ок|пожалуйста)\W*(?:$|\n)|"
-                  r"\s+(?:to|for|on|на|по|для)\s*[(#]?\d{0,2}\W*$)", re.I)
-BACK = re.compile(r"\b(?:actually|scratch|cancel\w*|reject\w*|rather|nah|nope|only|except|until|forget|disregard|kidding|later|hmm+|хотя|забудь|подумал\w*|потом|позже|отмен\w*|передум\w*|наоборот|только|кроме)\b|"
-                  r"(?:^|[.!\n])\W*(?:\w+\W+)?(?:no|wait|нет|стой|погоди|подожди)\b", re.I)  # words that take an answer back or bound it
-OTHER = re.compile(r"\b(?:other|another|second|former|latter|лучше|втор\w*|друг\w*)\b", re.I)
-MARKED = re.compile(r"[(\[]\s*(?:recommended|рекоменд\w*)\s*[)\]]", re.I)
-NO_OPTION = "names none of the question's options"
-NO_MARK = ", and the text it answers does not mark one option as recommended"
-ALIKE = {"а": "a", "б": "b"}  # `в` may be the look-alike of B or the third letter: it names nothing
-
-
-def _label(text):
-    """The words of an option's text: its mark and a leading article dropped."""
-    words = re.findall(r"\w+|[^\w\s.,;:!\"'`*()\[\]\u2013\u2014-]", MARKED.sub(" ", text).lower())
-    return tuple(words[1:] if words[:1] in (["a"], ["an"], ["the"]) else words)
-
-
-def _labels(text):
-    """The names an option's text gives it: the whole of it and what stands before its first mark; a name of answer words alone is none."""
-    text = MARKED.sub(" ", text).strip()
-    both = {_label(text), _label(re.split(r"[,;:.(]|\s[-\u2013\u2014]\s", text, maxsplit=1)[0])}
-    return {w for w in both if w and not all(SURE.fullmatch(x) or FILLER.fullmatch(x) or re.fullmatch(DOUBT, x, re.I) for x in w)}
-
-
-def _label_re(words):
-    """A pattern for these words in a text, a leading article allowed."""
-    out = "".join((r"\W+" if i and w[0].isalnum() and words[i - 1][-1].isalnum() else r"\W*" if i else "") + re.escape(w)
-                  for i, w in enumerate(words))
-    return re.compile(r"(?<!\w)(?:(?:a|an|the)\s+)?%s(?!\w)" % out, re.I)
 
 
 def _unmarked(text):
@@ -1222,185 +1198,6 @@ class _Shown:
         at = [re.match(r"\W*%s\W*?(?:\([^)]*\)\s*)?[:.\u2013\u2014-]" % re.escape(question), t, re.I) for t in (first, *labels)]
         return (bool(at[0]) or len(labels) > 0 and all(at[1:])) and {i for i, _a, _b in self.ids(first)} <= {question.lower()}
 
-    def listed(self, text, about, options, dialog=False):
-        """How a text shows the options of `about`: {letter: id}, {number: id}, {id its text gives: the name's words}, the ids marked
-        as recommended, the numbers its questions carry, and whether it gives an option the text of another. `options`: {id: its
-        text in the task}."""
-        q, known = re.escape(about), {o.lower(): o for o in options}
-        read_as = lambda t: {o for o, own in options.items() if _labels(t) & _labels(own)}
-        lines, now = [], about if dialog else None
-        for line in text.split("\n"):  # options written on one line are read as a list
-            cuts = [m.start() for m in re.finditer(r"(?<![\w-])%s-\w+\s*(?:\([^)\n]*\)\s*)?\W{0,3}:" % q, line, re.I)
-                    if re.search(r"[^\W\d]", line[:m.start()])]
-            lines += [line[a:b] for a, b in zip([0, *cuts], [*cuts, len(line)])]
-        letters, numbers, texts, marked, asked, wrong = {}, {}, {}, set(), set(), False
-        for line in lines:
-            m = re.match(r"\W*(?:(\d{1,2})[.)]\W+)?(%s-[\w-]*\w)(?![\w-])(.*)" % q, line, re.I)
-            got = [i for i, _a, _b in self.ids(line)]
-            if m:
-                now, n, opt, said = about, m[1], known.get(m[2].lower(), m[2]), re.sub(r"^\s*\([^)]*\)", "", m[3])
-                wrong |= opt in options and bool(read_as(said)) and opt not in read_as(said)
-            elif got:
-                now, item = self.name(got[0]), ITEM.match(line)
-                asked |= {int(item[1])} if item else set()
-                continue
-            elif now is None or now.lower() != about.lower():
-                continue
-            else:
-                m = re.match(r"\W*(?:(\d{1,2})[.)]\W+)?(?:(?:(?:option|variant|вариант)\s+)?([^\W\d_])\W{0,3}[.):]\s)?(.*)", line, re.I)
-                n, said, own = m[1], m[3], read_as(m[3])
-                if len(own) != 1 or m[2] and known.get("%s-%s" % (about.lower(), ALIKE.get(m[2].lower(), m[2].lower()))) not in own:
-                    wrong |= bool(m[2] and own)
-                    continue
-                opt = own.pop()
-                if not m[2]:  # shown with no letter: a letter would name nothing he saw
-                    texts.setdefault(opt, set()).update(_labels(said))
-                    numbers.update({int(n): opt} if n else {})
-                    marked |= {opt} if MARKED.search(line) else set()
-                    continue
-            letters[opt[len(about) + 1:].lower()] = opt
-            numbers.update({int(n): opt} if n else {})
-            texts.setdefault(opt, set()).update(_labels(said))
-            marked |= {opt} if MARKED.search(line) else set()
-        return letters, numbers, texts, marked, asked, wrong
-
-    def choice(self, parts, about, options, dialog=False):
-        """(the option of `about` an outside turn names, "") or (None, why it names no one option), for a turn that answers
-        `about`: by the option's id, its letter, its number or its text as shown, or by a yes when the text just shown marks one
-        option as recommended. Only these forms are read; any other words name nothing."""
-        none, more = (None, NO_OPTION), (None, "names more than one of the question's options")
-        letters, numbers, texts, marked, asked, wrong = self.listed("\n".join(self.lines), about, options, dialog)
-        if not texts:  # the letters of an older message still count, its mark does not
-            for old in reversed(self.older):
-                letters, numbers, texts, _marked, _asked, wrong = self.listed(old, about, options)
-                if texts:
-                    break
-        if wrong:
-            return None, "was given to a question whose options read otherwise than in the task: it names none of them"
-        names = {}
-        for opt, text in options.items():
-            for words in _labels(text) | texts.get(opt, set()):
-                names.setdefault(words, set()).add(opt)
-        names = {_label_re(w): (next(iter(o)), len(w)) for w, o in sorted(names.items(), key=lambda kv: -len(kv[0])) if len(o) == 1}
-        whole = re.sub(r"[*`]", "", "\n".join(own if dialog else _unmarked(own) for _q, own in parts)).strip()
-        if dialog and whole in [re.sub(r"[*`]", "", x).strip() for x in self.lines[1:]]:  # he picked a label: it is read as a line of the list
-            _l, _n, one, _m, _a, _w = self.listed(whole, about, options, True)
-            return (next(iter(one)), "") if len(one) == 1 and set(one) <= set(options) else none
-        ref = "|".join([re.escape(about), *(re.escape(b) for b, k in self.bare.items() if k == about.lower())])
-        ids = {o: re.compile(r"(?<![\w-])(?:%s)-%s(?![\w-])" % (ref, re.escape(o[len(about) + 1:])),
-                             re.I if sum(x.lower() == o.lower() for x in options) == 1 else 0) for o in options}
-        answers = self.answers(parts)
-        turn = set().union(*(q for q, _w in answers))
-        said = [whole] if turn <= {about.lower()} else [re.sub(r"[*`]", "", w).strip() for q, w in answers if about.lower() in q]
-        if sum(bool(p.search(whole)) for p in ids.values()) > 1:
-            return more
-        if re.search(DOUBT + r"[^,;.\n]*(?<![\w-])(?:%s)(?![\w]|-\d)" % ref, whole, re.I):
-            return none
-
-        def option(text, at):
-            """(the option that stands at a place of a text, its end)."""
-            for o, pat in ids.items():
-                m = pat.match(text, at)
-                if m:
-                    return o, m.end()
-            for pat, (o, _n) in names.items():
-                m = pat.match(text, at)
-                if m and ENDS.match(text, m.end()):
-                    return o, m.end()
-            m = re.compile(r"(\d{1,2})(?!\d)|([^\W\d_][\w]*)").match(text, at)
-            o = m and (numbers.get(int(m[1])) if m[1] and int(m[1]) not in asked else letters.get(ALIKE.get(m[2].lower(), m[2].lower())) if m[2] else None)
-            if o not in options:
-                return None
-            own = [e.end() for pat, (x, _n) in names.items() if x == o for e in [pat.match(text, m.end() + len(re.match(r"\W*", text[m.end():])[0]))] if e]
-            end = max([m.end(), *own])
-            return (o, end) if ENDS.match(text, end) else None
-
-        def one(text):
-            """The option one answer names, `None` for a yes that names none, else `none` or `more`."""
-            at, sure = 0, False
-            stop = re.search(DOUBT + r"|\?", text, re.I)
-            starts = [m.end() for m in re.finditer(r"[.!\n]\s*", text[:stop.start()] if stop else text)]
-            starts = [a for a in starts if any(p.match(text, LEAD_IN.match(text, a).end()) for p in ids.values())]  # a sentence before `Q-1-A` says nothing of it
-            if starts and not any(p.search(text[:starts[0]]) for p in ids.values()):
-                text = text[starts[0]:]
-            while True:
-                at += len(re.match(r"[\s,.:;=!()#\"'\u201c\u201d\u2019\u00ab\u00bb\u2013\u2014-]*", text[at:])[0])
-                if at >= len(text):
-                    return None if sure else none
-                got = option(text, at)
-                if got:
-                    break
-                every = ALL.match(text[at:]) if len(self.open) > 1 else None
-                m = (SURE.match(text, at) or FILLER.match(text, at) or re.compile(r"(?:%s)(?![\w-])" % ref, re.I).match(text, at)
-                     or re.compile(r'"[^"\n]+"|\u201c[^\u201d\n]+\u201d|\u00ab[^\u00bb\n]+\u00bb').match(text, at - 1 if at else 0))
-                if every and not m:
-                    if NO.search(every[0]):
-                        return none
-                    sure, at = True, at + every.end(1)
-                    at += len(re.match(CLOSE + "*", text[at:])[0])
-                    if EXCEPT.match(text, at) or EXCEPT.match(text[at:].lstrip()):
-                        return None
-                    at += len(re.match(r"(?:\s+(?:of\s+them|two|three|два|две|три|the|questions|вопрос\w*|пункт\w*))*", text[at:], re.I)[0])
-                    continue
-                if m:
-                    sure, at = sure or bool(SURE.match(text, at)), m.end()
-                    continue
-                m = re.compile(r"(\d{1,2})(?:\s*[-\u2013]\s*(\d{1,2}))?(?!\d)").match(text, at)
-                nth = None if m else re.compile(r"(first|second|third|перв|втор|трет)\w*", re.I).match(text, at)
-                n = int(m[1]) if m else ORDINAL[nth[1].lower()] if nth else None
-                if n is None or n in numbers or not (n in asked and (m or len(asked) > 1) or m and n == 1 and not asked):
-                    return none  # a number of a shown question says which one he answers; any other says nothing clear
-                at = (m or nth).end()
-            opt, end = got
-            tail = text[end:]
-            if others(tail, opt, True):
-                return more
-            first = re.split(r"[.!;\n]", tail, maxsplit=1)[0]
-            own = {w for ws in _labels(options[opt]) | texts.get(opt, set()) for w in ws}
-            near = {w for o in options if o != opt for ws in _labels(options[o]) for w in ws if len(w) > 3} - own  # `the table one`
-            known = lambda t: all(w.lower() in own or SURE.fullmatch(w) or FILLER.fullmatch(w) or re.fullmatch(r"\d|good|great|instead|continue|поехали|продолжай", w, re.I) for w in re.findall(r"\w+", t))
-            by_id = any(p.search(text[max(0, at - len(about) - 1):end]) for p in ids.values())
-            if not known(first if by_id else tail) or BACK.search(tail) or OTHER.search(tail) or near & set(re.findall(r"\w+", tail.lower())):
-                return none  # only the option's id may be followed by sentences on other things
-            if "?" in first or re.match(r"[^,;.\n]*%s|\W*(?:(?:but|но)\W+)?%s" % (DOUBT, DOUBT), tail, re.I):
-                return none
-            return opt
-
-        def others(text, opt, near):
-            """True when a text names an option other than `opt`; `near`, the words right after the answer, also by a letter."""
-            for pat, (o, _n) in names.items():
-                text = pat.sub(" ", text) if o == opt else text
-            if any(p.search(text) for o, p in ids.items() if o != opt) or any(
-                    pat.search(text) for pat, (o, n) in names.items() if o != opt and (near or n > 1)):
-                return True
-            for m in re.finditer(r"(?<![\w'\u2019-])\w+(?![\w'\u2019-])", text) if near else ():
-                o = letters.get(ALIKE.get(m[0].lower(), m[0].lower()))
-                article = m[0] in "aAаА" and re.match(r"\s+\w", text[m.end():]) and (m[0] in "aа" or re.search(r"(?:^|[.!?\n])\s*$", text[max(0, m.start() - 3):m.start()]))
-                if o and o != opt and not article:
-                    return True
-            return False
-        cited = {o for quotes, _own in parts for t in quotes for o in options if ids[o].search(t) or any(
-            x == o and pat.search(t) for pat, (x, _n) in names.items())}
-        found = [next(iter(cited)) if len(cited) == 1 and f is None else f for f in map(one, said)]  # `> the option`, then a yes
-        bad = next((f for f in found if isinstance(f, tuple)), none if not found else None)
-        if bad:
-            return bad
-        if None in found and len(marked) != 1:
-            return None, NO_OPTION + NO_MARK
-        found = {next(iter(marked)) if f is None else f for f in found}
-        if len(cited) == 1 and found != cited or len(said) and len(turn) > 1 and re.search(r"\b(?:actually|scratch|cancel|передум\w*|отмен\w*)\b", whole, re.I):
-            return none
-        by_id = any(ids[o].search(whole) for o in found if o in ids)
-        last = max((i for i, (q, _w) in enumerate(answers) if about.lower() in q), default=0)
-        for _q, words in answers[last + 1:]:  # what follows the answer to another question may speak of this one
-            after = re.split(r"^[^,;.\n]*(?:[,;.\n]|$)", re.sub(r"^\d{1,2}[.):]*", "", words.strip(" \t\n(#*-")).strip(), maxsplit=1)[-1]
-            if after and (BACK.search(after) or re.match(r"[^,;.\n]*" + DOUBT, after, re.I) or not by_id and not all(
-                    len(w) == 1 or SURE.fullmatch(w) or FILLER.fullmatch(w) for w in re.findall(r"\w+", after))):
-                return none
-        if len(found) != 1 or others(whole, next(iter(found)), False):
-            return more
-        return (next(iter(found)), "") if found <= set(options) else none
-
     def name(self, question):
         return next((k for k in self.known if k.lower() == question), question.upper())
 
@@ -1433,7 +1230,7 @@ def _day(rec):
         return ""
 
 
-def operator_words(root, words, session, about=None, closed=(), lifts=None, past=None, typed=False, turns=None):
+def operator_words(root, words, session, about=None, closed=(), lifts=None, past=None, typed=False):
     """None when `words` (one line, of any length) stand as whole words in a turn that came in from outside the agent
     in `session`, whose transcript file is found by its id in the root's store folders or any project folder of the store,
     else (the option it fails on, the reason). Words of the agent the turn quotes are not its own. With `about`, a question's
@@ -1441,8 +1238,7 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
     question of the log, the words of its lift in this session, or "": once a turn gave them, it no longer waits; `past`: {question:
     the day of its lift by a record or in another session}: it no longer waits after that day, or once this
     session wrote the line. With `typed`, a message of another session does not count, nor does a pick: the operator's pick in the
-    agent's own dialog answers the one question that dialog names. `turns`: a list that takes every turn that answers `about`, in
-    order, as (what was shown, the turn's parts, whether it is a pick), and None where the agent then wrote the lift line."""
+    agent's own dialog answers the one question that dialog names."""
     import json
     import said_backlog  # the backlog engine's store and folding; lazy
     if not (words or "").strip() or "\n" in words or "\r" in words:
@@ -1477,13 +1273,9 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
                                 shown, own, folded = _Shown(question, [], ids, settled), [([], pick)], said_backlog._fold(pick)
                                 if want.search(folded):
                                     if not about or shown.asks(about) and not shown.refusal(own, words, about):
-                                        if turns is None:
-                                            return None
-                                        turns.append((shown, own, True))
+                                        return None
                                     why = "a pick answers only the question whose id its dialog begins with: ask again, `%s: ...`" % about
                                 settled |= {q for q, w in lifts.items() if w and w[0].search(folded) and shown.asks(q)}
-                            if turns and rec.get("type") == "assistant" and re.search(r"(?<![\w-])%s lifted-by:" % re.escape(about), line):
-                                turns.append(None)
                             if past and rec.get("type") == "assistant" and "lifted-by:" in line:
                                 settled |= {q for q in past if re.search(r"(?<![\w-])%s lifted-by:" % re.escape(q), line)}
                             continue
@@ -1503,10 +1295,8 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
                         shown = _Shown("\n".join(told[peer][start[peer]:]), told[peer][:start[peer]], ids, settled)
                         bad = hit and shown.refusal(parts, words, about)
                         if hit and not bad:
-                            if turns is None:
-                                return None
-                            turns.append((shown, parts, False))
-                        elif hit:
+                            return None
+                        if hit:
                             again = bad.startswith("ask again") and any(
                                 about.lower() == q for q, _a, _b in shown.ids(before.get(same, "")))
                             why = bad.replace(" -- ", " -- the same answer was refused before, say so; ", 1) if again else bad
@@ -1516,24 +1306,7 @@ def operator_words(root, words, session, about=None, closed=(), lifts=None, past
                     answered[peer] = True
         except OSError:
             continue
-    return None if any(turns or ()) else ("--words", why)
-
-
-def chosen(root, words, session, about, options, done=False, **how):
-    """(the option of question `about` the operator's answer names, "") or (None, why): of the turns that hold `words` and answer
-    `about`, the last one that speaks of its option decides. `options`: {id: its text}; `done`: the task is closed, what was said
-    after its lift line was written is about other things; `how`: `operator_words`."""
-    turns = []
-    if operator_words(root, words, session, about=about, turns=turns, **how):
-        return None, NO_OPTION
-    if done and None in turns:
-        turns = turns[:len(turns) - turns[::-1].index(None)]
-    read = [(shown, shown.choice(parts, about, options, pick)) for shown, parts, pick in filter(None, turns)]
-    if not read:
-        return None, NO_OPTION
-    # an `ok` to a text that shows no option (`Q-1 is lifted. Shall I go on?`) takes nothing back
-    spoke = [r for shown, r in read if r[0] or not r[1].endswith(NO_MARK) or shown.listed("\n".join(shown.lines), about, options)[2]]
-    return spoke[-1] if spoke else read[-1][1]
+    return "--words", why
 
 
 def record_quotes(root, cite, words):

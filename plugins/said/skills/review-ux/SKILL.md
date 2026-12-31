@@ -1,8 +1,6 @@
 ---
 name: review-ux
-description: >
-  SAID/Inspect UX verification gate for <PROJECT> feature work, once a feature, when it is built.
-  Resolves the lane's `SAID.reviewers:` and runs the surface's agent-form Checker on every screen the feature added or changed: the `web-ux` Checker (the Playwright-driven `said:web-ux-reviewer` against the surface's UX checklist), returning a structured pass/fail report; on a doc lane it runs nothing. Triggered ONLY by the explicit command "/said:review-ux <feature-id>" — or "/said:review-ux <feature-id> fast-track F<NN>" at a fast-track run's close, or "/said:review-ux <task-id>" for a look at one task, by hand or where its task asks for one — never auto-selected. NOT for a doc lane's editorial read or the read of a feature against its sources (that is `/said:review-feature`).
+description: "The said:review-ux skill."
 ---
 
 # Feature Review UX — once a feature
@@ -28,8 +26,8 @@ The user invokes one of:
 1. **Preconditions.** BLOCK when a task of the log is neither `Status: Done` nor Canceled (redirect to `/said:impl`), and when a fast-track run is open (its close comes first). When the lane does not declare `web-ux`, item 2 of **Run scope** holds.
 2. **The screens.** From the spec, the tasks and the feature's diff list every page and dialog the feature added or changed, each with its address; two of one shape are two. Leave out one that a closed run's PASS verdict covers when nothing it shows changed since that verdict's `target-sha`, and say so.
 3. **The look.** Gather Step 1's inputs per screen, pre-stage once (Step 1.5), and spawn one agent a screen, side by side (Step 2).
-4. **The verdict.** `docs/working/<feature-id>/review-<checker-id>-<feature-id>.md` and `capture-<checker-id>-<feature-id>.md`, written by main and mapped from the reports as **Run scope**, item 4, says; `verdict: PASS` only when every screen passes. No screen changed: `verdict: PASS`, the body says so, and the capture lists the changed files.
-5. **After a fix** the look again is part of the same review: only the screens that failed, and any whose code changed since the verdict's `target-sha`. The other results stand; both files are written anew.
+4. **The verdict.** `docs/working/<feature-id>/review-<checker-id>-<feature-id>.md` and `capture-<checker-id>-<feature-id>.md`, written by main and mapped from the reports as **Run scope**, item 4, says, on a recheck by the FAILs item 5 leaves; `verdict: PASS` only when every screen passes. No screen changed: `verdict: PASS`, the body says so, and the capture lists the changed files.
+5. **After a fix** the look again is part of the same review. The second look takes the screens that failed and any whose code changed since the verdict's `target-sha`. From the third on it is a recheck: only the places that failed and what their fixes changed, which the agent's brief names, a part several screens share on one of them. There a fault is a FAIL when it is the old one still standing, when a fix made it, when it breaks a line of the spec or when it keeps a visitor from the screen's main action; any other main writes as a soft flag in the verdict's body, whatever the report calls it. The other results stand; both files are written anew, and the body says which look this was.
 
 ## Run scope (fast-track)
 
@@ -114,6 +112,7 @@ Run feature QA against docs/ux/feature-ux-checklist.md for this screen.
 - feature-url: <feature-url>
 - reference-url: <reference-url>
 - outline: <path, or none>
+- recheck: <the failed places and what their fixes changed, from the third look on; else none>
 
 Pre-staged artifacts (read, do not recompute):
 - /tmp/qa-jwt.txt — bearer token for /api/v1/* against the real backend
@@ -139,10 +138,10 @@ Output the agent's structured report verbatim, followed by:
 - a numbered FAIL list with file:line pointers (so the operator can click straight to each finding),
 - the recommended next step:
   - READY-TO-CLOSE -> at feature scope "Continue with `/said:review-qa <feature-id>`"; at a task nothing more is owed.
-  - any FAIL -> at feature scope "A fix task per failing row (`/said:add-task <feature-id>`), then re-run /said:review-ux <feature-id>"; at a task "Fix the FAIL list, then re-run".
+  - any FAIL -> at feature scope "A fix task per failing row, on a recheck per FAIL that **Feature scope**, item 5, leaves (`/said:add-task <feature-id>`), then re-run /said:review-ux <feature-id>"; at a task "Fix the FAIL list, then re-run".
   - NOT-LOOKED-AT -> no FAIL, nothing to fix: start what was missing (the server, the page) and re-run. Still not seen: report the screen as not looked at and ask nothing; the check stays owed.
   - NEEDS-OPERATOR-ANSWER -> called from `/said:impl`: report the screen as not looked at and ask nothing, in the task's closing message too (not to open the page, not to connect a browser); the feature's review looks at it. Any other call: ask the operator to connect the browser tool, then re-run.
-  - SOFT-FLAGs only -> "Soft flags do not block close: the session fixes each now or leaves it."
+  - SOFT-FLAGs only -> "Soft flags do not block close: the session fixes each now or, always on a recheck, leaves it."
 - At run scope: all PASS -> "Continue the run's close with `/said:accept <feature-id> fast-track F<NN>`, or `/said:accept <feature-id>` when the run was opened on a closed feature (its block stands below the last `## Debrief close`)." SOFT-FLAGs only at run scope -> the verdict is PASS and the flags are listed in its body; continue the close the same way. Any FAIL -> "The run stays open: add a fix task under it (`/said:add-task`), build it, then re-run the run's close."
 
 ## Step 4: Do NOT auto-fix
